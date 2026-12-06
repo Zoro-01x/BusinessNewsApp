@@ -1,0 +1,8 @@
+# BusinessNewsApp — never commit secrets, logs, or generated data
+*.log
+__pycache__/
+*.pyc
+data/businessnews.db
+.env
+.env.*
+node_modules/
