@@ -302,6 +302,10 @@ function renderFeed() {
         }
     }
 
+    // Load more button (shows while more stories exist)
+    if (!state.done) {
+        el.feed.insertAdjacentHTML("beforeend", '<div class="load-more"><button class="load-more-btn" id="loadMoreBtn">Load more</button></div>');
+    }
     // Infinite scroll sentinel
     if (!state.done) {
         const sentinel = document.createElement("div");
@@ -317,8 +321,7 @@ function renderFeed() {
         }
         el.feed._io.observe(sentinel);
     } else {
-        el.feed.insertAdjacentHTML("beforeend", '<div class="caught-up">You\'re all caught up</div>' +
-            '<div class="load-more"><button class="load-more-btn" id="loadMoreBtn">Load more</button></div>');
+        el.feed.insertAdjacentHTML("beforeend", '<div class="caught-up">You\'re all caught up</div>');
     }
     if (!state.selectMode) el.selectBtn.hidden = false;
 }
