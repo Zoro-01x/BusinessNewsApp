@@ -281,6 +281,27 @@ ok("URL round-trip preserves state", () => {
   assert.equal(rt.savedOnly, false);
 });
 
+ok("URL round-trip preserves sort=oldest", () => {
+  const state = { topic: "__ALL__", search: "", subtopic: null, source: null, unreadOnly: false, savedOnly: false, sort: "oldest" };
+  const rt = roundTrip(state);
+  console.log("DEBUG sort=oldest rt:", JSON.stringify(rt));
+  console.log("DEBUG rt.sort type:", typeof rt.sort, "value:", JSON.stringify(rt.sort));
+  console.log("DEBUG rt.topic type:", typeof rt.topic, "value:", JSON.stringify(rt.topic));
+  assert.equal(rt.sort, "oldest");
+  assert.equal(rt.topic, "__ALL__");
+  assert.equal(rt.search, "");
+  assert.equal(rt.subtopic, null);
+  assert.equal(rt.source, null);
+  assert.equal(rt.unreadOnly, false);
+  assert.equal(rt.savedOnly, false);
+});
+
+ok("URL round-trip omits sort when newest", () => {
+  const state = { topic: "__ALL__", search: "", subtopic: null, source: null, unreadOnly: false, savedOnly: false, sort: "newest" };
+  const rt = roundTrip(state);
+  assert.equal(rt.sort, null);
+});
+
 /* ---------- Draft filter state ---------- */
 ok("createDraftFilterState returns empty draft", () => {
   const d = createDraftFilterState();
