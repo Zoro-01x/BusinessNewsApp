@@ -322,7 +322,7 @@ function renderFeed() {
     // Sort stories for Saved view only
     const sortedStories = state.savedOnly ? sortStories(state.stories, state.sort) : state.stories;
 
-    const groups = groupStoriesByDate(sortedStories);
+    const groups = groupStoriesByDate(sortedStories, state.savedOnly ? state.sort : "newest");
     for (const g of groups) {
         el.feed.insertAdjacentHTML("beforeend", dayHeaderHTML(g));
         for (const s of g.stories) {

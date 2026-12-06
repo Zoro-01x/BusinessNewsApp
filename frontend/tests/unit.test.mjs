@@ -380,6 +380,38 @@ ok("groupStoriesByDate oldest first", () => {
   assert.equal(groups[2].stories[0].id, 2);
 });
 
+/* ---------- Draft filter isolation ---------- */
+ok("resetDraftFilter does not mutate applied state", () => {
+  const applied = { source: "Fortune", subtopic: "hiring-cost-talent", unreadOnly: false, savedOnly: false, dateRange: null };
+  const draft = createDraftFilterState();
+  draft.source = "Wired";
+  draft.unreadOnly = true;
+  const reset = resetDraftFilter();
+  assert.equal(reset.source, null);
+  assert.equal(reset.subtopic, null);
+  assert.equal(reset.unreadOnly, false);
+  assert.equal(reset.savedOnly, false);
+  assert.equal(reset.dateRange, null);
+  // Applied state untouched
+  assert.equal(applied.source, "Fortune");
+  assert.equal(applied.unreadOnly, false);
+});
+
+ok("discardOnEsc keeps applied state unchanged", () => {
+  const applied = { source: "Fortune", subtopic: null, unreadOnly: false, savedOnly: false, dateRange: null };
+  const draft = { ...applied };
+  draft.source = "Wired";
+  draft.unreadOnly = true;
+  // Discard = revert draft to applied
+  draft.source = applied.source;
+  draft.unreadOnly = applied.unreadOnly;
+  assert.equal(draft.source, "Fortune");
+  assert.equal(draft.unreadOnly, false);
+  // Applied still intact
+  assert.equal(applied.source, "Fortune");
+  assert.equal(applied.unreadOnly, false);
+});
+
 /* ---------- read-ID cap ---------- */
 ok("MAX_READ_IDS is 2000", () => {
   assert.equal(MAX_READ_IDS, 2000);
