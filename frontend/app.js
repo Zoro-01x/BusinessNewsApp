@@ -92,6 +92,7 @@ const el = {
     offlineBanner: document.getElementById("offlineBanner"),
     offlineRetry: document.getElementById("offlineRetry"),
     bottomTabBar: document.getElementById("bottomTabBar"),
+    topBar: document.getElementById("topBar"),
 };
 
 /* ---------- Theme ---------- */
@@ -812,7 +813,7 @@ el.popoverApply.addEventListener("click", () => {
 
 /* ---------- Filter sheet (mobile) / popover (desktop) ---------- */
 function setInert(inert) {
-    const inertTargets = [el.sideRail, el.feed, el.bottomTabBar];
+    const inertTargets = [el.sideRail, el.feed, el.bottomTabBar, el.topBar];
     inertTargets.forEach(el => {
         if (el) {
             if (inert) el.setAttribute("inert", "");
