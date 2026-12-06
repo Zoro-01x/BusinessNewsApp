@@ -1,5 +1,5 @@
-import sqlite3
-conn = sqlite3.connect('data/businessnews.db')
+import os, sqlite3
+conn = sqlite3.connect(os.path.join(os.path.dirname(os.path.dirname(__file__)), 'data', 'businessnews.db'))
 
 # Check if any story has 'political' or 'news' in title/summary
 print('--- Stories with POLITICAL in headline or summary ---')

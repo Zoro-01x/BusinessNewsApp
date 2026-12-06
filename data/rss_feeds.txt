@@ -1,0 +1,21 @@
+# Business News RSS Feeds
+# One URL per line. Lines starting with # are comments.
+
+# International Business
+https://feeds.reuters.com/reuters/businessNews
+https://feeds.reuters.com/reuters/technologyNews
+https://feeds.bloomberg.com/bloomberg/technology
+https://www.cnbc.com/id/100003114/device/rss/rss.html
+
+# Indian Business
+https://economictimes.indiatimes.com/rssfeedstopstories.cms
+
+# Tech & Startups
+https://techcrunch.com/feed/
+https://venturebeat.com/feed/
+https://www.wired.com/feed/rss
+https://feeds.arstechnica.com/arstechnica/index
+https://www.technologyreview.com/feed/
+
+# General News (business section)
+https://feeds.bbci.co.uk/news/business/rss.xml

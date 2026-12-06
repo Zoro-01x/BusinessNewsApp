@@ -1,38 +1,166 @@
-import feedparser
-import hashlib
-import re
-import requests
+"""RSS feed ingestion, deduplication, image resolution, and categorization."""
+
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
+import hashlib
 from html.parser import HTMLParser
-from typing import List, Dict, Any, Optional
-from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
-import sys
+import json
+import logging
 import os
+import re
+import sys
+from typing import Any, Dict, List, Optional, Set
+from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
+
+import feedparser
+import requests
 
 sys.path.insert(0, os.path.dirname(__file__))
-from database import get_connection
+
+from config import get_section
+from database import db_connection, get_connection
+
+_logger = logging.getLogger("businessnewsapp.ingestion")
 
 ISO_DATETIME_FORMAT = "%Y-%m-%d %H:%M:%S"
 MAX_CONTENT_LENGTH = 5000
 ARTICLE_REQUEST_TIMEOUT = 8
 
-# Auto-approve new stories when config says so, so fresh news appears without
-# manual moderation (see config.yaml: moderation.auto_approve).
-AUTO_APPROVE = False
-try:
-    import yaml as _yaml
-    _cfg_path = os.path.join(os.path.dirname(__file__), "..", "config", "config.yaml")
-    with open(_cfg_path, encoding="utf-8") as _cf:
-        _cfg = _yaml.safe_load(_cf) or {}
-    AUTO_APPROVE = bool((_cfg.get("moderation") or {}).get("auto_approve", False))
-except Exception:
-    AUTO_APPROVE = False
-
 ARTICLE_HEADERS = {
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+    )
 }
+
+IMPACT_DIMENSION_KEYWORDS = {
+    "investment-capital-allocation": [
+        "invest", "fund", "valuation", "capital", "raise", "vc", "ipo",
+        "stock", "equity", "funding", "portfolio", "asset",
+    ],
+    "economic-conditions": [
+        "economy", "gdp", "inflation", "recession", "growth", "demand",
+        "spending", "consumer", "macro", "output", "employment",
+    ],
+    "policy-regulatory-environment": [
+        "policy", "regulation", "law", "tax", "government", "minister",
+        "parliament", "bill", "compliance", "legal", "court", "rule",
+    ],
+    "market-sentiment-psychology": [
+        "confidence", "sentiment", "fear", "hype", "expectation",
+        "optimism", "pessimism", "mood", "outlook", "trust",
+    ],
+    "business-operations-costs": [
+        "cost", "supply", "logistics", "hiring", "wage", "operation",
+        "production", "manufacturing", "factory", "inventory", "margin", "expense",
+    ],
+    "technology-innovation-landscape": [
+        "ai", "tech", "software", "startup", "innovation", "automation",
+        "digital", "saas", "cyber", "platform", "chip", "semiconductor",
+    ],
+    "geopolitics-trade-relations": [
+        "trade", "tariff", "sanction", "geopolit", "country", "border",
+        "export", "import", "diplomat", "war", "conflict", "china", "russia", "ukraine",
+    ],
+    "competitive-dynamics": [
+        "compet", "market share", "rival", "monopoly", "pricing power",
+        "winner", "loser", "advantage", "disrupt",
+    ],
+    "consumer-behaviour-demand": [
+        "consumer", "buyer", "demand", "spending", "retail", "shopping",
+        "customer", "preference", "trend",
+    ],
+    "financial-markets-currency": [
+        "stock", "bond", "currency", "forex", "yield", "volatility",
+        "market", "index", "exchange rate", "dollar", "euro", "rupee",
+    ],
+}
+
+CATEGORY_KEYWORDS = {
+    "markets-investing": [
+        "stock", "share", "invest", "ipo", "funding", "merger", "acquisition",
+        "market", "trade", "nasdaq", "nyse", "sensex", "nifty", "crude", "gold",
+    ],
+    "policy-regulation": [
+        "tax", "regulation", "law", "policy", "government", "minister",
+        "parliament", "bill", "act", "commission", "authority",
+    ],
+    "industry-infrastructure": [
+        "factory", "plant", "infrastructure", "manufacturing",
+        "construction", "real estate", "logistics", "supply chain",
+    ],
+    "leadership-people": [
+        "ceo", "cfo", "board", "director", "founder", "resign", "appoint",
+        "executive", "leadership", "management",
+    ],
+    "technology-innovation": [
+        "ai", "artificial intelligence", "software", "tech", "startup",
+        "fintech", "cybersecurity", "automation", "saas", "digital",
+    ],
+    "global-economy": [
+        "economy", "gdp", "inflation", "federal reserve", "central bank",
+        "currency", "dollar", "rupee", "trade", "export", "import",
+    ],
+    "entrepreneurship": [
+        "startup", "entrepreneur", "small business", "venture", "seed",
+        "series a", "incubator", "bootstrap",
+    ],
+}
+
+IMPACT_SUBCATEGORY_KEYWORDS = {
+    "borrowing-cost-credit-access": [
+        "interest rate", "rate hike", "rate cut", "borrowing", "credit", "loan",
+        "debt", "financing cost", "central bank", "fed", "monetary policy",
+    ],
+    "fundraising-valuation-pressure": [
+        "funding", "raise", "valuation", "investor", "venture", "series",
+        "ipo", "capital", "seed", "round",
+    ],
+    "regulatory-compliance-cost": [
+        "regulation", "compliance", "law", "legal", "rule", "enforcement",
+        "antitrust", "fine", "penalty", "oversight",
+    ],
+    "tariff-cross-border-cost": [
+        "tariff", "trade", "export", "import", "sanction", "cross-border",
+        "customs", "duty", "trade war", "trade barrier",
+    ],
+    "input-cost-margin-squeeze": [
+        "cost", "price", "inflation", "margin", "input", "raw material",
+        "energy cost", "commodity", "expense",
+    ],
+    "supply-continuity-lead-time": [
+        "supply chain", "supply", "shortage", "disruption", "logistics",
+        "shipping", "delivery", "lead time", "inventory", "production",
+    ],
+    "hiring-cost-talent": [
+        "hiring", "talent", "wage", "salary", "labor", "workforce",
+        "employee", "job", "recruit", "layoff",
+    ],
+    "customer-spending-demand": [
+        "consumer", "demand", "spending", "customer", "sales", "revenue",
+        "market demand", "buying", "purchasing",
+    ],
+    "competitive-positioning-pricing": [
+        "competitor", "competition", "market share", "pricing", "moat",
+        "advantage", "rival", "dominance",
+    ],
+    "build-cost-tech-obsolescence": [
+        "technology", "software", "ai", "automation", "cybersecurity",
+        "digital", "platform", "infrastructure", "tech cost", "obsolescence",
+    ],
+    "sanctions-country-exposure": [
+        "sanction", "geopolitical", "country risk", "trade war",
+        "international", "diplomatic", "embargo", "geopolitics",
+    ],
+    "currency-mismatch-repayment": [
+        "currency", "exchange rate", "dollar", "euro", "forex",
+        "fx", "repayment", "devaluation",
+    ],
+}
+
+
+def _auto_approve() -> bool:
+    return bool(get_section("moderation").get("auto_approve", False))
 
 
 def hash_text(text: str) -> str:
@@ -57,8 +185,10 @@ def _parse_date_value(value: Any) -> str:
         parsed = value
     elif hasattr(value, "tm_year"):
         try:
-            parsed = datetime(value.tm_year, value.tm_mon, value.tm_mday,
-                              value.tm_hour, value.tm_min, value.tm_sec)
+            parsed = datetime(
+                value.tm_year, value.tm_mon, value.tm_mday,
+                value.tm_hour, value.tm_min, value.tm_sec,
+            )
         except (TypeError, ValueError):
             return ""
     elif isinstance(value, (tuple, list)) and len(value) >= 6:
@@ -124,18 +254,20 @@ def normalized_link_hash(link: str) -> str:
     """Return the stable hash used for normalized-link deduplication."""
     return hash_text(normalize_link(link))
 
-def fetch_rss_feed(rss_url: str, timeout: int = 15) -> Optional[feedparser.FeedParserDict]:
+
+def fetch_rss_feed(rss_url: str, timeout: Optional[int] = None) -> Optional[feedparser.FeedParserDict]:
     """Fetch and parse an RSS feed."""
+    ing_cfg = get_section("ingestion")
+    req_timeout = int(timeout if timeout is not None else ing_cfg.get("request_timeout", 15))
+    user_agent = str(ing_cfg.get("user_agent") or "BusinessNewsApp/0.1 (contact@businessnewsapp.local)")
     try:
-        headers = {
-            "User-Agent": "BusinessNewsApp/0.1 (contact@businessnewsapp.local)"
-        }
-        response = requests.get(rss_url, headers=headers, timeout=timeout)
+        response = requests.get(rss_url, headers={"User-Agent": user_agent}, timeout=req_timeout)
         response.raise_for_status()
         return feedparser.parse(response.content)
-    except Exception as e:
-        print(f"Error fetching {rss_url}: {e}")
+    except Exception as exc:
+        _logger.warning("Error fetching %s: %s", rss_url, exc)
         return None
+
 
 def extract_article_text(url: str) -> Optional[str]:
     """Extract readable full article text, without making ingestion depend on it."""
@@ -150,6 +282,7 @@ def extract_article_text(url: str) -> Optional[str]:
         )
         response.raise_for_status()
         from trafilatura import extract
+
         extracted = extract(response.text, url=response.url or url)
         if extracted:
             return extracted.strip()[:MAX_CONTENT_LENGTH]
@@ -159,52 +292,43 @@ def extract_article_text(url: str) -> Optional[str]:
 
 
 def ensure_story_content(story_id: int) -> str:
-    """Lazily fetch and store full text when a consumer actually needs it.
-
-    Existing approved stories are never modified. New or pending stories receive
-    only extracted article text, never an RSS snippet.
-    """
-    conn = get_connection()
-    try:
+    """Lazily fetch and store full text when a consumer needs it."""
+    with db_connection() as conn:
         row = conn.execute(
-            "SELECT source_url, content, moderation_status FROM stories WHERE id = ?",
+            "SELECT source_url, content FROM stories WHERE id = ?",
             (story_id,),
         ).fetchone()
         if not row:
             return ""
-
         existing_content = (row["content"] or "").strip()
         if existing_content:
             return existing_content[:MAX_CONTENT_LENGTH]
+        source_url = row["source_url"]
 
-        full_text = extract_article_text(row["source_url"]) or ""
-        if full_text:
-            conn.execute(
-                "UPDATE stories SET content = ? WHERE id = ?",
-                (full_text[:MAX_CONTENT_LENGTH], story_id),
-            )
+    full_text = extract_article_text(source_url) or ""
+    if full_text:
+        trimmed = full_text[:MAX_CONTENT_LENGTH]
+        with db_connection() as conn:
+            conn.execute("UPDATE stories SET content = ? WHERE id = ?", (trimmed, story_id))
             conn.commit()
-        return full_text[:MAX_CONTENT_LENGTH]
-    finally:
-        conn.close()
+        return trimmed
+    return ""
 
 
 class _OgImageParser(HTMLParser):
-    """Small HTML parser that extracts an og:image meta value."""
+    """Small HTML parser that extracts the first og:image meta value."""
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.image_url = ""
 
     def handle_starttag(self, tag: str, attrs: List[tuple]) -> None:
-        if tag.lower() != "meta":
+        if self.image_url or tag.lower() != "meta":
             return
         attributes = {key.lower(): value or "" for key, value in attrs}
         key = attributes.get("property") or attributes.get("name")
         if key and key.lower() == "og:image" and attributes.get("content"):
             self.image_url = attributes["content"].strip()
-            if self.image_url:
-                return
 
 
 def fetch_og_image(url: str) -> Optional[str]:
@@ -273,29 +397,33 @@ def resolve_story_image(entry, article_url: str) -> tuple[str, str, str]:
     return "", "none", ""
 
 
-def is_duplicate(conn, url_hash: str, title: Optional[str] = None, source_name: Optional[str] = None) -> bool:
-    """Check for an existing story by normalized link hash (and, when available,
-    by same-source + same-normalized-headline, which catches republished articles
-    that ship under a different URL)."""
+def _known_normalized_hashes(conn) -> Set[str]:
+    rows = conn.execute("SELECT source_url FROM stories").fetchall()
+    return {normalized_link_hash(row[0] or "") for row in rows if row[0]}
+
+
+def is_duplicate(
+    conn,
+    url_hash: str,
+    title: Optional[str] = None,
+    source_name: Optional[str] = None,
+    _cached_hashes: Optional[Set[str]] = None,
+) -> bool:
+    """Check for an existing story by normalized link hash or same-source headline."""
     cursor = conn.cursor()
-    cursor.execute(
-        "SELECT id FROM story_dedup WHERE source_url_hash = ?",
-        (url_hash,),
-    )
+    cursor.execute("SELECT id FROM story_dedup WHERE source_url_hash = ?", (url_hash,))
     if cursor.fetchone() is not None:
         return True
 
-    # Legacy rows may contain an unnormalized URL. Compare their normalized
-    # links too, without changing those existing rows.
-    cursor.execute("SELECT source_url FROM stories")
-    for row in cursor.fetchall():
-        existing_hash = normalized_link_hash(row[0] or "")
-        if existing_hash and existing_hash == url_hash:
+    if _cached_hashes is not None:
+        if url_hash in _cached_hashes:
             return True
+    else:
+        for row in cursor.execute("SELECT source_url FROM stories").fetchall():
+            existing_hash = normalized_link_hash(row[0] or "")
+            if existing_hash and existing_hash == url_hash:
+                return True
 
-    # Title-based dedup within the same source: the same article republished
-    # under a different URL slug (e.g. Wired's daily-updated deal roundups)
-    # must not create a second card.
     if source_name and title:
         cursor.execute(
             "SELECT id FROM stories WHERE source_name = ? AND lower(trim(headline)) = lower(trim(?)) LIMIT 1",
@@ -308,195 +436,30 @@ def is_duplicate(conn, url_hash: str, title: Optional[str] = None, source_name: 
 
 
 def record_dedup(conn, story_id: int, url_hash: str, title_hash: str) -> None:
-    """Record dedup hashes for a story.
-
-    ``url_hash`` must be the normalized-link hash. Title hashes remain in the
-    legacy table for compatibility, but they are not used to reject a story.
-    """
-    cursor = conn.cursor()
-    cursor.execute(
+    """Record dedup hashes for a story."""
+    conn.execute(
         "INSERT OR IGNORE INTO story_dedup (story_id, source_url_hash, title_hash) VALUES (?, ?, ?)",
         (story_id, url_hash, title_hash),
     )
 
 
-IMPACT_DIMENSION_KEYWORDS = {
-    "investment-capital-allocation": ["invest", "fund", "valuation", "capital", "raise", "vc", "ipo", "stock", "equity", "funding", "portfolio", "asset"],
-    "economic-conditions": ["economy", "gdp", "inflation", "recession", "growth", "demand", "spending", "consumer", "macro", "output", "employment"],
-    "policy-regulatory-environment": ["policy", "regulation", "law", "tax", "government", "minister", "parliament", "bill", "compliance", "legal", "court", "rule"],
-    "market-sentiment-psychology": ["confidence", "sentiment", "fear", "hype", "expectation", "optimism", "pessimism", "mood", "outlook", "trust"],
-    "business-operations-costs": ["cost", "supply", "logistics", "hiring", "wage", "operation", "production", "manufacturing", "factory", "inventory", "margin", "expense"],
-    "technology-innovation-landscape": ["ai", "tech", "software", "startup", "innovation", "automation", "digital", "saas", "cyber", "platform", "chip", "semiconductor"],
-    "geopolitics-trade-relations": ["trade", "tariff", "sanction", "geopolit", "country", "border", "export", "import", "diplomat", "war", "conflict", "china", "russia", "ukraine"],
-    "competitive-dynamics": ["compet", "market share", "rival", "monopoly", "pricing power", "winner", "loser", "advantage", "disrupt"],
-    "consumer-behaviour-demand": ["consumer", "buyer", "demand", "spending", "retail", "shopping", "customer", "preference", "trend"],
-    "financial-markets-currency": ["stock", "bond", "currency", "forex", "yield", "volatility", "market", "index", "exchange rate", "dollar", "euro", "rupee"],
-}
-
 def classify_impact_dimensions(title: str, description: str) -> list:
     """Return 2-6 impact dimension slugs the story could affect (multi-tag)."""
-    text = (title + " " + (description or "")).lower()
+    text = f"{title} {description or ''}".lower()
     scores = {}
     for slug, kws in IMPACT_DIMENSION_KEYWORDS.items():
         sc = sum(1 for kw in kws if kw in text)
         if sc > 0:
             scores[slug] = sc
-    # Always include at least the top ones; pad to minimum 2
     ranked = sorted(scores.items(), key=lambda x: -x[1])
     chosen = [s for s, _ in ranked[:6]]
-    if len(chosen) < 2:
-        # fallback: pick first two dimensions generically
-        chosen = ["economic-conditions", "business-operations-costs"][:2 - len(chosen)] + chosen
-        chosen = chosen[:6]
-    if len(chosen) < 2:
-        chosen = ["economic-conditions", "business-operations-costs"]
+    for fallback in ("economic-conditions", "business-operations-costs"):
+        if len(chosen) >= 2:
+            break
+        if fallback not in chosen:
+            chosen.append(fallback)
     return chosen[:6]
 
-
-def ingest_feed(source_id: int, rss_url: str, source_name: str) -> Dict[str, Any]:
-    """Ingest articles from a single RSS feed."""
-    conn = get_connection()
-    cursor = conn.cursor()
-
-    cursor.execute(
-        "INSERT INTO ingestion_runs (source_id, status) VALUES (?, 'running')",
-        (source_id,),
-    )
-    run_id = cursor.lastrowid
-    conn.commit()
-
-    articles_found = 0
-    articles_processed = 0
-    errors = 0
-    error_details = []
-
-    try:
-        feed = fetch_rss_feed(rss_url)
-        if not feed:
-            errors += 1
-            error_details.append("Failed to fetch feed")
-            cursor.execute(
-                "UPDATE ingestion_runs SET completed_at = CURRENT_TIMESTAMP, articles_found = 0, "
-                "articles_processed = 0, errors_count = 1, error_details = ?, status = 'failed' "
-                "WHERE id = ?",
-                ("; ".join(error_details), run_id),
-            )
-            conn.commit()
-            return {"articles_found": 0, "articles_processed": 0, "errors": errors}
-
-        articles_found = len(feed.entries)
-
-        for entry in feed.entries:
-            try:
-                title = (entry.get("title") or "").strip()
-                link = (entry.get("link") or "").strip()
-                description = (entry.get("summary") or entry.get("description") or "").strip()
-                published = parse_published_date(entry)
-                author = entry.get("author") or ""
-
-                if not title or not link:
-                    continue
-
-                url_hash = normalized_link_hash(link)
-                title_hash = hash_text(title)
-
-                if is_duplicate(conn, url_hash, title=title, source_name=source_name):
-                    continue
-
-                image_url, image_source, image_fetched_at = resolve_story_image(entry, link)
-
-                # Full text is fetched lazily by ensure_story_content() when a
-                # summarizer/analyser needs it. Never fall back to an RSS snippet.
-                cursor.execute(
-                    """INSERT INTO stories
-                       (headline, summary_60, why_it_matters, source_url, source_name, author,
-                        published_at, content, image_url, image_source, image_fetched_at,
-                        moderation_status, is_breaking)
-                        VALUES (?, '', '', ?, ?, ?, ?, '', ?, ?, ?, ?, 0)""",
-                    (title, link, source_name, author, published,
-                     image_url, image_source, image_fetched_at,
-                     "approved" if AUTO_APPROVE else "pending"),
-                )
-                story_id = cursor.lastrowid
-
-                record_dedup(conn, story_id, url_hash, title_hash)
-
-                # Multi-tag with impact dimensions (2-6)
-                try:
-                    dims = classify_impact_dimensions(title, description)
-                    for slug in dims:
-                        cursor.execute("SELECT id FROM impact_dimensions WHERE slug = ?", (slug,))
-                        drow = cursor.fetchone()
-                        if drow:
-                            cursor.execute(
-                                "INSERT OR IGNORE INTO story_impact_tags (story_id, dimension_id) VALUES (?, ?)",
-                                (story_id, drow[0]),
-                            )
-                except Exception:
-                    pass
-
-                category_id = categorize_story(title, description, conn)
-                impact_slugs = classify_impacts(title, description, conn)
-
-                if category_id:
-                    cursor.execute(
-                        "INSERT OR IGNORE INTO story_categories (story_id, category_id) VALUES (?, ?)",
-                        (story_id, category_id),
-                    )
-
-                # Store impact tags as JSON array (multi-tag, ordered by strength)
-                import json as _json
-                impact_tags_json = _json.dumps(impact_slugs)
-                cursor.execute(
-                    "UPDATE stories SET impact_tags = ? WHERE id = ?",
-                    (impact_tags_json, story_id),
-                )
-
-                # Also populate story_industries junction table for backward compat
-                for slug in impact_slugs:
-                    cursor.execute("SELECT id FROM industries WHERE slug = ?", (slug,))
-                    ind_row = cursor.fetchone()
-                    if ind_row:
-                        cursor.execute(
-                            "INSERT OR IGNORE INTO story_industries (story_id, industry_id) VALUES (?, ?)",
-                            (story_id, ind_row[0]),
-                        )
-
-                articles_processed += 1
-                conn.commit()
-
-            except Exception as e:
-                errors += 1
-                error_details.append(str(e)[:200])
-                conn.rollback()
-
-        cursor.execute(
-            """UPDATE ingestion_runs
-               SET completed_at = CURRENT_TIMESTAMP, articles_found = ?,
-                   articles_processed = ?, errors_count = ?, error_details = ?,
-                   status = 'completed'
-               WHERE id = ?""",
-            (articles_found, articles_processed, errors, "; ".join(error_details[:5]), run_id),
-        )
-        conn.commit()
-
-    except Exception as e:
-        errors += 1
-        error_details.append(str(e))
-        cursor.execute(
-            "UPDATE ingestion_runs SET completed_at = CURRENT_TIMESTAMP, errors_count = ?, "
-            "error_details = ?, status = 'failed' WHERE id = ?",
-            (errors, "; ".join(error_details[:5]), run_id),
-        )
-        conn.commit()
-    finally:
-        conn.close()
-
-    return {
-        "articles_found": articles_found,
-        "articles_processed": articles_processed,
-        "errors": errors,
-    }
 
 def _keyword_matches(text: str, keyword: str) -> bool:
     """Match a keyword only on word boundaries, case-insensitively."""
@@ -504,85 +467,174 @@ def _keyword_matches(text: str, keyword: str) -> bool:
 
 
 def categorize_story(title: str, content: str, conn) -> Optional[int]:
-    """Basic keyword-based categorization for MVP."""
+    """Keyword-based categorization using word-boundary matching."""
     text = f"{title} {content}"
-
-    category_keywords = {
-        "markets-investing": ["stock", "share", "invest", "ipo", "funding", "merger", "acquisition",
-                              "market", "trade", "nasdaq", "nyse", "sensex", "nifty", "crude", "gold"],
-        "policy-regulation": ["tax", "regulation", "law", "policy", "government", "minister",
-                              "parliament", "bill", "act", "commission", "authority"],
-        "industry-infrastructure": ["factory", "plant", "infrastructure", "manufacturing",
-                                    "construction", "real estate", "logistics", "supply chain"],
-        "leadership-people": ["ceo", "cfo", "board", "director", "founder", "resign", "appoint",
-                              "executive", "leadership", "management"],
-        "technology-innovation": ["ai", "artificial intelligence", "software", "tech", "startup",
-                                  "fintech", "cybersecurity", "automation", "saas", "digital"],
-        "global-economy": ["economy", "gdp", "inflation", "federal reserve", "central bank",
-                           "currency", "dollar", "rupee", "trade", "export", "import"],
-        "entrepreneurship": ["startup", "entrepreneur", "small business", "venture", "seed",
-                             "series a", "incubator", "bootstrap"],
-    }
-
     cursor = conn.cursor()
     best_match = None
     best_score = 0
 
-    for cat_slug, keywords in category_keywords.items():
+    for cat_slug, keywords in CATEGORY_KEYWORDS.items():
         score = sum(1 for kw in keywords if _keyword_matches(text, kw))
         if score > best_score:
             best_score = score
-            cursor.execute("SELECT id FROM categories WHERE slug = ?", (cat_slug,))
-            row = cursor.fetchone()
+            row = cursor.execute("SELECT id FROM categories WHERE slug = ?", (cat_slug,)).fetchone()
             if row:
                 best_match = row[0]
 
     return best_match if best_score > 0 else None
 
+
 def classify_impacts(title: str, content: str, conn) -> List[str]:
-    """Multi-tag impact dimension classification for a story.
-
-    Returns a list of impact dimension slugs (max 5, ordered by strength)
-    that this story could affect. A story can be tagged with multiple
-    dimensions. Uses a materiality test: only tag if a business owner
-    filtering by that dimension would say "this changes a decision I'm
-    making this quarter."
-    """
+    """Multi-tag impact subcategory classification for a story (max 5)."""
     text = f"{title} {content}".lower()
-
-    impact_keywords = {
-        "borrowing-cost-credit-access": ["interest rate", "rate hike", "rate cut", "borrowing", "credit", "loan", "debt", "financing cost", "central bank", "fed", "monetary policy"],
-        "fundraising-valuation-pressure": ["funding", "raise", "valuation", "investor", "venture", "series", "ipo", "capital", "seed", "round"],
-        "regulatory-compliance-cost": ["regulation", "compliance", "law", "legal", "rule", "enforcement", "antitrust", "fine", "penalty", "oversight"],
-        "tariff-cross-border-cost": ["tariff", "trade", "export", "import", "sanction", "cross-border", "customs", "duty", "trade war", "trade barrier"],
-        "input-cost-margin-squeeze": ["cost", "price", "inflation", "margin", "input", "raw material", "energy cost", "commodity", "expense"],
-        "supply-continuity-lead-time": ["supply chain", "supply", "shortage", "disruption", "logistics", "shipping", "delivery", "lead time", "inventory", "production"],
-        "hiring-cost-talent": ["hiring", "talent", "wage", "salary", "labor", "workforce", "employee", "job", "recruit", "layoff"],
-        "customer-spending-demand": ["consumer", "demand", "spending", "customer", "sales", "revenue", "market demand", "buying", "purchasing"],
-        "competitive-positioning-pricing": ["competitor", "competition", "market share", "pricing", "moat", "advantage", "rival", "dominance"],
-        "build-cost-tech-obsolescence": ["technology", "software", "ai", "automation", "cybersecurity", "digital", "platform", "infrastructure", "tech cost", "obsolescence"],
-        "sanctions-country-exposure": ["sanction", "geopolitical", "country risk", "trade war", "international", "diplomatic", "embargo", "geopolitics"],
-        "currency-mismatch-repayment": ["currency", "exchange rate", "dollar", "euro", "forex", "fx", "repayment", "devaluation"],
-    }
-
     cursor = conn.cursor()
     scored = []
-    for slug, keywords in impact_keywords.items():
+    for slug, keywords in IMPACT_SUBCATEGORY_KEYWORDS.items():
         score = sum(1 for kw in keywords if _keyword_matches(text, kw))
         if score > 0:
-            cursor.execute("SELECT id FROM industries WHERE slug = ?", (slug,))
-            row = cursor.fetchone()
-            if row:
+            if cursor.execute("SELECT id FROM industries WHERE slug = ?", (slug,)).fetchone():
                 scored.append((slug, score))
-
-    # Sort by score descending, take top 5
     scored.sort(key=lambda x: -x[1])
     return [slug for slug, _ in scored[:5]]
 
+
+def ingest_feed(source_id: int, rss_url: str, source_name: str) -> Dict[str, Any]:
+    """Ingest articles from a single RSS feed."""
+    articles_found = 0
+    articles_processed = 0
+    errors = 0
+    error_details: List[str] = []
+
+    with db_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute(
+            "INSERT INTO ingestion_runs (source_id, status) VALUES (?, 'running')",
+            (source_id,),
+        )
+        run_id = cursor.lastrowid
+        conn.commit()
+
+        try:
+            feed = fetch_rss_feed(rss_url)
+            if not feed:
+                errors += 1
+                error_details.append("Failed to fetch feed")
+                cursor.execute(
+                    "UPDATE ingestion_runs SET completed_at = CURRENT_TIMESTAMP, articles_found = 0, "
+                    "articles_processed = 0, errors_count = 1, error_details = ?, status = 'failed' "
+                    "WHERE id = ?",
+                    ("; ".join(error_details), run_id),
+                )
+                conn.commit()
+                return {"articles_found": 0, "articles_processed": 0, "errors": errors}
+
+            articles_found = len(feed.entries)
+            known_hashes = _known_normalized_hashes(conn)
+            moderation_status = "approved" if _auto_approve() else "pending"
+
+            for entry in feed.entries:
+                try:
+                    title = (entry.get("title") or "").strip()
+                    link = (entry.get("link") or "").strip()
+                    description = (entry.get("summary") or entry.get("description") or "").strip()
+                    published = parse_published_date(entry)
+                    author = entry.get("author") or ""
+
+                    if not title or not link:
+                        continue
+
+                    url_hash = normalized_link_hash(link)
+                    title_hash = hash_text(title)
+
+                    if is_duplicate(conn, url_hash, title=title, source_name=source_name, _cached_hashes=known_hashes):
+                        continue
+
+                    image_url, image_source, image_fetched_at = resolve_story_image(entry, link)
+
+                    cursor.execute(
+                        """INSERT INTO stories
+                           (headline, summary_60, why_it_matters, source_url, source_name, author,
+                            published_at, content, image_url, image_source, image_fetched_at,
+                            moderation_status, is_breaking)
+                           VALUES (?, '', '', ?, ?, ?, ?, '', ?, ?, ?, ?, 0)""",
+                        (
+                            title, link, source_name, author, published,
+                            image_url, image_source, image_fetched_at, moderation_status,
+                        ),
+                    )
+                    story_id = cursor.lastrowid
+                    known_hashes.add(url_hash)
+                    record_dedup(conn, story_id, url_hash, title_hash)
+
+                    for slug in classify_impact_dimensions(title, description):
+                        drow = cursor.execute(
+                            "SELECT id FROM impact_dimensions WHERE slug = ?", (slug,)
+                        ).fetchone()
+                        if drow:
+                            cursor.execute(
+                                "INSERT OR IGNORE INTO story_impact_tags (story_id, dimension_id) VALUES (?, ?)",
+                                (story_id, drow[0]),
+                            )
+
+                    category_id = categorize_story(title, description, conn)
+                    if category_id:
+                        cursor.execute(
+                            "INSERT OR IGNORE INTO story_categories (story_id, category_id) VALUES (?, ?)",
+                            (story_id, category_id),
+                        )
+
+                    impact_slugs = classify_impacts(title, description, conn)
+                    cursor.execute(
+                        "UPDATE stories SET impact_tags = ? WHERE id = ?",
+                        (json.dumps(impact_slugs), story_id),
+                    )
+                    for slug in impact_slugs:
+                        ind_row = cursor.execute(
+                            "SELECT id FROM industries WHERE slug = ?", (slug,)
+                        ).fetchone()
+                        if ind_row:
+                            cursor.execute(
+                                "INSERT OR IGNORE INTO story_industries (story_id, industry_id) VALUES (?, ?)",
+                                (story_id, ind_row[0]),
+                            )
+
+                    articles_processed += 1
+                    conn.commit()
+
+                except Exception as exc:
+                    errors += 1
+                    error_details.append(str(exc)[:200])
+                    conn.rollback()
+
+            cursor.execute(
+                """UPDATE ingestion_runs
+                   SET completed_at = CURRENT_TIMESTAMP, articles_found = ?,
+                       articles_processed = ?, errors_count = ?, error_details = ?,
+                       status = 'completed'
+                   WHERE id = ?""",
+                (articles_found, articles_processed, errors, "; ".join(error_details[:5]), run_id),
+            )
+            conn.commit()
+
+        except Exception as exc:
+            errors += 1
+            error_details.append(str(exc))
+            cursor.execute(
+                "UPDATE ingestion_runs SET completed_at = CURRENT_TIMESTAMP, errors_count = ?, "
+                "error_details = ?, status = 'failed' WHERE id = ?",
+                (errors, "; ".join(error_details[:5]), run_id),
+            )
+            conn.commit()
+
+    return {
+        "articles_found": articles_found,
+        "articles_processed": articles_processed,
+        "errors": errors,
+    }
+
+
 if __name__ == "__main__":
-    import sys
-    sys.path.insert(0, os.path.dirname(__file__))
-    from database import init_db, seed_categories_and_industries
-    init_db()
-    seed_categories_and_industries()
+    from database import init_app_db
+
+    init_app_db()
     print("Database ready for ingestion.")

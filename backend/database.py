@@ -1,0 +1,428 @@
+"""SQLite connection management, schema initialization, migrations, and seeding."""
+
+from contextlib import contextmanager
+import json
+import os
+from pathlib import Path
+import sqlite3
+from typing import Iterator
+from urllib.parse import urlsplit
+
+DB_PATH = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", "businessnews.db")
+DEFAULT_FEEDS_PATH = Path(__file__).resolve().parent.parent / "data" / "rss_feeds.txt"
+
+_KNOWN_SOURCE_NAMES = {
+    "feeds.reuters.com": "Reuters",
+    "feeds.bloomberg.com": "Bloomberg",
+    "www.cnbc.com": "CNBC",
+    "economictimes.indiatimes.com": "Economic Times",
+    "techcrunch.com": "TechCrunch",
+    "venturebeat.com": "VentureBeat",
+    "www.wired.com": "Wired",
+    "feeds.arstechnica.com": "Ars Technica",
+    "www.technologyreview.com": "MIT Technology Review",
+    "feeds.bbci.co.uk": "BBC Business",
+}
+
+
+def get_connection() -> sqlite3.Connection:
+    """Open a configured SQLite connection with busy timeout and foreign keys."""
+    os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
+    conn = sqlite3.connect(DB_PATH, timeout=30.0)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA busy_timeout = 30000")
+    conn.execute("PRAGMA foreign_keys = ON")
+    return conn
+
+
+@contextmanager
+def db_connection() -> Iterator[sqlite3.Connection]:
+    """Context manager guaranteeing SQLite connections are always closed."""
+    conn = get_connection()
+    try:
+        yield conn
+    finally:
+        conn.close()
+
+
+def _table_columns(conn: sqlite3.Connection, table_name: str) -> set:
+    """Return the column names currently present on a table."""
+    rows = conn.execute(f"PRAGMA table_info({table_name})").fetchall()
+    return {row[1] for row in rows}
+
+
+def _apply_migrations(conn: sqlite3.Connection) -> None:
+    """Apply additive, idempotent schema migrations without changing story rows."""
+    columns = _table_columns(conn, "stories")
+    additions = (
+        ("image_source", "image_source TEXT"),
+        ("image_fetched_at", "image_fetched_at TEXT"),
+        ("why_it_matters", "why_it_matters TEXT"),
+        ("impact_tags", "impact_tags TEXT DEFAULT '[]'"),
+    )
+    for column_name, column_sql in additions:
+        if column_name not in columns:
+            conn.execute(f"ALTER TABLE stories ADD COLUMN {column_sql}")
+
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS analyses (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            story_id INTEGER,
+            story_ids TEXT NOT NULL DEFAULT '[]',
+            dots_json TEXT NOT NULL,
+            strategic_lens TEXT,
+            sources_json TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            version INTEGER NOT NULL DEFAULT 1,
+            FOREIGN KEY (story_id) REFERENCES stories(id)
+        )
+        """
+    )
+    acols = _table_columns(conn, "analyses")
+    if "story_ids" not in acols:
+        conn.execute("ALTER TABLE analyses ADD COLUMN story_ids TEXT NOT NULL DEFAULT '[]'")
+
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_analyses_story_created "
+        "ON analyses(story_id, created_at DESC)"
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_analyses_story_ids "
+        "ON analyses(story_ids, version DESC)"
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_article_summaries_story "
+        "ON article_summaries(story_id)"
+    )
+
+    # Sync story_industries from impact_tags (idempotent)
+    rows = conn.execute("SELECT id, impact_tags FROM stories").fetchall()
+    for row in rows:
+        try:
+            tags = json.loads(row[1] or "[]")
+        except (ValueError, TypeError):
+            tags = []
+        for slug in tags:
+            ind = conn.execute("SELECT id FROM industries WHERE slug = ?", (slug,)).fetchone()
+            if ind:
+                conn.execute(
+                    "INSERT OR IGNORE INTO story_industries (story_id, industry_id) VALUES (?, ?)",
+                    (row[0], ind[0]),
+                )
+
+
+def migrate_db() -> None:
+    """Apply pending additive migrations to the existing database."""
+    with db_connection() as conn:
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            _apply_migrations(conn)
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+
+
+def init_db() -> None:
+    """Initialize the database with all required tables and indexes."""
+    with db_connection() as conn:
+        conn.execute("PRAGMA journal_mode = WAL")
+        cursor = conn.cursor()
+
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS categories (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT UNIQUE NOT NULL,
+                slug TEXT UNIQUE NOT NULL,
+                description TEXT,
+                is_active BOOLEAN DEFAULT 1,
+                sort_order INTEGER DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
+
+        # Note: `industries` stores the 12 business-impact subcategories filtered in the UI.
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS industries (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT UNIQUE NOT NULL,
+                slug TEXT UNIQUE NOT NULL,
+                description TEXT,
+                is_active BOOLEAN DEFAULT 1,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
+
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS stories (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                headline TEXT NOT NULL,
+                summary_60 TEXT,
+                source_url TEXT UNIQUE NOT NULL,
+                source_name TEXT,
+                author TEXT,
+                published_at TIMESTAMP,
+                category_id INTEGER,
+                industry_id INTEGER,
+                tags TEXT,
+                image_url TEXT,
+                content TEXT,
+                is_breaking BOOLEAN DEFAULT 0,
+                moderation_status TEXT DEFAULT 'pending',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (category_id) REFERENCES categories(id),
+                FOREIGN KEY (industry_id) REFERENCES industries(id)
+            )
+            """
+        )
+
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS impact_dimensions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT UNIQUE NOT NULL,
+                slug TEXT UNIQUE NOT NULL,
+                description TEXT,
+                sort_order INTEGER DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
+
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS story_impact_tags (
+                story_id INTEGER NOT NULL,
+                dimension_id INTEGER NOT NULL,
+                strength REAL DEFAULT 1.0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (story_id, dimension_id),
+                FOREIGN KEY (story_id) REFERENCES stories(id),
+                FOREIGN KEY (dimension_id) REFERENCES impact_dimensions(id)
+            )
+            """
+        )
+
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS story_categories (
+                story_id INTEGER NOT NULL,
+                category_id INTEGER NOT NULL,
+                confidence REAL DEFAULT 1.0,
+                assigned_by TEXT DEFAULT 'ai',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (story_id, category_id),
+                FOREIGN KEY (story_id) REFERENCES stories(id),
+                FOREIGN KEY (category_id) REFERENCES categories(id)
+            )
+            """
+        )
+
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS story_industries (
+                story_id INTEGER NOT NULL,
+                industry_id INTEGER NOT NULL,
+                confidence REAL DEFAULT 1.0,
+                assigned_by TEXT DEFAULT 'ai',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (story_id, industry_id),
+                FOREIGN KEY (story_id) REFERENCES stories(id),
+                FOREIGN KEY (industry_id) REFERENCES industries(id)
+            )
+            """
+        )
+
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS sources (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                website_url TEXT,
+                rss_url TEXT UNIQUE NOT NULL,
+                source_type TEXT DEFAULT 'rss',
+                enabled BOOLEAN DEFAULT 1,
+                last_fetched_at TIMESTAMP,
+                last_error TEXT,
+                reliability_score REAL DEFAULT 1.0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
+
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS ingestion_runs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                source_id INTEGER,
+                started_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                completed_at TIMESTAMP,
+                articles_found INTEGER DEFAULT 0,
+                articles_processed INTEGER DEFAULT 0,
+                errors_count INTEGER DEFAULT 0,
+                error_details TEXT,
+                status TEXT DEFAULT 'running',
+                FOREIGN KEY (source_id) REFERENCES sources(id)
+            )
+            """
+        )
+
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS article_summaries (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                story_id INTEGER NOT NULL,
+                summary TEXT NOT NULL,
+                model_name TEXT,
+                model_version TEXT,
+                prompt_version TEXT,
+                generated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                moderation_status TEXT DEFAULT 'pending',
+                impact_score REAL DEFAULT 0.0,
+                FOREIGN KEY (story_id) REFERENCES stories(id)
+            )
+            """
+        )
+
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS story_dedup (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                story_id INTEGER NOT NULL,
+                source_url_hash TEXT UNIQUE NOT NULL,
+                title_hash TEXT UNIQUE NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (story_id) REFERENCES stories(id)
+            )
+            """
+        )
+
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_stories_category ON stories(category_id)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_stories_industry ON stories(industry_id)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_stories_published ON stories(published_at DESC)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_stories_moderation ON stories(moderation_status)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_story_categories_cat ON story_categories(category_id)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_story_industries_ind ON story_industries(industry_id)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_dedup_url_hash ON story_dedup(source_url_hash)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_dedup_title_hash ON story_dedup(title_hash)")
+
+        _apply_migrations(conn)
+        conn.commit()
+
+
+def seed_categories_and_industries() -> None:
+    """Seed the database with initial categories and impact subcategories."""
+    categories = [
+        ("Markets & Investing", "markets-investing", "Stocks, crypto, commodities, IPOs, funding, M&A"),
+        ("Policy & Regulation", "policy-regulation", "Tax, trade, labor, environmental, antitrust"),
+        ("Industry & Infrastructure", "industry-infrastructure", "Manufacturing, energy, real estate, logistics"),
+        ("Leadership & People", "leadership-people", "Board, CEO, CFO, founders, personal impact on business"),
+        ("Technology & Innovation", "technology-innovation", "AI, fintech, SaaS, cybersecurity, automation"),
+        ("Global Economy", "global-economy", "FX, central banks, trade, geopolitics"),
+        ("Entrepreneurship", "entrepreneurship", "Startups, small business, operations, growth"),
+    ]
+
+    industries = [
+        ("Borrowing Cost & Credit Access", "borrowing-cost-credit-access", "Interest rates, loans, debt servicing, credit availability"),
+        ("Fundraising Window & Valuation Pressure", "fundraising-valuation-pressure", "Raising capital, valuations, investor appetite, funding climate"),
+        ("Regulatory Compliance Cost", "regulatory-compliance-cost", "Rules, enforcement, compliance burden, legal exposure"),
+        ("Tariff & Cross-Border Cost", "tariff-cross-border-cost", "Taxes, tariffs, trade restrictions, import/export costs"),
+        ("Input Cost & Margin Squeeze", "input-cost-margin-squeeze", "Raw materials, energy, input prices, margins"),
+        ("Supply Continuity & Lead Time Risk", "supply-continuity-lead-time", "Supply chains, production delays, inventory, logistics"),
+        ("Hiring Cost & Talent Availability", "hiring-cost-talent", "Wages, talent pool, recruitment, labor market"),
+        ("Customer Spending & Demand Elasticity", "customer-spending-demand", "Consumer demand, spending patterns, market size"),
+        ("Competitive Positioning & Pricing Power", "competitive-positioning-pricing", "Competition, market share, pricing ability"),
+        ("Build Cost & Tech Obsolescence", "build-cost-tech-obsolescence", "Technology costs, build vs buy, tech becoming outdated"),
+        ("Sanctions & Country Exposure", "sanctions-country-exposure", "Country risk, sanctions, geopolitical exposure, trade relations"),
+        ("Currency Mismatch & Repayment Risk", "currency-mismatch-repayment", "Exchange rates, currency exposure, debt repayment"),
+    ]
+
+    with db_connection() as conn:
+        cursor = conn.cursor()
+        for idx, (name, slug, desc) in enumerate(categories):
+            cursor.execute(
+                "INSERT OR IGNORE INTO categories (name, slug, description, sort_order) VALUES (?, ?, ?, ?)",
+                (name, slug, desc, idx + 1),
+            )
+        for name, slug, desc in industries:
+            cursor.execute(
+                "INSERT OR IGNORE INTO industries (name, slug, description) VALUES (?, ?, ?)",
+                (name, slug, desc),
+            )
+        conn.commit()
+
+
+def seed_impact_dimensions() -> None:
+    """Seed the 10 business-impact dimensions."""
+    dims = [
+        ("Investment & Capital Allocation", "investment-capital-allocation", "Where money goes, risk appetite, valuations, fundraising climate", 1),
+        ("Economic Conditions", "economic-conditions", "Growth, inflation, spending power, aggregate demand", 2),
+        ("Policy & Regulatory Environment", "policy-regulatory-environment", "Rules, enforcement, compliance expectations, legal risk", 3),
+        ("Market Sentiment & Psychology", "market-sentiment-psychology", "Confidence, fear, hype, expectations of founders, investors, consumers", 4),
+        ("Business Operations & Costs", "business-operations-costs", "Cost to run, supply, logistics, hiring, day-to-day execution", 5),
+        ("Technology & Innovation Landscape", "technology-innovation-landscape", "What can be built, how fast, by whom, at what cost", 6),
+        ("Geopolitics & Trade Relations", "geopolitics-trade-relations", "Country relations, trade flows, sanctions risk, cross-border business", 7),
+        ("Competitive Dynamics", "competitive-dynamics", "Who wins / loses, who gains advantage, market structure", 8),
+        ("Consumer Behaviour & Demand", "consumer-behaviour-demand", "What consumers buy, spend, expect, can access", 9),
+        ("Financial Markets & Currency", "financial-markets-currency", "Stock prices, bond yields, currency value, volatility", 10),
+    ]
+    with db_connection() as conn:
+        cursor = conn.cursor()
+        for name, slug, desc, order in dims:
+            cursor.execute(
+                "INSERT OR IGNORE INTO impact_dimensions (name, slug, description, sort_order) VALUES (?, ?, ?, ?)",
+                (name, slug, desc, order),
+            )
+        conn.commit()
+
+
+def _source_name_from_url(rss_url: str) -> str:
+    host = (urlsplit(rss_url).hostname or "").lower()
+    if host in _KNOWN_SOURCE_NAMES:
+        return _KNOWN_SOURCE_NAMES[host]
+    clean = host.removeprefix("www.").removeprefix("feeds.")
+    return clean.split(".")[0].capitalize() if clean else "RSS Feed"
+
+
+def seed_sources_from_file(feeds_path: Path = DEFAULT_FEEDS_PATH) -> int:
+    """Seed RSS sources from rss_feeds.txt only when the sources table is empty."""
+    if not feeds_path.exists():
+        return 0
+    with db_connection() as conn:
+        existing = conn.execute("SELECT COUNT(*) FROM sources").fetchone()[0]
+        if existing > 0:
+            return 0
+        added = 0
+        for raw_line in feeds_path.read_text(encoding="utf-8").splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("#"):
+                continue
+            parsed = urlsplit(line)
+            website = f"{parsed.scheme}://{parsed.netloc}" if parsed.scheme and parsed.netloc else ""
+            conn.execute(
+                "INSERT OR IGNORE INTO sources (name, website_url, rss_url, enabled) VALUES (?, ?, ?, 1)",
+                (_source_name_from_url(line), website, line),
+            )
+            added += 1
+        conn.commit()
+        return added
+
+
+def init_app_db() -> None:
+    """Initialize schema and ensure reference data is seeded."""
+    init_db()
+    seed_categories_and_industries()
+    seed_impact_dimensions()
+    seed_sources_from_file()
+
+
+if __name__ == "__main__":
+    init_app_db()
+    print("Database initialized and seeded successfully.")
