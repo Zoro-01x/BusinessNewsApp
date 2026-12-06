@@ -6,7 +6,10 @@ import {
   readingTime,
   groupStoriesByDate,
 } from "../lib/date.mjs";
-import { applyClientFilters } from "../lib/filters.mjs";
+import {
+  applyClientFilters,
+  matchSearch,
+} from "../lib/filters.mjs";
 import { parseURL, serializeURL, roundTrip } from "../lib/url.mjs";
 import { MAX_READ_IDS, applyReadIdCap } from "../lib/storage.mjs";
 
@@ -146,6 +149,96 @@ ok("combined subtopic + savedOnly", () => {
 
 ok("no filters returns all", () => {
   const out = applyClientFilters(stories, { source: null, subtopic: null, unreadOnly: false, savedOnly: false, dateRange: null, readIds: new Set(), bookmarks: new Set() });
+  assert.equal(out.length, 3);
+});
+
+/* ---------- Timezone-aware date grouping (machine is Asia/Calcutta = UTC+5:30) ---------- */
+ok("2026-12-05T20:00:00Z groups under Today (local 01:30 IST on Dec 6)", () => {
+  const groups = groupStoriesByDate([baseStory(1, { published_at: "2026-12-05T20:00:00Z" })]);
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].label, "Today");
+  assert.equal(groups[0].stories.length, 1);
+});
+
+ok("2026-12-05T18:29:59Z groups under Yesterday (local 23:59:59 IST on Dec 5)", () => {
+  const groups = groupStoriesByDate([baseStory(2, { published_at: "2026-12-05T18:29:59Z" })]);
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].label, "Yesterday");
+});
+
+ok("2026-12-05T18:30:00Z groups under Today (local 00:00 IST on Dec 6 — reverse near midnight)", () => {
+  const groups = groupStoriesByDate([baseStory(3, { published_at: "2026-12-05T18:30:00Z" })]);
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].label, "Today");
+});
+
+ok("2026-12-05T19:00:00Z groups under Today (local 00:30 IST on Dec 6)", () => {
+  const groups = groupStoriesByDate([baseStory(4, { published_at: "2026-12-05T19:00:00Z" })]);
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].label, "Today");
+});
+
+/* ---------- Date range filters ---------- */
+ok("dateRange 7d includes story from Dec 1, excludes story from Nov 1", () => {
+  const list = [
+    baseStory(10, { published_at: "2026-12-01 10:00:00" }),
+    baseStory(11, { published_at: "2026-11-01 10:00:00" }),
+  ];
+  const out = applyClientFilters(list, { source: null, subtopic: null, unreadOnly: false, savedOnly: false, dateRange: "7d", readIds: new Set(), bookmarks: new Set() });
+  assert.equal(out.length, 1);
+  assert.equal(out[0].id, 10);
+});
+
+ok("dateRange 30d includes story from Nov 10, excludes story from Oct 1", () => {
+  const list = [
+    baseStory(10, { published_at: "2026-11-10 10:00:00" }),
+    baseStory(11, { published_at: "2026-10-01 10:00:00" }),
+  ];
+  const out = applyClientFilters(list, { source: null, subtopic: null, unreadOnly: false, savedOnly: false, dateRange: "30d", readIds: new Set(), bookmarks: new Set() });
+  assert.equal(out.length, 1);
+  assert.equal(out[0].id, 10);
+});
+
+/* ---------- Text search matching ---------- */
+const searchStories = [
+  baseStory(1, { headline: "RBI signals rate pause for lenders", summary_60: "The central bank held benchmark borrowing rates steady this quarter." }),
+  baseStory(2, { headline: "Harbinger manufacturing expands steel output", summary_60: "Steel production grew across regional plants with higher demand." }),
+  baseStory(3, { headline: "Startup cloud platform launches AI tools", summary_60: "Customers adopted the platform to cut operating costs." }),
+];
+
+ok("matchSearch matches single word in headline", () => {
+  assert.equal(matchSearch(searchStories[0], "rbi"), true);
+});
+
+ok("matchSearch matches single word in summary", () => {
+  assert.equal(matchSearch(searchStories[0], "benchmark"), true);
+});
+
+ok("matchSearch matches multiple words (AND)", () => {
+  assert.equal(matchSearch(searchStories[0], "rbi pause"), true);
+  assert.equal(matchSearch(searchStories[0], "rates steady"), true);
+});
+
+ok("matchSearch returns false when any word missing", () => {
+  assert.equal(matchSearch(searchStories[0], "rbi steel"), false);
+});
+
+ok("matchSearch returns false for nonexistent word", () => {
+  assert.equal(matchSearch(searchStories[0], "nonexistent"), false);
+});
+
+ok("matchSearch with empty query matches everything", () => {
+  assert.equal(matchSearch(searchStories[0], ""), true);
+  assert.equal(matchSearch(searchStories[0], null), true);
+});
+
+ok("matchSearch is case-insensitive", () => {
+  assert.equal(matchSearch(searchStories[0], "RBI"), true);
+  assert.equal(matchSearch(searchStories[0], "Pause"), true);
+});
+
+ok("applyClientFilters with no query returns all (search handled by backend)", () => {
+  const out = applyClientFilters(searchStories, { source: null, subtopic: null, unreadOnly: false, savedOnly: false, dateRange: null, readIds: new Set(), bookmarks: new Set() });
   assert.equal(out.length, 3);
 });
 

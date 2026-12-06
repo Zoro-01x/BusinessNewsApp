@@ -761,3 +761,245 @@ button {
 }
 .empty p { margin: 0 0 var(--space-16); font-size: var(--scale-13); }
 
+/* ==========================================================================
+   Toast with Undo
+   ========================================================================== */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: var(--space-lg);
+  transform: translateX(-50%) translateY(16px);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-12);
+  background: var(--color-surface);
+  border: var(--border-hairline);
+  border-radius: var(--radius-card);
+  color: var(--color-ink);
+  padding: var(--space-8) var(--space-16);
+  box-shadow: 0 4px 14px rgba(0,0,0,0.22);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--motion-normal), transform var(--motion-normal);
+  z-index: 2500;
+}
+.toast.show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+  pointer-events: auto;
+}
+.toast-title {
+  font-size: var(--scale-13);
+  font-weight: 600;
+}
+.toast-msg {
+  font-size: var(--scale-12);
+  color: var(--color-secondary);
+}
+.toast-undo {
+  font-size: var(--scale-12);
+  font-weight: 500;
+  color: var(--color-accent);
+  border: var(--border-hairline);
+  border-radius: var(--radius-card);
+  background: var(--color-bg);
+  padding: var(--space-4) var(--space-10);
+  cursor: pointer;
+}
+.toast-undo:hover { background: var(--color-surface); border-color: var(--color-tertiary); }
+
+/* ==========================================================================
+   Preview pane / drawer
+   ========================================================================== */
+.preview-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.4);
+  z-index: 3000;
+  backdrop-filter: blur(2px);
+}
+.preview-backdrop[hidden] { display: none; }
+
+.preview-pane {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(460px, 100vw);
+  background: var(--color-surface);
+  border-left: var(--border-hairline);
+  box-shadow: -4px 0 24px rgba(0,0,0,0.12);
+  z-index: 3100;
+  display: flex;
+  flex-direction: column;
+  transform: translateX(100%);
+  transition: transform var(--motion-normal);
+}
+.preview-pane[hidden] { display: none; }
+.preview-pane:not([hidden]) { transform: translateX(0); }
+
+.preview-close {
+  position: absolute;
+  top: var(--space-12);
+  left: var(--space-12);
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border: var(--border-hairline);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+  z-index: 1;
+}
+.preview-close:hover { background: var(--color-bg); }
+
+.preview-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--space-24);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+}
+
+.preview-meta {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-8);
+  font-size: var(--scale-12);
+  color: var(--color-secondary);
+  flex-wrap: wrap;
+}
+.preview-divider { opacity: 0.5; }
+
+.preview-headline {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: var(--scale-28);
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--color-ink);
+  max-width: 68ch;
+}
+
+.preview-summary {
+  font-size: var(--scale-15);
+  line-height: 1.6;
+  color: var(--color-ink);
+  max-width: 68ch;
+  white-space: pre-wrap;
+}
+
+.preview-actions {
+  display: flex;
+  gap: var(--space-8);
+  margin-top: var(--space-8);
+}
+
+.btn-open-original {
+  height: 40px;
+  padding: 0 var(--space-20);
+  border: var(--border-hairline);
+  border-radius: var(--radius-card);
+  background: var(--color-accent);
+  color: #FFFFFF;
+  font-size: var(--scale-13);
+  font-weight: 600;
+}
+.btn-open-original:hover { background: var(--color-accent-hover); }
+
+/* Desktop: show preview pane alongside feed (≥1280px) */
+@media (min-width: 1280px) {
+  .app-body { margin-right: 0; }
+  .preview-pane { position: static; width: 460px; transform: none; box-shadow: none; border-left: var(--border-hairline); }
+  .preview-pane[hidden] { display: none; }
+  .preview-backdrop { display: none; }
+  .preview-close { position: static; margin-bottom: var(--space-16); width: auto; }
+  .feed { max-width: none; margin-right: 460px; }
+}
+
+/* Mobile: slide-over drawer (<768px) */
+@media (max-width: 767px) {
+  .preview-pane { width: 100vw; }
+}
+
+.caught-up {
+  text-align: center;
+  padding: var(--space-32);
+  color: var(--color-tertiary);
+  font-size: var(--scale-13);
+}
+
+/* ==========================================================================
+   Selection mode
+   ========================================================================== */
+body.select-mode { overflow: hidden; }
+body.select-mode .feed { pointer-events: none; }
+body.select-mode .card { pointer-events: auto; }
+
+body.select-mode .card.selected {
+  background: var(--color-subtle-bg);
+  border-color: var(--color-accent);
+}
+
+.select-wrap {
+  display: flex;
+  align-items: center;
+}
+.select-cb {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--color-accent);
+}
+
+.selection-bar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-12) var(--space-16);
+  background: var(--color-surface);
+  border-top: var(--border-hairline);
+  box-shadow: 0 -4px 16px rgba(0,0,0,0.12);
+  z-index: 3200;
+  gap: var(--space-16);
+}
+.selection-bar[hidden] { display: none; }
+
+.selection-info {
+  font-size: var(--scale-13);
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.selection-actions {
+  display: flex;
+  gap: var(--space-8);
+}
+
+.sel-btn {
+  height: 36px;
+  padding: 0 var(--space-14);
+  border: var(--border-hairline);
+  border-radius: var(--radius-card);
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font-size: var(--scale-13);
+  font-weight: 500;
+  cursor: pointer;
+}
+.sel-btn:hover { background: var(--color-surface); border-color: var(--color-tertiary); }
+.sel-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.sel-cancel { color: var(--color-accent); }
+.sel-cancel:hover { background: var(--color-surface); border-color: var(--color-accent); }
+
+/* Hide Select button by default (shown when feed has stories) */
+#selectBtn { display: none; }
+

@@ -1,6 +1,23 @@
 // Pure filter logic — takes explicit params, no DOM, no global state.
 import { dateKey, fmtDateLocal } from "./date.mjs";
 
+function wordMatch(text, word) {
+  if (!text || !word) return 0;
+  return new RegExp("\\b" + RegExp.escape(word) + "\\b", "i").test(text) ? 1 : 0;
+}
+
+RegExp.escape = function (s) {
+  return String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+};
+
+export function matchSearch(story, query) {
+  if (!query) return true;
+  const words = String(query).trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return true;
+  const haystack = ((story.headline || "") + " " + (story.summary_60 || "")).toLowerCase();
+  return words.every((w) => wordMatch(haystack, w.toLowerCase()));
+}
+
 export function applyClientFilters(list, { source, subtopic, unreadOnly, savedOnly, dateRange, readIds, bookmarks }) {
   return list.filter((s) => {
     if (source && s.source_name !== source) return false;

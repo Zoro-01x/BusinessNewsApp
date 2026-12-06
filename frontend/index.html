@@ -47,6 +47,7 @@
           <input type="search" id="searchBox" class="search-box" placeholder="Search news, topics, industries…" aria-label="Search" autocomplete="off" />
         </div>
         <button class="btn btn-outline" id="filtersBtn">Filters</button>
+        <button class="btn btn-outline" id="selectBtn" hidden>Select</button>
       </div>
       <div class="top-bar-right">
         <span class="result-count" id="resultCount">0 stories</span>
@@ -97,6 +98,31 @@
   <div class="popover-foot">
     <button class="btn btn-ghost" id="popoverReset">Reset</button>
     <button class="btn btn-primary" id="popoverApply">Apply</button>
+  </div>
+</div>
+
+<!-- Toast with Undo -->
+<div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true">
+  <div class="toast-title" id="toastTitle"></div>
+  <div class="toast-msg" id="toastMsg"></div>
+  <button class="toast-undo" id="toastUndo" type="button">Undo</button>
+</div>
+
+<!-- Preview pane (desktop ≥1280px) / slide-over drawer (mobile) -->
+<div class="preview-pane" id="previewPane" hidden>
+  <button class="preview-close" id="previewClose" type="button" aria-label="Close preview">×</button>
+  <div class="preview-body" id="previewBody"></div>
+</div>
+<div class="preview-backdrop" id="previewBackdrop" hidden></div>
+
+<!-- Selection bar (bottom, shown in selection mode) -->
+<div class="selection-bar" id="selectionBar" hidden>
+  <div class="selection-info"><span id="selectionCount">0</span> selected</div>
+  <div class="selection-actions">
+    <button class="sel-btn" id="selSave" type="button">Save</button>
+    <button class="sel-btn" id="selShare" type="button">Share</button>
+    <button class="sel-btn" id="selCopy" type="button">Copy links</button>
+    <button class="sel-btn sel-cancel" id="selCancel" type="button">Cancel</button>
   </div>
 </div>
 

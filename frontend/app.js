@@ -28,6 +28,9 @@ const state = {
     stories: [],
     categories: [],
     sources: [],
+    cursorIndex: null,
+    selectMode: false,
+    selectedIds: new Set(),
 };
 
 let debounceTimer = null;
@@ -41,6 +44,7 @@ const el = {
     menuBtn: document.getElementById("menuBtn"),
     searchBox: document.getElementById("searchBox"),
     filtersBtn: document.getElementById("filtersBtn"),
+    selectBtn: document.getElementById("selectBtn"),
     filterPopover: document.getElementById("filterPopover"),
     popoverClose: document.getElementById("popoverClose"),
     subtopicList: document.getElementById("subtopicList"),
@@ -53,6 +57,20 @@ const el = {
     clearFilters: document.getElementById("clearFilters"),
     resultCount: document.getElementById("resultCount"),
     feed: document.getElementById("feed"),
+    toast: document.getElementById("toast"),
+    toastTitle: document.getElementById("toastTitle"),
+    toastMsg: document.getElementById("toastMsg"),
+    toastUndo: document.getElementById("toastUndo"),
+    previewPane: document.getElementById("previewPane"),
+    previewBody: document.getElementById("previewBody"),
+    previewClose: document.getElementById("previewClose"),
+    previewBackdrop: document.getElementById("previewBackdrop"),
+    selectionBar: document.getElementById("selectionBar"),
+    selectionCount: document.getElementById("selectionCount"),
+    selSave: document.getElementById("selSave"),
+    selShare: document.getElementById("selShare"),
+    selCopy: document.getElementById("selCopy"),
+    selCancel: document.getElementById("selCancel"),
 };
 
 /* ---------- Theme ---------- */
@@ -248,6 +266,7 @@ function renderResultCount() {
 function renderFeed() {
     if (!el.feed) return;
     el.feed.replaceChildren();
+    state.cursorIndex = null;
 
     if (state.stories.length === 0) {
         if (state.loading) {
@@ -255,6 +274,7 @@ function renderFeed() {
         } else {
             el.feed.insertAdjacentHTML("beforeend", emptyHTML());
         }
+        // No sentinel when empty
         return;
     }
 
@@ -265,6 +285,25 @@ function renderFeed() {
             el.feed.insertAdjacentHTML("beforeend", cardHTML(s));
         }
     }
+
+    // Infinite scroll sentinel
+    if (!state.done) {
+        const sentinel = document.createElement("div");
+        sentinel.className = "infinite-sentinel";
+        sentinel.style.height = "48px";
+        el.feed.appendChild(sentinel);
+        if (!el.feed._io) {
+            el.feed._io = new IntersectionObserver(entries => {
+                if (entries.some(e => e.isIntersecting) && !state.loading && !state.done) {
+                    fetchStories();
+                }
+            }, { root: el.feed, rootMargin: "200px" });
+        }
+        el.feed._io.observe(sentinel);
+    } else {
+        el.feed.insertAdjacentHTML("beforeend", '<div class="caught-up">You\'re all caught up</div>');
+    }
+    if (!state.selectMode) el.selectBtn.hidden = false;
 }
 
 function skeletonHTML(count = 4) {
@@ -292,19 +331,24 @@ function cardHTML(s) {
     const rel = relativeTime(s.published_at || s.created_at);
     const isRead = state.readIds.has(s.id);
     const isBookmarked = state.bookmarks.has(s.id);
+    const isSelected = state.selectedIds.has(s.id);
     const words = (s.summary_60 || "").split(/\s+/).length;
     const rt = words ? readingTime(words) : "";
     const category = s.category_name || "";
+    const selectCheckbox = state.selectMode
+        ? '<label class="select-wrap" style="margin-left:auto;"><input type="checkbox" class="select-cb" data-select="' + s.id + '"' + (isSelected ? " checked" : "") + ' aria-label="Select ' + esc(s.headline) + '"></label>'
+        : "";
     const image = s.image_url ? '<img class="card-thumb" src="' + esc(s.image_url) + '" alt="" loading="lazy" width="96" height="96">' : "";
 
     return (
-        '<article class="card" data-id="' + s.id + '" tabindex="0" role="article" aria-label="' + esc(s.headline) + '">' +
+        '<article class="card' + (isSelected ? " selected" : "") + '" data-id="' + s.id + '" tabindex="0" role="article" aria-label="' + esc(s.headline) + '">' +
         '<div class="card-meta">' +
         '<span class="card-source">' + esc(s.source_name || "Unknown") + "</span>" +
         '<span class="card-divider">·</span>' +
         '<span class="card-time" title="' + (new Date(s.published_at || s.created_at).toLocaleString()) + '">' + esc(rel) + "</span>" +
         (rt ? '<span class="card-divider">·</span><span class="card-reading">' + esc(rt) + "</span>" : "") +
         (category ? '<span class="card-divider">·</span><span class="card-category">' + esc(category) + "</span>" : "") +
+        selectCheckbox +
         image +
         '</div>' +
         '<h2 class="card-headline' + (isRead ? " read" : "") + '">' +
@@ -354,14 +398,48 @@ el.feed.addEventListener("click", e => {
     const card = e.target.closest(".card");
     if (card) {
         const id = Number(card.dataset.id);
+        const cb = e.target.closest("[data-select]");
+        if (cb && state.selectMode) {
+            toggleStorySelection(id);
+            return;
+        }
         const action = e.target.closest("[data-action]");
         if (action) {
             const act = action.dataset.action;
-            if (act === "save") { toggleBookmark(id); toggleRead(id); renderCard(id); return; }
+            if (act === "save") {
+                const s = findStory(id);
+                const wasBookmarked = state.bookmarks.has(id);
+                const wasRead = state.readIds.has(id);
+                toggleBookmark(id);
+                toggleRead(id);
+                renderCard(id);
+                const nowBookmarked = state.bookmarks.has(id);
+                toast(
+                    nowBookmarked ? "Saved" : "Unsaved",
+                    nowBookmarked ? "Story saved" : "Story removed from saved",
+                    {
+                        undo: () => {
+                            // Revert both bookmark and read to previous state
+                            if (wasBookmarked) state.bookmarks.add(id); else state.bookmarks.delete(id);
+                            if (wasRead) state.readIds.add(id); else state.readIds.delete(id);
+                            saveReadIds();
+                            try { localStorage.setItem("bn_bookmarks", JSON.stringify([...state.bookmarks])); } catch { /* ignore */ }
+                            renderCard(id);
+                            toast("Reverted", "Save undone");
+                        },
+                        undoMsg: "Undo",
+                    }
+                );
+                return;
+            }
             if (act === "share") { const s = findStory(id); if (s) shareStory(s); return; }
             if (act === "open") { const s = findStory(id); if (s) window.open(s.source_url, "_blank", "noopener"); return; }
         }
-        if (!e.target.closest("a, button")) { toggleRead(id); renderCard(id); return; }
+        if (!e.target.closest("a, button")) {
+            if (state.selectMode) { toggleStorySelection(id); return; }
+            openPreview(id);
+            return;
+        }
         return;
     }
     if (e.target.id === "emptyClear") { state.topic = "__ALL__"; state.search = ""; state.offset = 0; state.done = false; updateURL({ replace: true }); el.searchBox.value = ""; fetchStories(); return; }
@@ -384,6 +462,205 @@ function shareStory(story) {
     if (navigator.share) { navigator.share({ title: story.headline, url: story.source_url }); return; }
     try { navigator.clipboard.writeText(story.source_url); } catch { /* ignore */ }
 }
+
+/* ---------- Toast with Undo ---------- */
+let undoTimer = null;
+let pendingUndo = null; // { fn, msg }
+
+function toast(title, msg, { undo = null, undoMsg = "Undo" } = {}) {
+    clearTimeout(undoTimer);
+    el.toastTitle.textContent = esc(title || "");
+    el.toastMsg.textContent = esc(msg || "");
+    el.toastUndo.textContent = undoMsg;
+    el.toastUndo.hidden = !undo;
+    pendingUndo = undo || null;
+    el.toast.classList.add("show");
+
+    if (undo) {
+        undoTimer = setTimeout(() => {
+            el.toast.classList.remove("show");
+            pendingUndo = null;
+        }, 4000);
+    } else {
+        undoTimer = setTimeout(() => el.toast.classList.remove("show"), 3400);
+    }
+}
+
+el.toastUndo.addEventListener("click", () => {
+    clearTimeout(undoTimer);
+    el.toast.classList.remove("show");
+    if (pendingUndo) { pendingUndo.fn(); pendingUndo = null; }
+});
+
+/* ---------- Preview pane / drawer ---------- */
+function closePreview() {
+    el.previewPane.hidden = true;
+    el.previewBackdrop.hidden = true;
+    document.body.style.overflow = "";
+}
+
+function previewHTML(s) {
+    const date = new Date(s.published_at || s.created_at);
+    const rel = relativeTime(s.published_at || s.created_at);
+    const words = (s.summary_60 || "").split(/\s+/).length;
+    const rt = words ? readingTime(words) : "";
+    const category = s.category_name || "";
+    const isSaved = state.bookmarks.has(s.id);
+    const isRead = state.readIds.has(s.id);
+
+    return (
+        '<div class="preview-meta">' +
+        '<span class="preview-source">' + esc(s.source_name || "Unknown") + "</span>" +
+        '<span class="preview-divider">·</span>' +
+        '<span class="preview-time" title="' + (date ? date.toLocaleString() : "") + '">' + esc(rel) + "</span>" +
+        (rt ? '<span class="preview-divider">·</span><span class="preview-reading">' + esc(rt) + "</span>" : "") +
+        (category ? '<span class="preview-divider">·</span><span class="preview-category">' + esc(category) + "</span>" : "") +
+        '</div>' +
+        '<h1 class="preview-headline">' + esc(s.headline) + '</h1>' +
+        (s.summary_60 ? '<div class="preview-summary">' + esc(cleanText(s.summary_60)) + "</div>" : '<div class="preview-summary">No summary available for this story.</div>') +
+        '<div class="preview-actions">' +
+        '<button class="action-btn" data-action="preview-save" data-id="' + s.id + '" aria-label="' + (isSaved ? "Unsave" : "Save") + '">' +
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4h12v17l-6-4-6 4z"/></svg>' +
+        '<span class="action-label">' + (isSaved ? "Saved" : "Save") + "</span></button>" +
+        '<button class="action-btn" data-action="preview-share" data-id="' + s.id + '" aria-label="Share">' +
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>' +
+        '<span class="action-label">Share</span></button>' +
+        '<button class="btn-open-original" data-action="preview-open" data-id="' + s.id + '">Open original</button>' +
+        '</div>' +
+        '<div class="preview-read-state" style="font-size:' + varScale(12) + '; color:' + varColor("secondary") + '; margin-top:var(--space-8);">' +
+        (isRead ? "Marked as read" : "Unread") +
+        '</div>'
+    );
+}
+
+function varScale(name) { return "var(" + name + ")"; }
+function varColor(name) { return "var(" + name + ")"; }
+
+async function openPreview(id) {
+    const s = findStory(id);
+    if (!s) return;
+    el.previewBody.innerHTML = previewHTML(s);
+    el.previewPane.hidden = false;
+    el.previewBackdrop.hidden = false;
+    document.body.style.overflow = "hidden";
+
+    // Lazy-fetch full story detail in the background; never block the pane
+    try {
+        const detail = await api("/stories/" + id);
+        if (detail.summary_60 && detail.summary_60 !== s.summary_60) {
+            // Update summary if more detail is available
+            el.previewBody.querySelector(".preview-summary").textContent = cleanText(detail.summary_60);
+        }
+        // Merge any new fields into local story object
+        Object.assign(s, detail);
+    } catch { /* pane already shows list data; detail fetch failed silently */ }
+}
+
+el.previewClose.addEventListener("click", closePreview);
+el.previewBackdrop.addEventListener("click", closePreview);
+
+el.previewPane.addEventListener("click", e => {
+    const action = e.target.closest("[data-action]");
+    if (!action) return;
+    const act = action.dataset.action;
+    const id = Number(action.dataset.id);
+    if (act === "preview-save") {
+        const s = findStory(id);
+        const wasBookmarked = state.bookmarks.has(id);
+        const wasRead = state.readIds.has(id);
+        toggleBookmark(id);
+        toggleRead(id);
+        const nowBookmarked = state.bookmarks.has(id);
+        action.querySelector(".action-label").textContent = nowBookmarked ? "Saved" : "Save";
+        toast(
+            nowBookmarked ? "Saved" : "Unsaved",
+            nowBookmarked ? "Story saved" : "Story removed from saved",
+            {
+                undo: () => {
+                    if (wasBookmarked) state.bookmarks.add(id); else state.bookmarks.delete(id);
+                    if (wasRead) state.readIds.add(id); else state.readIds.delete(id);
+                    saveReadIds();
+                    try { localStorage.setItem("bn_bookmarks", JSON.stringify([...state.bookmarks])); } catch { /* ignore */ }
+                    action.querySelector(".action-label").textContent = wasBookmarked ? "Saved" : "Save";
+                    toast("Reverted", "Save undone");
+                },
+                undoMsg: "Undo",
+            }
+        );
+        return;
+    }
+    if (act === "preview-share") { const s = findStory(id); if (s) shareStory(s); return; }
+    if (act === "preview-open") { const s = findStory(id); if (s) window.open(s.source_url, "_blank", "noopener"); return; }
+});
+
+/* ---------- Selection mode ---------- */
+function enterSelectMode() {
+    state.selectMode = true;
+    state.selectedIds = new Set();
+    el.selectBtn.hidden = true;
+    el.filtersBtn.hidden = true;
+    el.selectionBar.hidden = false;
+    el.selectionCount.textContent = "0";
+    document.body.classList.add("select-mode");
+    render();
+}
+
+function exitSelectMode() {
+    state.selectMode = false;
+    state.selectedIds = new Set();
+    el.selectBtn.hidden = false;
+    el.filtersBtn.hidden = false;
+    el.selectionBar.hidden = true;
+    document.body.classList.remove("select-mode");
+    render();
+}
+
+function toggleStorySelection(id) {
+    if (state.selectedIds.has(id)) state.selectedIds.delete(id);
+    else state.selectedIds.add(id);
+    updateSelectionBar();
+    renderCard(id);
+}
+
+function updateSelectionBar() {
+    const n = state.selectedIds.size;
+    el.selectionCount.textContent = String(n);
+    el.selSave.disabled = n === 0;
+    el.selShare.disabled = n === 0;
+    el.selCopy.disabled = n === 0;
+}
+
+function getSelectedStories() {
+    return state.stories.filter(s => state.selectedIds.has(s.id));
+}
+
+el.selectBtn.addEventListener("click", enterSelectMode);
+el.selCancel.addEventListener("click", exitSelectMode);
+
+el.selSave.addEventListener("click", () => {
+    const stories = getSelectedStories();
+    let saved = 0;
+    for (const s of stories) {
+        if (!state.bookmarks.has(s.id)) { toggleBookmark(s.id); saved++; }
+    }
+    toast("Saved", saved + " story" + (saved !== 1 ? "s" : "") + " saved");
+    exitSelectMode();
+});
+
+el.selShare.addEventListener("click", () => {
+    const stories = getSelectedStories();
+    const links = stories.map(s => s.source_url).join("\n");
+    if (navigator.share) { navigator.share({ title: stories.length + " stories", text: links }); return; }
+    try { navigator.clipboard.writeText(links); toast("Copied", links.length + " chars copied"); } catch { /* ignore */ }
+    exitSelectMode();
+});
+
+el.selCopy.addEventListener("click", () => {
+    const stories = getSelectedStories();
+    const links = stories.map(s => s.source_url).join("\n");
+    try { navigator.clipboard.writeText(links); toast("Copied", stories.length + " link" + (stories.length !== 1 ? "s" : "") + " copied"); } catch { /* ignore */ }
+    exitSelectMode();
+});
 
 /* ---------- Search ---------- */
 el.searchBox.addEventListener("input", () => {
@@ -499,11 +776,101 @@ window.addEventListener("popstate", () => {
     fetchStories();
 });
 
-/* ---------- Esc closes popover ---------- */
-document.addEventListener("keydown", e => {
-    if (e.key === "Escape" && el.filterPopover && !el.filterPopover.hidden) {
-        el.filterPopover.hidden = true;
+/* ---------- Keyboard shortcuts ---------- */
+function getVisibleStoryElements() {
+    return [...el.feed.querySelectorAll(".card")];
+}
+
+function getCursorStoryId() {
+    if (state.cursorIndex == null) return null;
+    const cards = getVisibleStoryElements();
+    if (state.cursorIndex < 0 || state.cursorIndex >= cards.length) return null;
+    return Number(cards[state.cursorIndex].dataset.id);
+}
+
+function setCursor(index) {
+    const cards = getVisibleStoryElements();
+    if (cards.length === 0) { state.cursorIndex = null; return; }
+    state.cursorIndex = Math.max(0, Math.min(index, cards.length - 1));
+    const id = getCursorStoryId();
+    if (id) {
+        const card = el.feed.querySelector('.card[data-id="' + id + '"]');
+        if (card) {
+            card.scrollIntoView({ behavior: "smooth", block: "center" });
+            card.focus();
+        }
     }
+}
+
+function clearCursor() {
+    state.cursorIndex = null;
+}
+
+let ggMode = false;
+let ggTimer = null;
+
+document.addEventListener("keydown", e => {
+    // Don't shortcut when typing in an input
+    if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.isContentEditable) return;
+
+    if (e.key === "Escape") {
+        if (el.filterPopover && !el.filterPopover.hidden) { el.filterPopover.hidden = true; return; }
+        clearCursor();
+        return;
+    }
+
+    if (e.key === "/") { el.searchBox.focus(); return; }
+
+    if (e.key === "?") {
+        toast("Keyboard shortcuts", "j/k next/prev · Enter open preview · o original · s save · u unread · / search · Esc close", { undo: null });
+        return;
+    }
+
+    // g then f/s sequence
+    if (ggMode) {
+        clearTimeout(ggTimer);
+        ggMode = false;
+        if (e.key === "f") { clearCursor(); state.savedOnly = false; state.topic = "__ALL__"; state.search = ""; updateURL({ replace: true }); el.searchBox.value = ""; fetchStories(); return; }
+        if (e.key === "s") { clearCursor(); state.savedOnly = true; state.topic = "__ALL__"; state.search = ""; updateURL({ replace: true }); el.searchBox.value = ""; fetchStories(); return; }
+        return;
+    }
+    if (e.key === "g") {
+        ggMode = true;
+        ggTimer = setTimeout(() => { ggMode = false; }, 1000);
+        return;
+    }
+
+    const cards = getVisibleStoryElements();
+    if (cards.length === 0) return;
+
+    if (e.key === "j" || e.key === "ArrowDown") {
+        e.preventDefault();
+        const next = state.cursorIndex == null ? 0 : state.cursorIndex + 1;
+        setCursor(Math.min(next, cards.length - 1));
+        return;
+    }
+    if (e.key === "k" || e.key === "ArrowUp") {
+        e.preventDefault();
+        const next = state.cursorIndex == null ? 0 : state.cursorIndex - 1;
+        setCursor(Math.max(0, next));
+        return;
+    }
+
+    const id = getCursorStoryId();
+    const s = id ? findStory(id) : null;
+
+    if (e.key === "Enter") {
+        if (s) { openPreview(id); return; }
+        return;
+    }
+    if (e.key === "o" && s) { window.open(s.source_url, "_blank", "noopener"); return; }
+    if (e.key === "s" && s) {
+        const card = el.feed.querySelector('.card[data-id="' + id + '"]');
+        const btn = card ? card.querySelector('[data-action="save"]') : null;
+        if (btn) btn.click();
+        return;
+    }
+    if (e.key === "u" && s) { toggleRead(id); renderCard(id); return; }
 });
 
 /* ---------- Menu / rail toggle ---------- */
