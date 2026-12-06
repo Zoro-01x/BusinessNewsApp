@@ -183,6 +183,9 @@ async function fetchCategories() {
 async function fetchStories() {
     if (state.loading) return;
     state.loading = true;
+    if (document.getElementById("loadMoreBtn")) {
+        document.getElementById("loadMoreBtn").disabled = true;
+    }
 
     let url = "/stories?limit=" + PAGE_SIZE + "&offset=" + state.offset;
     if (state.topic && state.topic !== "__ALL__") url += "&categories=" + encodeURIComponent(state.topic);
@@ -210,6 +213,9 @@ async function fetchStories() {
         renderError("Failed to load stories — is the backend running?");
     } finally {
         state.loading = false;
+        if (document.getElementById("loadMoreBtn")) {
+            document.getElementById("loadMoreBtn").disabled = false;
+        }
     }
 }
 
