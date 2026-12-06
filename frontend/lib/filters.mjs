@@ -76,3 +76,19 @@ export function isDraftDifferent(state, draft) {
     state.dateRange !== draft.dateRange
   );
 }
+
+// Pure sort: returns a NEW array, does not mutate input.
+// Order: "newest" (descending by date) or "oldest" (ascending).
+// Missing dates sort last in both orders.
+export function sortStories(stories, order) {
+  return [...stories].sort((a, b) => {
+    const da = a.published_at || a.created_at ? new Date(a.published_at || a.created_at) : null;
+    const db = b.published_at || b.created_at ? new Date(b.published_at || b.created_at) : null;
+    const aMissing = !da;
+    const bMissing = !db;
+    if (aMissing && bMissing) return 0;
+    if (aMissing) return 1; // missing dates always last
+    if (bMissing) return -1; // missing dates always last
+    return order === "newest" ? db - da : da - db;
+  });
+}

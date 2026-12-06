@@ -13,6 +13,7 @@ import {
   applyDraftFilterToState,
   resetDraftFilter,
   isDraftDifferent,
+  sortStories,
 } from "../lib/filters.mjs";
 import { parseURL, serializeURL, roundTrip } from "../lib/url.mjs";
 import { MAX_READ_IDS, applyReadIdCap } from "../lib/storage.mjs";
@@ -315,6 +316,43 @@ ok("isDraftDifferent detects changes", () => {
   assert.equal(isDraftDifferent(state, { ...state, source: "Wired" }), true);
   assert.equal(isDraftDifferent(state, { ...state, unreadOnly: true }), true);
   assert.equal(isDraftDifferent(state, { ...state, dateRange: "30d" }), true);
+});
+
+/* ---------- sortStories ---------- */
+const sortStoriesTestData = [
+  { id: 1, headline: "Oldest", published_at: "2026-01-01 10:00:00" },
+  { id: 2, headline: "Newest", published_at: "2026-12-06 10:00:00" },
+  { id: 3, headline: "Mid", published_at: "2026-06-15 10:00:00" },
+  { id: 4, headline: "No date", published_at: null, created_at: null },
+];
+
+ok("sortStories newest first", () => {
+  const s = sortStories(sortStoriesTestData, "newest");
+  assert.equal(s[0].id, 2);
+  assert.equal(s[1].id, 3);
+  assert.equal(s[2].id, 1);
+  assert.equal(s[3].id, 4);
+});
+
+ok("sortStories oldest first", () => {
+  const s = sortStories(sortStoriesTestData, "oldest");
+  assert.equal(s[0].id, 1);
+  assert.equal(s[1].id, 3);
+  assert.equal(s[2].id, 2);
+  assert.equal(s[3].id, 4);
+});
+
+ok("sortStories does not mutate input", () => {
+  const original = [...sortStoriesTestData.map(s => ({ ...s }))];
+  sortStories(sortStoriesTestData, "newest");
+  assert.deepEqual(sortStoriesTestData, original);
+});
+
+ok("sortStories missing dates last", () => {
+  const s = sortStories(sortStoriesTestData, "newest");
+  assert.equal(s[3].id, 4);
+  const s2 = sortStories(sortStoriesTestData, "oldest");
+  assert.equal(s2[3].id, 4);
 });
 
 /* ---------- read-ID cap ---------- */

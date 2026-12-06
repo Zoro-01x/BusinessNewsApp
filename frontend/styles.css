@@ -1084,6 +1084,39 @@ body.select-mode .card.selected {
 .load-more-btn:hover { background: var(--color-surface); border-color: var(--color-tertiary); }
 .load-more-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
+/* Sort control (Saved view only) */
+.sort-control {
+  display: inline-flex;
+  margin-left: var(--space-12);
+  align-items: center;
+  gap: 2px;
+}
+.sort-btn {
+  height: 36px;
+  padding: 0 var(--space-14);
+  border: var(--border-hairline);
+  border-radius: var(--radius-card);
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font-size: var(--scale-13);
+  font-weight: 500;
+  cursor: pointer;
+}
+.sort-btn:hover { background: var(--color-surface); border-color: var(--color-tertiary); }
+.sort-btn[aria-pressed="true"] {
+  background: var(--color-accent);
+  color: #FFFFFF;
+  border-color: var(--color-accent);
+}
+.sort-btn:first-child {
+  border-top-left-radius: var(--radius-card);
+  border-bottom-left-radius: var(--radius-card);
+}
+.sort-btn:last-child {
+  border-top-right-radius: var(--radius-card);
+  border-bottom-right-radius: var(--radius-card);
+}
+
 /* Bottom sheet filters (mobile) */
 .bottom-sheet {
   position: fixed;

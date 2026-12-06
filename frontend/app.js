@@ -8,7 +8,8 @@ import {
     createDraftFilterState,
     applyDraftFilterToState,
     resetDraftFilter,
-    isDraftDifferent
+    isDraftDifferent,
+    sortStories,
 } from "./lib/filters.mjs";
 import { parseURL, serializeURL } from "./lib/url.mjs";
 import { MAX_READ_IDS, applyReadIdCap } from "./lib/storage.mjs";
@@ -42,6 +43,7 @@ const state = {
     railCollapsed: false,
     offline: false,
     savedSort: "newest",
+    sort: "newest",
     filterDraft: null,
     filterSheetOpen: false,
 };
@@ -78,6 +80,9 @@ const el = {
     previewBody: document.getElementById("previewBody"),
     previewClose: document.getElementById("previewClose"),
     previewBackdrop: document.getElementById("previewBackdrop"),
+    sortNewest: document.getElementById("sortNewest"),
+    sortOldest: document.getElementById("sortOldest"),
+    sortControl: document.getElementById("sortControl"),
     selectionBar: document.getElementById("selectionBar"),
     selectionCount: document.getElementById("selectionCount"),
     selSave: document.getElementById("selSave"),
@@ -293,6 +298,10 @@ function renderChips() {
 function renderResultCount() {
     if (!el.resultCount) return;
     el.resultCount.textContent = state.stories.length + " stories";
+    // Show sort control only in Saved view
+    if (el.sortControl) {
+        el.sortControl.hidden = !state.savedOnly;
+    }
 }
 
 function renderFeed() {
@@ -310,7 +319,10 @@ function renderFeed() {
         return;
     }
 
-    const groups = groupStoriesByDate(state.stories);
+    // Sort stories for Saved view only
+    const sortedStories = state.savedOnly ? sortStories(state.stories, state.sort) : state.stories;
+
+    const groups = groupStoriesByDate(sortedStories);
     for (const g of groups) {
         el.feed.insertAdjacentHTML("beforeend", dayHeaderHTML(g));
         for (const s of g.stories) {
@@ -977,6 +989,33 @@ el.popoverApply.addEventListener("click", () => {
     }
 });
 
+/* ---------- Sort control ---------- */
+el.sortNewest.addEventListener("click", () => {
+    if (state.sort !== "newest") {
+        state.sort = "newest";
+        el.sortNewest.setAttribute("aria-pressed", "true");
+        el.sortOldest.setAttribute("aria-pressed", "false");
+        state.offset = 0;
+        state.done = false;
+        updateURL({ replace: false });
+        render();
+    }
+});
+
+el.sortOldest.addEventListener("click", () => {
+    if (state.sort !== "oldest") {
+        state.sort = "oldest";
+        el.sortNewest.setAttribute("aria-pressed", "false");
+        el.sortOldest.setAttribute("aria-pressed", "true");
+        state.offset = 0;
+        state.done = false;
+        updateURL({ replace: false });
+        render();
+    }
+});
+
+/* ---------- URL sync ---------- */
+
 function renderSubtopics() {
     if (!el.subtopicList) return;
     const set = new Set();
@@ -1052,6 +1091,8 @@ function updateURL({ replace } = { replace: false }) {
     else params.delete("unread");
     if (state.savedOnly) params.set("saved", "1");
     else params.delete("saved");
+    if (state.sort && state.sort !== "newest") params.set("sort", state.sort);
+    else params.delete("sort");
     const url = window.location.pathname + "?" + params.toString();
     if (replace) window.history.replaceState({}, "", url);
     else window.history.pushState({}, "", url);
@@ -1065,6 +1106,7 @@ function parseURLFromString(search) {
     state.source = parsed.source || null;
     state.unreadOnly = !!parsed.unreadOnly;
     state.savedOnly = !!parsed.savedOnly;
+    state.sort = parsed.sort || "newest";
     if (el.searchBox) el.searchBox.value = state.search;
 }
 
