@@ -32,7 +32,7 @@ export function readingTime(words) {
   return minutes < 1 ? "1 min" : minutes + " min";
 }
 
-export function groupStoriesByDate(stories) {
+export function groupStoriesByDate(stories, order) {
   const today = dateKey(new Date());
   const yesterday = dateKey(new Date(Date.now() - 86400000));
   const groups = [];
@@ -54,7 +54,7 @@ export function groupStoriesByDate(stories) {
     group.stories.push(s);
   }
 
-  groups.sort((a, b) => b.date - a.date);
+  groups.sort((a, b) => (order === "oldest" ? a.date - b.date : b.date - a.date));
   if (undated.length) groups.push({ key: "undated", label: "Undated", date: null, stories: undated });
   return groups;
 }

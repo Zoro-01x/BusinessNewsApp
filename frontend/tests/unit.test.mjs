@@ -355,6 +355,31 @@ ok("sortStories missing dates last", () => {
   assert.equal(s2[3].id, 4);
 });
 
+/* ---------- groupStoriesByDate order ---------- */
+const groupStoriesTestData = [
+  { id: 1, headline: "Oldest", published_at: "2026-01-01 10:00:00" },
+  { id: 2, headline: "Newest", published_at: "2026-12-06 10:00:00" },
+  { id: 3, headline: "Mid", published_at: "2026-06-15 10:00:00" },
+];
+
+ok("groupStoriesByDate newest first", () => {
+  const groups = groupStoriesByDate(groupStoriesTestData, "newest");
+  assert.equal(groups.length, 3);
+  assert.equal(groups[0].label, "Today");
+  assert.equal(groups[0].stories[0].id, 2);
+  assert.equal(groups[1].stories[0].id, 3);
+  assert.equal(groups[2].stories[0].id, 1);
+});
+
+ok("groupStoriesByDate oldest first", () => {
+  const groups = groupStoriesByDate(groupStoriesTestData, "oldest");
+  assert.equal(groups.length, 3);
+  assert.equal(groups[0].stories[0].id, 1);
+  assert.equal(groups[1].stories[0].id, 3);
+  assert.equal(groups[2].label, "Today");
+  assert.equal(groups[2].stories[0].id, 2);
+});
+
 /* ---------- read-ID cap ---------- */
 ok("MAX_READ_IDS is 2000", () => {
   assert.equal(MAX_READ_IDS, 2000);
