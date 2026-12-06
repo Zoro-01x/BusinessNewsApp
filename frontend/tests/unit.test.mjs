@@ -17,6 +17,10 @@ import {
 } from "../lib/filters.mjs";
 import { parseURL, serializeURL, roundTrip } from "../lib/url.mjs";
 import { MAX_READ_IDS, applyReadIdCap, markGroupRead } from "../lib/storage.mjs";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
 
 let passed = 0;
 let failed = 0;
@@ -300,6 +304,13 @@ ok("URL round-trip omits sort when newest", () => {
   const state = { topic: "__ALL__", search: "", subtopic: null, source: null, unreadOnly: false, savedOnly: false, sort: "newest" };
   const rt = roundTrip(state);
   assert.equal(rt.sort, "newest");
+});
+
+ok("app.js is syntactically valid ES module", () => {
+  const src = fs.readFileSync("frontend/app.js", "utf8");
+  const tmp = path.join(os.tmpdir(), "app-check.mjs");
+  fs.writeFileSync(tmp, src);
+  execFileSync(process.execPath, ["--check", tmp], { stdio: "pipe" });
 });
 
 /* ---------- Draft filter state ---------- */
