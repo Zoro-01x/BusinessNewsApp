@@ -31,6 +31,9 @@ const state = {
     cursorIndex: null,
     selectMode: false,
     selectedIds: new Set(),
+    railCollapsed: false,
+    offline: false,
+    savedSort: "newest",
 };
 
 let debounceTimer = null;
@@ -71,6 +74,9 @@ const el = {
     selShare: document.getElementById("selShare"),
     selCopy: document.getElementById("selCopy"),
     selCancel: document.getElementById("selCancel"),
+    offlineBanner: document.getElementById("offlineBanner"),
+    offlineRetry: document.getElementById("offlineRetry"),
+    bottomTabBar: document.getElementById("bottomTabBar"),
 };
 
 /* ---------- Theme ---------- */
@@ -121,11 +127,21 @@ function loadPersistence() {
             if (Array.isArray(ids)) state.bookmarks = new Set(ids);
         }
     } catch { /* ignore */ }
+    try {
+        const raw = localStorage.getItem("bn_rail");
+        if (raw !== null) state.railCollapsed = raw === "1";
+    } catch { /* ignore */ }
 }
 
 function saveReadIds() {
     try {
         localStorage.setItem("bn_read", JSON.stringify(applyReadIdCap(state.readIds)));
+    } catch { /* ignore */ }
+}
+
+function saveRailCollapse() {
+    try {
+        localStorage.setItem("bn_rail", state.railCollapsed ? "1" : "0");
     } catch { /* ignore */ }
 }
 
@@ -301,7 +317,8 @@ function renderFeed() {
         }
         el.feed._io.observe(sentinel);
     } else {
-        el.feed.insertAdjacentHTML("beforeend", '<div class="caught-up">You\'re all caught up</div>');
+        el.feed.insertAdjacentHTML("beforeend", '<div class="caught-up">You\'re all caught up</div>' +
+            '<div class="load-more"><button class="load-more-btn" id="loadMoreBtn">Load more</button></div>');
     }
     if (!state.selectMode) el.selectBtn.hidden = false;
 }
@@ -366,6 +383,9 @@ function cardHTML(s) {
         '<button class="action-btn" data-action="open" data-id="' + s.id + '" aria-label="Open original">' +
         '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>' +
         '<span class="action-label">Original</span></button>' +
+        '<button class="action-btn" data-action="more" data-id="' + s.id + '" aria-label="More options">' +
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg>' +
+        '<span class="action-label">More</span></button>' +
         '</div>' +
         '</article>'
     );
@@ -434,6 +454,7 @@ el.feed.addEventListener("click", e => {
             }
             if (act === "share") { const s = findStory(id); if (s) shareStory(s); return; }
             if (act === "open") { const s = findStory(id); if (s) window.open(s.source_url, "_blank", "noopener"); return; }
+            if (act === "more") { const s = findStory(id); if (s) openMoreMenu(s); return; }
         }
         if (!e.target.closest("a, button")) {
             if (state.selectMode) { toggleStorySelection(id); return; }
@@ -444,6 +465,7 @@ el.feed.addEventListener("click", e => {
     }
     if (e.target.id === "emptyClear") { state.topic = "__ALL__"; state.search = ""; state.offset = 0; state.done = false; updateURL({ replace: true }); el.searchBox.value = ""; fetchStories(); return; }
     if (e.target.id === "errorRetry") { state.offset = 0; state.done = false; fetchStories(); return; }
+    if (e.target.id === "loadMoreBtn") { state.done = false; fetchStories(); return; }
 });
 
 function renderCard(id) {
@@ -461,6 +483,55 @@ function findStory(id) {
 function shareStory(story) {
     if (navigator.share) { navigator.share({ title: story.headline, url: story.source_url }); return; }
     try { navigator.clipboard.writeText(story.source_url); } catch { /* ignore */ }
+}
+
+function openMoreMenu(s) {
+    const isRead = state.readIds.has(s.id);
+    const isBookmarked = state.bookmarks.has(s.id);
+    const html = (
+        '<div class="more-menu" id="moreMenu" style="position:fixed;z-index:3300;background:var(--color-surface);border:var(--border-hairline);border-radius:var(--radius-card);box-shadow:0 8px 24px rgba(0,0,0,0.14);padding:var(--space-8);min-width:160px;">' +
+        '<button class="more-item" data-action="more-toggle-read" data-id="' + s.id + '" style="display:flex;align-items:center;gap:var(--space-8);width:100%;padding:var(--space-8) var(--space-12);border:0;background:none;color:inherit;font-size:var(--scale-13);cursor:pointer;text-align:left;">' +
+        '<span>' + (isRead ? "Mark unread" : "Mark read") + '</span>' +
+        '</button>' +
+        '<button class="more-item" data-action="more-toggle-save" data-id="' + s.id + '" style="display:flex;align-items:center;gap:var(--space-8);width:100%;padding:var(--space-8) var(--space-12);border:0;background:none;color:inherit;font-size:var(--scale-13);cursor:pointer;text-align:left;">' +
+        '<span>' + (isBookmarked ? "Unsave" : "Save") + '</span>' +
+        '</button>' +
+        '<button class="more-item" data-action="more-copy" data-id="' + s.id + '" style="display:flex;align-items:center;gap:var(--space-8);width:100%;padding:var(--space-8) var(--space-12);border:0;background:none;color:inherit;font-size:var(--scale-13);cursor:pointer;text-align:left;">' +
+        '<span>Copy link</span>' +
+        '</button>' +
+        '<button class="more-item" data-action="more-mark-all-read" style="display:flex;align-items:center;gap:var(--space-8);width:100%;padding:var(--space-8) var(--space-12);border:0;background:none;color:inherit;font-size:var(--scale-13);cursor:pointer;text-align:left;border-top:var(--border-hairline);margin-top:var(--space-4);">' +
+        '<span>Mark all as read</span>' +
+        '</button>' +
+        '</div>'
+    );
+    // Remove existing
+    const old = document.getElementById("moreMenu");
+    if (old) old.remove();
+    // Insert at end of body
+    document.body.insertAdjacentHTML("beforeend", html);
+    document.getElementById("moreMenu").addEventListener("click", e => {
+        const item = e.target.closest("[data-action]");
+        if (!item) return;
+        const act = item.dataset.action;
+        const id = Number(item.dataset.id);
+        if (act === "more-toggle-read") { toggleRead(id); renderCard(id); document.getElementById("moreMenu")?.remove(); return; }
+        if (act === "more-toggle-save") { toggleBookmark(id); renderCard(id); document.getElementById("moreMenu")?.remove(); return; }
+        if (act === "more-copy") { const s2 = findStory(id); if (s2) { try { navigator.clipboard.writeText(s2.source_url); toast("Copied", "Link copied"); } catch {} } document.getElementById("moreMenu")?.remove(); return; }
+        if (act === "more-mark-all-read") { markAllRead(); document.getElementById("moreMenu")?.remove(); return; }
+        document.getElementById("moreMenu")?.remove();
+    });
+    // Close on click outside
+    const closeMore = e => {
+        if (!e.target.closest("#moreMenu")) { document.getElementById("moreMenu")?.remove(); document.removeEventListener("click", closeMore); }
+    };
+    setTimeout(() => document.addEventListener("click", closeMore), 50);
+}
+
+function markAllRead() {
+    state.stories.forEach(s => state.readIds.add(s.id));
+    saveReadIds();
+    render();
+    toast("Marked all as read", state.stories.length + " stories marked read");
 }
 
 /* ---------- Toast with Undo ---------- */
@@ -891,6 +962,93 @@ el.menuBtn.addEventListener("click", () => {
     parseURLFromString(window.location.search);
 
     if (el.themeToggle) el.themeToggle.addEventListener("click", toggleTheme);
+
+    // Apply persisted rail collapse
+    if (state.railCollapsed && el.sideRail) el.sideRail.classList.add("collapsed");
+
+    // Offline / online detection
+    function updateOffline() {
+        const wasOffline = state.offline;
+        state.offline = !navigator.onLine;
+        if (el.offlineBanner) {
+            if (state.offline) el.offlineBanner.classList.add("show");
+            else el.offlineBanner.classList.remove("show");
+        }
+        if (wasOffline && !state.offline) {
+            toast("Back online", "Reconnecting…");
+            fetchStories();
+        }
+    }
+    window.addEventListener("online", updateOffline);
+    window.addEventListener("offline", updateOffline);
+    updateOffline();
+
+    if (el.offlineRetry) {
+        el.offlineRetry.addEventListener("click", () => {
+            updateOffline();
+            fetchStories();
+        });
+    }
+
+    // Bottom tab bar navigation
+    if (el.bottomTabBar) {
+        el.bottomTabBar.addEventListener("click", e => {
+            const btn = e.target.closest(".tab-btn");
+            if (!btn) return;
+            const tab = btn.dataset.tab;
+            el.bottomTabBar.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+            btn.classList.add("active");
+            if (tab === "feed") {
+                state.savedOnly = false;
+                state.topic = "__ALL__";
+                state.search = "";
+                state.offset = 0;
+                state.done = false;
+                updateURL({ replace: true });
+                if (el.searchBox) el.searchBox.value = "";
+                fetchStories();
+            } else if (tab === "saved") {
+                state.savedOnly = true;
+                state.topic = "__ALL__";
+                state.search = "";
+                state.offset = 0;
+                state.done = false;
+                updateURL({ replace: true });
+                fetchStories();
+            } else if (tab === "search") {
+                if (el.searchBox) el.searchBox.focus();
+            } else if (tab === "menu") {
+                if (el.menuBtn) el.menuBtn.click();
+            }
+        });
+    }
+
+    // Saved view sort toggle (click result count to cycle sort)
+    if (el.resultCount) {
+        el.resultCount.style.cursor = "pointer";
+        el.resultCount.title = state.savedOnly ? ("Sort: " + state.savedSort) : "";
+        el.resultCount.addEventListener("click", () => {
+            if (!state.savedOnly) return;
+            state.savedSort = state.savedSort === "newest" ? "oldest" : "newest";
+            state.stories.sort((a, b) => {
+                const da = new Date(a.published_at || a.created_at || 0);
+                const db = new Date(b.published_at || b.created_at || 0);
+                return state.savedSort === "newest" ? db - da : da - db;
+            });
+            render();
+            el.resultCount.title = "Sort: " + state.savedSort;
+            toast("Saved sort", state.savedSort.charAt(0).toUpperCase() + state.savedSort.slice(1));
+        });
+    }
+
+    // Bottom tab bar visibility (mobile only)
+    function updateBottomTabVisibility() {
+        if (el.bottomTabBar) {
+            el.bottomTabBar.hidden = window.innerWidth > 767;
+        }
+    }
+    updateBottomTabVisibility();
+    window.addEventListener("resize", updateBottomTabVisibility);
 
     fetchCategories();
     fetchStories();
