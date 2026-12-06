@@ -860,6 +860,7 @@ function openFilterSheet() {
         state.filterSheetOpen = true;
         renderFilterOptions();
         el.filterPopover.hidden = false;
+        el.filterPopover.setAttribute("aria-modal", "true");
         setInert(true);
         lockBodyScroll();
         // Focus first focusable element in sheet
@@ -883,8 +884,11 @@ function closeFilterSheet() {
         state.filterSheetOpen = false;
     }
     el.filterPopover.hidden = true;
+    el.filterPopover.removeAttribute("aria-modal");
     setInert(false);
     unlockBodyScroll();
+    // Return focus to Filters button
+    if (el.filtersBtn) el.filtersBtn.focus();
 }
 
 function applyFilterDraft() {
@@ -1284,7 +1288,13 @@ el.menuBtn.addEventListener("click", () => {
         }
     }
     updateBottomTabVisibility();
-    window.addEventListener("resize", updateBottomTabVisibility);
+    window.addEventListener("resize", () => {
+        updateBottomTabVisibility();
+        // Close sheet when crossing 768px
+        if (window.innerWidth >= 768 && state.filterSheetOpen) {
+            closeFilterSheet();
+        }
+    });
 
     fetchCategories();
     fetchStories();

@@ -1152,6 +1152,7 @@ body.select-mode .card.selected {
     flex-direction: column;
     align-items: stretch;
     justify-content: flex-end;
+    animation: slideUp 0.18s ease-out;
   }
   .filter-popover[hidden] { display: none; }
   .filter-popover .popover-body {
@@ -1176,22 +1177,21 @@ body.select-mode .card.selected {
   }
 }
 
-/* Body scroll lock when sheet open */
-body.filter-open {
-  overflow: hidden;
-  position: fixed;
-  width: 100%;
-  top: 0;
+@keyframes slideUp {
+  from { transform: translateY(100%); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .filter-popover {
+    animation: none;
+  }
 }
 
 /* Desktop (≥768px): popover stays as-is, sheet hidden */
 @media (min-width: 768px) {
   .bottom-sheet { display: none !important; }
-  .filter-popover { position: fixed; top: 0; left: 0; right: 0; bottom: 0; display: flex; align-items: flex-start; justify-content: center; }
 }
-  .side-rail { width: 64px; }
-  .logo-text, .nav-item span, .topic-item span:not(.topic-count) { display: none; }
-  .nav-item, .topic-item { justify-content: center; padding-left: 0; padding-right: 0; }
   .rail-section-title { display: none; }
   .topic-item { width: 44px; padding: var(--space-8); }
   .app-body { margin-left: 64px; }
