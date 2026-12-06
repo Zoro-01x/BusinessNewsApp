@@ -7,12 +7,12 @@ export function applyReadIdCap(ids) {
 
 export function markGroupRead(readIds, storyIds) {
   const newReads = storyIds.filter(id => !readIds.has(id));
-  if (newReads.length === 0) return readIds;
+  if (newReads.length === 0) return new Set(readIds);
   const combined = Array.from(readIds).concat(newReads);
-  readIds.clear();
   const start = Math.max(combined.length - MAX_READ_IDS, 0);
+  const result = new Set();
   for (let i = start; i < combined.length; i++) {
-    readIds.add(combined[i]);
+    result.add(combined[i]);
   }
-  return readIds;
+  return result;
 }

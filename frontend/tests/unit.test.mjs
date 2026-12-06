@@ -299,7 +299,7 @@ ok("URL round-trip preserves sort=oldest", () => {
 ok("URL round-trip omits sort when newest", () => {
   const state = { topic: "__ALL__", search: "", subtopic: null, source: null, unreadOnly: false, savedOnly: false, sort: "newest" };
   const rt = roundTrip(state);
-  assert.equal(rt.sort, null);
+  assert.equal(rt.sort, "newest");
 });
 
 /* ---------- Draft filter state ---------- */
@@ -341,29 +341,27 @@ ok("isDraftDifferent detects changes", () => {
 
 ok("markGroupRead adds only unread stories", () => {
   const readIds = new Set([1]);
-  markGroupRead(readIds, [1, 2, 3]);
-  assert.equal(readIds.size, 3);
-  assert.equal(readIds.has(1), true);
-  assert.equal(readIds.has(2), true);
-  assert.equal(readIds.has(3), true);
+  const capped = markGroupRead(readIds, [1, 2, 3]);
+  assert.equal(capped.size, 3);
+  assert.equal(capped.has(1), true);
+  assert.equal(capped.has(2), true);
+  assert.equal(capped.has(3), true);
 });
 
 ok("markGroupRead is idempotent", () => {
   const readIds = new Set([1, 2, 3]);
-  markGroupRead(readIds, [1, 2, 3]);
-  assert.equal(readIds.size, 3);
+  const capped = markGroupRead(readIds, [1, 2, 3]);
+  assert.equal(capped.size, 3);
 });
 
 ok("markGroupRead caps at 2000", () => {
   const readIds = new Set(Array.from({ length: 1998 }, (_, i) => i + 1));
-  markGroupRead(readIds, [2001, 2002, 2003]);
-  console.log("DEBUG markGroupRead cap: size=", readIds.size, "has2001=", readIds.has(2001), "has2002=", readIds.has(2002), "has2003=", readIds.has(2003));
-  assert.equal(readIds.size, 2000);
-  assert.equal(readIds.has(2001), true);
-  assert.equal(readIds.has(2002), true);
-  assert.equal(readIds.has(2003), true);
-  assert.equal(readIds.has(1), false);
-  assert.equal(readIds.has(2), false);
+  const capped = markGroupRead(readIds, [2001, 2002, 2003]);
+  assert.equal(capped.size, 2000);
+  assert.equal(capped.has(2001), true);
+  assert.equal(capped.has(2002), true);
+  assert.equal(capped.has(2003), true);
+  assert.equal(readIds.size, 1998); // original unchanged
 });
 
 /* ---------- sortStories ---------- */

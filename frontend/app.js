@@ -1,7 +1,7 @@
 "use strict";
 
 import {
-    groupStoriesByDate, relativeTime, readingTime, dateKey
+    groupStoriesByDate, relativeTime, readingTime
 } from "./lib/date.mjs";
 import {
     applyClientFilters,
@@ -12,7 +12,7 @@ import {
     sortStories,
 } from "./lib/filters.mjs";
 import { parseURL, serializeURL } from "./lib/url.mjs";
-import { MAX_READ_IDS, applyReadIdCap, markGroupRead } from "./lib/storage.mjs";
+import { MAX_READ_IDS, applyReadIdCap } from "./lib/storage.mjs";
 
 /* ---------- Config & state ---------- */
 const API = (window.location.protocol === "http:" || window.location.protocol === "https:")
@@ -148,6 +148,7 @@ function loadPersistence() {
     } catch { /* ignore */ }
 }
 
+function saveReadIds() {
     try {
         localStorage.setItem("bn_read", JSON.stringify(applyReadIdCap(state.readIds)));
     } catch { /* ignore */ }
@@ -161,6 +162,7 @@ function saveRailCollapse() {
 
 function toggleRead(id) {
     if (state.readIds.has(id)) state.readIds.delete(id);
+    else { state.readIds.add(id); saveReadIds(); }
 }
 
 function toggleBookmark(id) {
@@ -368,11 +370,7 @@ function dayHeaderHTML(g) {
     return (
         '<div class="day-header" data-day="' + esc(g.key) + '">' +
         '<span class="day-label">' + esc(g.label) + "</span>" +
-        '<button class="day-menu" data-action="open-day-menu" data-day="' + esc(g.key) + '" aria-haspopup="menu" aria-expanded="false">' +
-        '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg>' +
-        '</button>' +
-        '<div class="day-menu-panel" id="day-menu-' + esc(g.key) + '" hidden role="menu">' +
-        '</div>' +
+        '<button class="day-menu" aria-label="Day options">⋮</button>' +
         '</div>'
     );
 }
@@ -475,6 +473,7 @@ el.feed.addEventListener("click", e => {
                             // Revert both bookmark and read to previous state
                             if (wasBookmarked) state.bookmarks.add(id); else state.bookmarks.delete(id);
                             if (wasRead) state.readIds.add(id); else state.readIds.delete(id);
+                            saveReadIds();
                             try { localStorage.setItem("bn_bookmarks", JSON.stringify([...state.bookmarks])); } catch { /* ignore */ }
                             renderCard(id);
                             toast("Reverted", "Save undone");
@@ -531,6 +530,8 @@ function openMoreMenu(s) {
         '<button class="more-item" data-action="more-copy" data-id="' + s.id + '" style="display:flex;align-items:center;gap:var(--space-8);width:100%;padding:var(--space-8) var(--space-12);border:0;background:none;color:inherit;font-size:var(--scale-13);cursor:pointer;text-align:left;">' +
         '<span>Copy link</span>' +
         '</button>' +
+        '<button class="more-item" data-action="more-mark-all-read" style="display:flex;align-items:center;gap:var(--space-8);width:100%;padding:var(--space-8) var(--space-12);border:0;background:none;color:inherit;font-size:var(--scale-13);cursor:pointer;text-align:left;border-top:var(--border-hairline);margin-top:var(--space-4);">' +
+        '<span>Mark all as read</span>' +
         '</button>' +
         '</div>'
     );
@@ -547,6 +548,7 @@ function openMoreMenu(s) {
         if (act === "more-toggle-read") { toggleRead(id); renderCard(id); document.getElementById("moreMenu")?.remove(); return; }
         if (act === "more-toggle-save") { toggleBookmark(id); renderCard(id); document.getElementById("moreMenu")?.remove(); return; }
         if (act === "more-copy") { const s2 = findStory(id); if (s2) { try { navigator.clipboard.writeText(s2.source_url); toast("Copied", "Link copied"); } catch {} } document.getElementById("moreMenu")?.remove(); return; }
+        if (act === "more-mark-all-read") { markAllRead(); document.getElementById("moreMenu")?.remove(); return; }
         document.getElementById("moreMenu")?.remove();
     });
     // Close on click outside
@@ -556,6 +558,9 @@ function openMoreMenu(s) {
     setTimeout(() => document.addEventListener("click", closeMore), 50);
 }
 
+function markAllRead() {
+    state.stories.forEach(s => state.readIds.add(s.id));
+    saveReadIds();
     render();
     toast("Marked all as read", state.stories.length + " stories marked read");
 }
@@ -676,6 +681,7 @@ el.previewPane.addEventListener("click", e => {
                 undo: () => {
                     if (wasBookmarked) state.bookmarks.add(id); else state.bookmarks.delete(id);
                     if (wasRead) state.readIds.add(id); else state.readIds.delete(id);
+                    saveReadIds();
                     try { localStorage.setItem("bn_bookmarks", JSON.stringify([...state.bookmarks])); } catch { /* ignore */ }
                     action.querySelector(".action-label").textContent = wasBookmarked ? "Saved" : "Save";
                     toast("Reverted", "Save undone");
@@ -1069,19 +1075,6 @@ dateRadios.forEach(r => {
             else state.savedOnly = el.savedOnly.checked;
         });
     }
-
-el.feed.addEventListener("click", e => {
-    const btn = e.target.closest("[data-action='mark-all-read']");
-    if (!btn) return;
-    const dayKey = btn.dataset.day;
-    const dayStories = state.stories.filter(s => {
-        const d = new Date(s.published_at || s.created_at || 0);
-        const dKey = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
-        return dKey === dayKey;
-    });
-    markGroupRead(state.readIds, dayStories.map(s => s.id));
-    render();
-});
 
 /* ---------- URL sync ---------- */
 function updateURL({ replace } = { replace: false }) {
