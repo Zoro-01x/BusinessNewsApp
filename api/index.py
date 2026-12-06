@@ -1,11 +1,17 @@
 """Vercel serverless entry point exposing the BusinessNewsApp FastAPI app.
 
-The SQLite DB (data/businessnews.db) is committed to the repo and opened
-read-only on Vercel's read-only filesystem via BUSINESSNEWS_READ_ONLY=1.
-Stories are pre-populated; they persist across cold starts because the DB
-file is part of the deployment.
+On Vercel's read-only filesystem, the committed SQLite DB is copied to /tmp
+(writable) on each cold start so stories persist across invocations.
 """
 import os
+import shutil
+
+# Copy pre-populated DB from the committed repo to /tmp (writable on Vercel)
+_src = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "businessnews.db")
+_dst = "/tmp/businessnews.db"
+if os.path.exists(_src) and not os.path.exists(_dst):
+    shutil.copy2(_src, _dst)
+os.environ.setdefault("BUSINESSNEWS_DB_PATH", _dst)
 
 import sys  # noqa: E402
 
