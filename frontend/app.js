@@ -559,10 +559,11 @@ function openMoreMenu(s) {
 }
 
 function markAllRead() {
-    state.stories.forEach(s => state.readIds.add(s.id));
-    saveReadIds();
-    render();
-    toast("Marked all as read", state.stories.length + " stories marked read");
+  const readIds = markGroupRead(state.readIds, state.stories.map(s => s.id));
+  state.readIds = readIds;
+  saveReadIds();
+  render();
+  toast("Marked all as read", state.stories.length + " stories marked read");
 }
 
 /* ---------- Toast with Undo ---------- */
