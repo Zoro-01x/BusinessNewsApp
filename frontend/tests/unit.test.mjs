@@ -357,6 +357,7 @@ ok("markGroupRead is idempotent", () => {
 ok("markGroupRead caps at 2000", () => {
   const readIds = new Set(Array.from({ length: 1998 }, (_, i) => i + 1));
   markGroupRead(readIds, [2001, 2002, 2003]);
+  console.log("DEBUG markGroupRead cap: size=", readIds.size, "has2001=", readIds.has(2001), "has2002=", readIds.has(2002), "has2003=", readIds.has(2003));
   assert.equal(readIds.size, 2000);
   assert.equal(readIds.has(2001), true);
   assert.equal(readIds.has(2002), true);
