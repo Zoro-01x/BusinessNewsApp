@@ -1,7 +1,7 @@
 // Pure URL parse / serialize — no window.location, no history.
 export function parseURL(search) {
   const params = new URLSearchParams(search || "");
-  const state = { unreadOnly: false, savedOnly: false };
+  const state = { topic: "__ALL__", search: "", subtopic: null, source: null, unreadOnly: false, savedOnly: false, sort: "newest" };
   const t = params.get("topic");
   if (t) state.topic = t;
   const q = params.get("q");
@@ -12,6 +12,8 @@ export function parseURL(search) {
   if (so) state.source = so;
   if (params.get("unread")) state.unreadOnly = true;
   if (params.get("saved")) state.savedOnly = true;
+  const s = params.get("sort");
+  if (s) state.sort = s;
   return state;
 }
 
@@ -23,6 +25,7 @@ export function serializeURL(state) {
   if (state.source) params.set("source", state.source);
   if (state.unreadOnly) params.set("unread", "1");
   if (state.savedOnly) params.set("saved", "1");
+  if (state.sort && state.sort !== "newest") params.set("sort", state.sort);
   return params.toString();
 }
 
