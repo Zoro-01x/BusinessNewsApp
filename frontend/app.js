@@ -1,7 +1,15 @@
 "use strict";
 
-import { groupStoriesByDate, relativeTime, readingTime } from "./lib/date.mjs";
-import { applyClientFilters } from "./lib/filters.mjs";
+import {
+    groupStoriesByDate, relativeTime, readingTime
+} from "./lib/date.mjs";
+import {
+    applyClientFilters,
+    createDraftFilterState,
+    applyDraftFilterToState,
+    resetDraftFilter,
+    isDraftDifferent
+} from "./lib/filters.mjs";
 import { parseURL, serializeURL } from "./lib/url.mjs";
 import { MAX_READ_IDS, applyReadIdCap } from "./lib/storage.mjs";
 
@@ -34,6 +42,8 @@ const state = {
     railCollapsed: false,
     offline: false,
     savedSort: "newest",
+    filterDraft: null,
+    filterSheetOpen: false,
 };
 
 let debounceTimer = null;
@@ -787,6 +797,182 @@ el.popoverApply.addEventListener("click", () => {
     el.filterPopover.hidden = true;
 });
 
+/* ---------- Filter sheet (mobile) / popover (desktop) ---------- */
+function setInert(inert) {
+    const inertTargets = [el.sideRail, el.feed, el.bottomTabBar];
+    inertTargets.forEach(el => {
+        if (el) {
+            if (inert) el.setAttribute("inert", "");
+            else el.removeAttribute("inert");
+        }
+    });
+    // Top nav area: logo, dropdowns, filters btn, menu btn
+    const topNav = document.querySelector(".top-bar-left");
+    if (topNav) {
+        if (inert) topNav.setAttribute("inert", "");
+        else topNav.removeAttribute("inert");
+    }
+}
+
+function lockBodyScroll() {
+    const scrollY = window.scrollY;
+    document.body.style.top = `-${scrollY}px`;
+    document.body.classList.add("filter-open");
+    document.body.dataset.scrollY = scrollY;
+}
+
+function unlockBodyScroll() {
+    const scrollY = parseInt(document.body.dataset.scrollY || "0", 10);
+    document.body.classList.remove("filter-open");
+    document.body.style.top = "";
+    window.scrollTo(0, scrollY);
+}
+
+function renderFilterOptions() {
+    // Sync radio buttons and checkboxes to draft state (if sheet open) or applied state
+    if (el.unreadOnly) el.unreadOnly.checked = state.filterSheetOpen ? state.filterDraft.unreadOnly : state.unreadOnly;
+    if (el.savedOnly) el.savedOnly.checked = state.filterSheetOpen ? state.filterDraft.savedOnly : state.savedOnly;
+
+    // Sync subtopic radios
+    if (el.subtopicList) {
+        const radios = el.subtopicList.querySelectorAll('input[name="subtopic"]');
+        radios.forEach(r => {
+            r.checked = r.value === (state.filterSheetOpen ? state.filterDraft.subtopic : state.subtopic);
+        });
+    }
+    // Sync source radios
+    if (el.sourceList) {
+        const radios = el.sourceList.querySelectorAll('input[name="source"]');
+        radios.forEach(r => {
+            r.checked = r.value === (state.filterSheetOpen ? state.filterDraft.source : state.source);
+        });
+    }
+    // Sync date range radios
+    const dateRadios = document.querySelectorAll('input[name="dateRange"]');
+    dateRadios.forEach(r => {
+        r.checked = r.value === (state.filterSheetOpen ? state.filterDraft.dateRange : state.dateRange);
+    });
+}
+
+function openFilterSheet() {
+    if (window.innerWidth <= 767) {
+        // Mobile: bottom sheet with draft state
+        state.filterSheetOpen = true;
+        renderFilterOptions();
+        el.filterPopover.hidden = false;
+        setInert(true);
+        lockBodyScroll();
+        // Focus first focusable element in sheet
+        const firstFocusable = el.filterPopover.querySelector("button, input, [href]");
+        if (firstFocusable) firstFocusable.focus();
+    } else {
+        // Desktop: popover (immediate apply)
+        el.filterPopover.hidden = false;
+    }
+}
+
+function closeFilterSheet() {
+    if (state.filterSheetOpen) {
+        // Mobile: discard draft, close sheet
+        state.filterDraft = createDraftFilterState();
+        state.filterDraft.source = state.source;
+        state.filterDraft.subtopic = state.subtopic;
+        state.filterDraft.unreadOnly = state.unreadOnly;
+        state.filterDraft.savedOnly = state.savedOnly;
+        state.filterDraft.dateRange = state.dateRange;
+        state.filterSheetOpen = false;
+    }
+    el.filterPopover.hidden = true;
+    setInert(false);
+    unlockBodyScroll();
+}
+
+function applyFilterDraft() {
+    if (!state.filterSheetOpen) return;
+    state.source = state.filterDraft.source;
+    state.subtopic = state.filterDraft.subtopic;
+    state.unreadOnly = state.filterDraft.unreadOnly;
+    state.savedOnly = state.filterDraft.savedOnly;
+    state.dateRange = state.filterDraft.dateRange;
+    state.filterSheetOpen = false;
+    el.filterPopover.hidden = true;
+    setInert(false);
+    unlockBodyScroll();
+    state.offset = 0;
+    state.done = false;
+    updateURL({ replace: false });
+    fetchStories();
+}
+
+function resetFilterDraft() {
+    if (!state.filterSheetOpen) return;
+    state.filterDraft = createDraftFilterState();
+    state.filterDraft.source = state.source;
+    state.filterDraft.subtopic = state.subtopic;
+    state.filterDraft.unreadOnly = state.unreadOnly;
+    state.filterDraft.savedOnly = state.savedOnly;
+    state.filterDraft.dateRange = state.dateRange;
+    renderFilterOptions();
+}
+
+// Keyboard: Esc closes sheet/popover (discard draft on mobile)
+function handleFilterKeydown(e) {
+    if (e.key === "Escape" && el.filterPopover && !el.filterPopover.hidden) {
+        e.preventDefault();
+        if (state.filterSheetOpen) {
+            state.filterSheetOpen = false;
+        }
+        closeFilterSheet();
+    }
+}
+document.addEventListener("keydown", handleFilterKeydown);
+
+// Backdrop tap closes sheet/popover
+el.filterPopover.addEventListener("click", e => {
+    if (e.target.closest(".popover")) return;
+    closeFilterSheet();
+});
+
+// Filters button: open sheet on mobile, popover on desktop
+el.filtersBtn.addEventListener("click", () => {
+    if (el.filterPopover.hidden) {
+        openFilterSheet();
+    } else {
+        closeFilterSheet();
+    }
+});
+
+// Reset button: mobile resets draft and keeps sheet open; desktop resets and closes
+el.popoverReset.addEventListener("click", () => {
+    if (state.filterSheetOpen) {
+        resetFilterDraft();
+        // Re-render filter option inputs to reflect draft state
+        renderFilterOptions();
+    } else {
+        state.subtopic = null;
+        state.source = null;
+        state.dateRange = null;
+        state.unreadOnly = false;
+        state.savedOnly = false;
+        el.unreadOnly.checked = false;
+        el.savedOnly.checked = false;
+        el.filterPopover.hidden = true;
+    }
+});
+
+// Apply button: mobile applies draft and closes; desktop applies and closes
+el.popoverApply.addEventListener("click", () => {
+    if (state.filterSheetOpen) {
+        applyFilterDraft();
+    } else {
+        state.offset = 0;
+        state.done = false;
+        updateURL({ replace: false });
+        fetchStories();
+        el.filterPopover.hidden = true;
+    }
+});
+
 function renderSubtopics() {
     if (!el.subtopicList) return;
     const set = new Set();
@@ -799,7 +985,10 @@ function renderSubtopics() {
         const label = document.createElement("label");
         label.className = "filter-option";
         label.innerHTML = '<input type="radio" name="subtopic" value="' + esc(slug) + '">' + esc(slug);
-        label.addEventListener("click", () => { state.subtopic = slug; });
+        label.addEventListener("click", () => {
+            if (state.filterSheetOpen) state.filterDraft.subtopic = slug;
+            else state.subtopic = slug;
+        });
         el.subtopicList.appendChild(label);
     }
 }
@@ -813,10 +1002,36 @@ function renderSources() {
         const label = document.createElement("label");
         label.className = "filter-option";
         label.innerHTML = '<input type="radio" name="source" value="' + esc(name) + '">' + esc(name);
-        label.addEventListener("click", () => { state.source = name; });
+        label.addEventListener("click", () => {
+            if (state.filterSheetOpen) state.filterDraft.source = name;
+            else state.source = name;
+        });
         el.sourceList.appendChild(label);
     }
 }
+
+/* ---------- Date range radio handlers ---------- */
+const dateRadios = document.querySelectorAll('input[name="dateRange"]');
+dateRadios.forEach(r => {
+    r.addEventListener("click", () => {
+        if (state.filterSheetOpen) state.filterDraft.dateRange = r.value;
+        else state.dateRange = r.value;
+    });
+});
+
+    // Unread / saved checkboxes
+    if (el.unreadOnly) {
+        el.unreadOnly.addEventListener("change", () => {
+            if (state.filterSheetOpen) state.filterDraft.unreadOnly = el.unreadOnly.checked;
+            else state.unreadOnly = el.unreadOnly.checked;
+        });
+    }
+    if (el.savedOnly) {
+        el.savedOnly.addEventListener("change", () => {
+            if (state.filterSheetOpen) state.filterDraft.savedOnly = el.savedOnly.checked;
+            else state.savedOnly = el.savedOnly.checked;
+        });
+    }
 
 /* ---------- URL sync ---------- */
 function updateURL({ replace } = { replace: false }) {
@@ -894,7 +1109,10 @@ document.addEventListener("keydown", e => {
     if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.isContentEditable) return;
 
     if (e.key === "Escape") {
-        if (el.filterPopover && !el.filterPopover.hidden) { el.filterPopover.hidden = true; return; }
+        if (el.filterPopover && !el.filterPopover.hidden) {
+            closeFilterSheet();
+            return;
+        }
         clearCursor();
         return;
     }
@@ -971,6 +1189,15 @@ el.menuBtn.addEventListener("click", () => {
     parseURLFromString(window.location.search);
 
     if (el.themeToggle) el.themeToggle.addEventListener("click", toggleTheme);
+
+    // Initialize filter draft state from current applied state
+    state.filterDraft = createDraftFilterState();
+    state.filterDraft.source = state.source;
+    state.filterDraft.subtopic = state.subtopic;
+    state.filterDraft.unreadOnly = state.unreadOnly;
+    state.filterDraft.savedOnly = state.savedOnly;
+    state.filterDraft.dateRange = state.dateRange;
+    state.filterSheetOpen = false;
 
     // Apply persisted rail collapse
     if (state.railCollapsed && el.sideRail) el.sideRail.classList.add("collapsed");

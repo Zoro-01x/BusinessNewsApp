@@ -41,3 +41,38 @@ export function applyClientFilters(list, { source, subtopic, unreadOnly, savedOn
     return true;
   });
 }
+
+// Pure draft filter state — used by the mobile bottom sheet.
+export function createDraftFilterState() {
+  return {
+    source: null,
+    subtopic: null,
+    unreadOnly: false,
+    savedOnly: false,
+    dateRange: null,
+  };
+}
+
+export function applyDraftFilterToState(draft) {
+  return {
+    source: draft.source,
+    subtopic: draft.subtopic,
+    unreadOnly: draft.unreadOnly,
+    savedOnly: draft.savedOnly,
+    dateRange: draft.dateRange,
+  };
+}
+
+export function resetDraftFilter() {
+  return createDraftFilterState();
+}
+
+export function isDraftDifferent(state, draft) {
+  return (
+    state.source !== draft.source ||
+    state.subtopic !== draft.subtopic ||
+    state.unreadOnly !== draft.unreadOnly ||
+    state.savedOnly !== draft.savedOnly ||
+    state.dateRange !== draft.dateRange
+  );
+}

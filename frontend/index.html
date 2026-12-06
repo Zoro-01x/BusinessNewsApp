@@ -64,10 +64,10 @@
   </div>
 </div>
 
-<!-- Filter popover -->
-<div class="filter-popover" id="filterPopover" hidden>
+<!-- Filter popover (desktop popover, mobile bottom sheet) -->
+<div class="filter-popover" id="filterPopover" hidden role="dialog" aria-modal="true" aria-labelledby="filterPopoverTitle">
   <div class="popover-header">
-    <h3 class="popover-title">Filters</h3>
+    <h3 class="popover-title" id="filterPopoverTitle">Filters</h3>
     <button class="icon-btn" id="popoverClose" aria-label="Close filters">×</button>
   </div>
   <div class="popover-body">

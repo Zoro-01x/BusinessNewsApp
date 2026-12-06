@@ -9,6 +9,10 @@ import {
 import {
   applyClientFilters,
   matchSearch,
+  createDraftFilterState,
+  applyDraftFilterToState,
+  resetDraftFilter,
+  isDraftDifferent,
 } from "../lib/filters.mjs";
 import { parseURL, serializeURL, roundTrip } from "../lib/url.mjs";
 import { MAX_READ_IDS, applyReadIdCap } from "../lib/storage.mjs";
@@ -274,6 +278,43 @@ ok("URL round-trip preserves state", () => {
   assert.equal(rt.source, "Fortune");
   assert.equal(rt.unreadOnly, true);
   assert.equal(rt.savedOnly, false);
+});
+
+/* ---------- Draft filter state ---------- */
+ok("createDraftFilterState returns empty draft", () => {
+  const d = createDraftFilterState();
+  assert.equal(d.source, null);
+  assert.equal(d.subtopic, null);
+  assert.equal(d.unreadOnly, false);
+  assert.equal(d.savedOnly, false);
+  assert.equal(d.dateRange, null);
+});
+
+ok("applyDraftFilterToState copies draft to state", () => {
+  const draft = { source: "Fortune", subtopic: "hiring-cost-talent", unreadOnly: true, savedOnly: false, dateRange: "7d" };
+  const s = applyDraftFilterToState(draft);
+  assert.equal(s.source, "Fortune");
+  assert.equal(s.subtopic, "hiring-cost-talent");
+  assert.equal(s.unreadOnly, true);
+  assert.equal(s.savedOnly, false);
+  assert.equal(s.dateRange, "7d");
+});
+
+ok("resetDraftFilter returns empty draft", () => {
+  const d = resetDraftFilter();
+  assert.equal(d.source, null);
+  assert.equal(d.subtopic, null);
+  assert.equal(d.unreadOnly, false);
+  assert.equal(d.savedOnly, false);
+  assert.equal(d.dateRange, null);
+});
+
+ok("isDraftDifferent detects changes", () => {
+  const state = { source: "Fortune", subtopic: "hiring-cost-talent", unreadOnly: false, savedOnly: false, dateRange: null };
+  assert.equal(isDraftDifferent(state, state), false);
+  assert.equal(isDraftDifferent(state, { ...state, source: "Wired" }), true);
+  assert.equal(isDraftDifferent(state, { ...state, unreadOnly: true }), true);
+  assert.equal(isDraftDifferent(state, { ...state, dateRange: "30d" }), true);
 });
 
 /* ---------- read-ID cap ---------- */
