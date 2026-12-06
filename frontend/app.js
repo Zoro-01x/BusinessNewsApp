@@ -92,7 +92,6 @@ const el = {
     offlineBanner: document.getElementById("offlineBanner"),
     offlineRetry: document.getElementById("offlineRetry"),
     bottomTabBar: document.getElementById("bottomTabBar"),
-    topBar: document.getElementById("topBar"),
 };
 
 /* ---------- Theme ---------- */
@@ -560,11 +559,10 @@ function openMoreMenu(s) {
 }
 
 function markAllRead() {
-  const readIds = markGroupRead(state.readIds, state.stories.map(s => s.id));
-  state.readIds = readIds;
-  saveReadIds();
-  render();
-  toast("Marked all as read", state.stories.length + " stories marked read");
+    state.stories.forEach(s => state.readIds.add(s.id));
+    saveReadIds();
+    render();
+    toast("Marked all as read", state.stories.length + " stories marked read");
 }
 
 /* ---------- Toast with Undo ---------- */
@@ -813,7 +811,7 @@ el.popoverApply.addEventListener("click", () => {
 
 /* ---------- Filter sheet (mobile) / popover (desktop) ---------- */
 function setInert(inert) {
-    const inertTargets = [el.sideRail, el.feed, el.bottomTabBar, el.topBar];
+    const inertTargets = [el.sideRail, el.feed, el.bottomTabBar];
     inertTargets.forEach(el => {
         if (el) {
             if (inert) el.setAttribute("inert", "");
