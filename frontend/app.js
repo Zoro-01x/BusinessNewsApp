@@ -329,7 +329,6 @@ function cardHTML(s) {
                 '<div class="card-footer">' +
                     '<button type="button" class="foot-btn bm' + (isBookmarked ? " on" : "") + '" data-bm="' + s.id + '">' + ICON.bookmark + "<span>Save</span></button>" +
                     '<button type="button" class="foot-btn" data-share="' + s.id + '">' + ICON.share + "<span>Share</span></button>" +
-                    '<button type="button" class="foot-btn analysis" data-nine="' + s.id + '">' + ICON.nine + "<span>9-Dot</span></button>" +
                     '<button type="button" class="foot-btn" data-open="' + s.id + '">' + ICON.external + "<span>Original</span></button>" +
                 "</div>" +
             "</div>" +
@@ -732,8 +731,6 @@ feed.addEventListener("click", e => {
     if (bm) { toggleBookmark(+bm.dataset.bm); return; }
     const sh = e.target.closest("[data-share]");
     if (sh) { const s = findStory(+sh.dataset.share); if (s) shareStory(s); return; }
-    const nine = e.target.closest("[data-nine]");
-    if (nine) { openNineDot(+nine.dataset.nine); return; }
     const sm = e.target.closest("[data-summarize]");
     if (sm) { summarizeStory(+sm.dataset.summarize, sm); return; }
     const op = e.target.closest("[data-open]");
