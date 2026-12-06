@@ -8,7 +8,8 @@ import sqlite3
 from typing import Iterator
 from urllib.parse import urlsplit
 
-DB_PATH = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", "businessnews.db")
+DB_PATH = os.environ.get("BUSINESSNEWS_DB_PATH") or os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", "businessnews.db")
+READ_ONLY = os.environ.get("BUSINESSNEWS_READ_ONLY", "0") == "1"
 DEFAULT_FEEDS_PATH = Path(__file__).resolve().parent.parent / "data" / "rss_feeds.txt"
 
 _KNOWN_SOURCE_NAMES = {
@@ -27,8 +28,12 @@ _KNOWN_SOURCE_NAMES = {
 
 def get_connection() -> sqlite3.Connection:
     """Open a configured SQLite connection with busy timeout and foreign keys."""
-    os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
-    conn = sqlite3.connect(DB_PATH, timeout=30.0)
+    if READ_ONLY:
+        uri = "file:" + DB_PATH + "?mode=ro"
+        conn = sqlite3.connect(uri, uri=True, timeout=30.0)
+    else:
+        os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
+        conn = sqlite3.connect(DB_PATH, timeout=30.0)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA busy_timeout = 30000")
     conn.execute("PRAGMA foreign_keys = ON")
@@ -114,6 +119,8 @@ def _apply_migrations(conn: sqlite3.Connection) -> None:
 
 def migrate_db() -> None:
     """Apply pending additive migrations to the existing database."""
+    if READ_ONLY:
+        return
     with db_connection() as conn:
         try:
             conn.execute("BEGIN IMMEDIATE")
@@ -416,7 +423,9 @@ def seed_sources_from_file(feeds_path: Path = DEFAULT_FEEDS_PATH) -> int:
 
 
 def init_app_db() -> None:
-    """Initialize schema and ensure reference data is seeded."""
+    """Initialize schema and ensure reference data is seeded. No-op on read-only filesystems."""
+    if READ_ONLY:
+        return
     init_db()
     seed_categories_and_industries()
     seed_impact_dimensions()

@@ -10,6 +10,11 @@ from fastapi.staticfiles import StaticFiles
 
 sys.path.insert(0, os.path.dirname(__file__))
 
+# On Vercel's read-only filesystem, run SQLite read-only from the committed DB file.
+# No background poller (writes would fail); stories are pre-populated in the DB.
+if os.environ.get("VERCEL") == "1":
+    os.environ.setdefault("BUSINESSNEWS_READ_ONLY", "1")
+
 from config import FRONTEND_DIR, get_section
 from database import init_app_db
 from poller import start_poller_thread
@@ -21,11 +26,15 @@ from routers.stories import story_sort_datetime  # re-exported for callers/tests
 async def lifespan(app: FastAPI):
     """Initialize database on startup and manage background news polling."""
     init_app_db()
-    _, stop_event = start_poller_thread()
+    if not os.environ.get("BUSINESSNEWS_READ_ONLY") == "1":
+        _, stop_event = start_poller_thread()
+    else:
+        stop_event = None
     try:
         yield
     finally:
-        stop_event.set()
+        if stop_event is not None:
+            stop_event.set()
 
 
 app_cfg = get_section("app")
