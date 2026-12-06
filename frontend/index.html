@@ -7,103 +7,99 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23f44336'/><text x='16' y='23' font-size='20' font-family='Roboto,sans-serif' font-weight='700' fill='white' text-anchor='middle'>B</text></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:wght@600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/styles.css">
 </head>
 <body>
 
-<header class="topnav">
-  <div class="nav-left">
-    <a class="logo" id="logo" title="Reset all filters">
-      <span class="logo-mark">B</span>
-      <span class="logo-text">BusinessNews</span>
-    </a>
-    <div class="filter-dropdowns">
-      <div class="dropdown">
-        <button id="catDropBtn" class="dropdown-btn" type="button">Category: All &#9660;</button>
-        <div id="catDropMenu" class="dropdown-menu">
-          <div class="dropdown-header">Category</div>
-          <label class="dropdown-option"><input type="checkbox" data-cat="__ALL__" checked> Select All</label>
+<div class="app-shell">
+  <!-- Left rail (240px, collapsible) -->
+  <aside class="side-rail" id="sideRail">
+    <div class="rail-header">
+      <a class="logo" id="logo" title="Reset all filters">
+        <span class="logo-mark">B</span>
+        <span class="logo-text">BusinessNews</span>
+      </a>
+    </div>
+    <nav class="rail-nav">
+      <button class="nav-item active" data-nav="feed" aria-pressed="true">Feed</button>
+      <button class="nav-item" data-nav="saved" aria-pressed="false">Saved</button>
+      <button class="nav-item" data-nav="search" aria-pressed="false">Search</button>
+    </nav>
+    <div class="rail-topics" id="railTopics">
+      <div class="rail-section-title">Topics</div>
+      <button class="topic-item active" data-topic="__ALL__">All</button>
+    </div>
+    <div class="rail-settings">
+      <button class="theme-toggle" id="themeToggle" aria-label="Theme toggle">
+        <svg viewBox="0 0 24 24"><path d="M12 3c-4.97 0-9 4.03-9 9s4.03 9 9 9 9-4.03 9-9-4.03-9-9-9zm0 16c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z"/><circle cx="12" cy="12" r="3"/></svg>
+      </button>
+    </div>
+  </aside>
+
+  <!-- Center + optional right preview -->
+  <div class="app-body">
+    <!-- Sticky slim top bar -->
+    <header class="top-bar" id="topBar">
+      <div class="top-bar-left">
+        <button class="icon-btn" id="menuBtn" aria-label="Toggle navigation">☰</button>
+        <div class="search-wrap">
+          <input type="search" id="searchBox" class="search-box" placeholder="Search news, topics, industries…" aria-label="Search" autocomplete="off" />
         </div>
+        <button class="btn btn-outline" id="filtersBtn">Filters</button>
       </div>
-      <div class="dropdown">
-        <button id="indDropBtn" class="dropdown-btn" type="button">Subcategory: All &#9660;</button>
-        <div id="indDropMenu" class="dropdown-menu">
-          <div class="dropdown-header">Subcategory</div>
-          <label class="dropdown-option"><input type="checkbox" data-ind="__ALL__" checked> Select All</label>
-        </div>
+      <div class="top-bar-right">
+        <span class="result-count" id="resultCount">0 stories</span>
       </div>
+    </header>
+
+    <!-- Active filter chips (under search bar) -->
+    <div class="chip-strip" id="chipStrip">
+      <button class="chip chip-clear" id="clearFilters" hidden>Clear all</button>
     </div>
-  </div>
-  <button id="menuBtn" class="icon-btn" type="button" aria-label="Open menu">&#8942;</button>
-</header>
 
-<div id="menu" class="menu" hidden>
-  <button type="button" data-action="refresh">Refresh feed</button>
-  <button type="button" id="bmMenuItem" data-action="bookmarks">&#9733; Bookmarks (0)</button>
-  <button type="button" data-action="ingest">Ingest news</button>
-  <button type="button" data-action="summarize">Summarize all</button>
-  <button type="button" data-action="moderation">Approve pending</button>
-  <button type="button" data-action="stats">Stats</button>
-</div>
-
-<section class="header-strip">
-  <div class="story-count-line">Today &bull; <span id="storyCount">0</span> stories</div>
-  <div id="filterPills" class="filter-pills"></div>
-  <input type="search" id="searchBox" class="search-box" placeholder="Search news, topics, industries…" aria-label="Search" autocomplete="off" />
-</section>
-
-<main class="feed" id="feed"></main>
-
-<div class="ninet-overlay" id="ninetOverlay" hidden>
-  <div class="ninet-panel" role="dialog" aria-modal="true" aria-labelledby="ninetTitle">
-    <div class="ninet-head">
-      <div>
-        <div class="ninet-eyebrow">9-Dot Framework</div>
-        <h2 class="ninet-title" id="ninetTitle">Loading…</h2>
-      </div>
-      <button class="ninet-close" id="ninetClose" type="button" aria-label="Close analysis">&times;</button>
-    </div>
-    <div class="ninet-body" id="ninetBody"></div>
-    <div class="ninet-foot">
-      <span class="ninet-meta" id="ninetMeta"></span>
-      <div class="ninet-actions">
-        <button class="ninet-btn ghost" id="ninetCloseBtn" type="button">Close</button>
-        <button class="ninet-btn" id="ninetRunBtn" type="button">Run 9-dot analysis</button>
-      </div>
-    </div>
+    <!-- Feed (date-grouped) -->
+    <main class="feed" id="feed"></main>
   </div>
 </div>
 
-<div class="toast" id="toast">
-  <div class="toast-title" id="toastTitle"></div>
-  <div class="toast-msg" id="toastMsg"></div>
-</div>
-
-<button class="connect-fab" id="connectFab" type="button" hidden>
-  Connect the dots (<span id="connectCount">0</span>)
-</button>
-
-<div class="ninet-overlay" id="connectOverlay" hidden>
-  <div class="ninet-panel" role="dialog" aria-modal="true" aria-labelledby="connectTitle">
-    <div class="ninet-head">
-      <div>
-        <div class="ninet-eyebrow">Connect the Dots</div>
-        <h2 class="ninet-title" id="connectTitle">Loading…</h2>
-      </div>
-      <button class="ninet-close" id="connectClose" type="button" aria-label="Close">&times;</button>
+<!-- Filter popover -->
+<div class="filter-popover" id="filterPopover" hidden>
+  <div class="popover-header">
+    <h3 class="popover-title">Filters</h3>
+    <button class="icon-btn" id="popoverClose" aria-label="Close filters">×</button>
+  </div>
+  <div class="popover-body">
+    <div class="filter-group">
+      <label class="filter-group-title">Subtopic</label>
+      <div class="filter-list" id="subtopicList"></div>
     </div>
-    <div class="ninet-body" id="connectBody"></div>
-    <div class="ninet-foot">
-      <span class="ninet-meta" id="connectMeta"></span>
-      <div class="ninet-actions">
-        <button class="ninet-btn ghost" id="connectCloseBtn" type="button">Close</button>
-        <button class="ninet-btn" id="connectRunBtn" type="button">Run analysis</button>
+    <div class="filter-group">
+      <label class="filter-group-title">Source</label>
+      <div class="filter-list" id="sourceList"></div>
+    </div>
+    <div class="filter-group">
+      <label class="filter-group-title">Date range</label>
+      <div class="filter-list">
+        <label class="filter-option"><input type="radio" name="dateRange" value="today"> Today</label>
+        <label class="filter-option"><input type="radio" name="dateRange" value="7d"> Last 7 days</label>
+        <label class="filter-option"><input type="radio" name="dateRange" value="30d"> Last 30 days</label>
+        <label class="filter-option"><input type="radio" name="dateRange" value="custom"> Custom</label>
       </div>
     </div>
+    <div class="filter-group">
+      <label class="filter-option"><input type="checkbox" id="unreadOnly"> Unread only</label>
+    </div>
+    <div class="filter-group">
+      <label class="filter-option"><input type="checkbox" id="savedOnly"> Saved only</label>
+    </div>
+  </div>
+  <div class="popover-foot">
+    <button class="btn btn-ghost" id="popoverReset">Reset</button>
+    <button class="btn btn-primary" id="popoverApply">Apply</button>
   </div>
 </div>
 
-<script src="/assets/app.js"></script>
+<script type="module" src="/assets/app.js"></script>
 </body>
 </html>
