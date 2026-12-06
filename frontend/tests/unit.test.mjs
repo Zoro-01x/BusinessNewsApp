@@ -16,7 +16,7 @@ import {
   sortStories,
 } from "../lib/filters.mjs";
 import { parseURL, serializeURL, roundTrip } from "../lib/url.mjs";
-import { MAX_READ_IDS, applyReadIdCap } from "../lib/storage.mjs";
+import { MAX_READ_IDS, applyReadIdCap, markGroupRead } from "../lib/storage.mjs";
 
 let passed = 0;
 let failed = 0;
@@ -337,6 +337,32 @@ ok("isDraftDifferent detects changes", () => {
   assert.equal(isDraftDifferent(state, { ...state, source: "Wired" }), true);
   assert.equal(isDraftDifferent(state, { ...state, unreadOnly: true }), true);
   assert.equal(isDraftDifferent(state, { ...state, dateRange: "30d" }), true);
+});
+
+ok("markGroupRead adds only unread stories", () => {
+  const readIds = new Set([1]);
+  markGroupRead(readIds, [1, 2, 3]);
+  assert.equal(readIds.size, 3);
+  assert.equal(readIds.has(1), true);
+  assert.equal(readIds.has(2), true);
+  assert.equal(readIds.has(3), true);
+});
+
+ok("markGroupRead is idempotent", () => {
+  const readIds = new Set([1, 2, 3]);
+  markGroupRead(readIds, [1, 2, 3]);
+  assert.equal(readIds.size, 3);
+});
+
+ok("markGroupRead caps at 2000", () => {
+  const readIds = new Set(Array.from({ length: 1998 }, (_, i) => i + 1));
+  markGroupRead(readIds, [2001, 2002, 2003]);
+  assert.equal(readIds.size, 2000);
+  assert.equal(readIds.has(2001), true);
+  assert.equal(readIds.has(2002), true);
+  assert.equal(readIds.has(2003), true);
+  assert.equal(readIds.has(1), false);
+  assert.equal(readIds.has(2), false);
 });
 
 /* ---------- sortStories ---------- */
