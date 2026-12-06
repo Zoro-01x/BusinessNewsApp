@@ -8,7 +8,7 @@ import sqlite3
 from typing import Iterator
 from urllib.parse import urlsplit
 
-DB_PATH = os.environ.get("BUSINESSNEWS_DB_PATH") or os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", "businessnews.db")
+DB_PATH = os.environ.get("BUSINESSNEWS_DB_PATH") or str(Path(__file__).resolve().parent.parent / "data" / "businessnews.db")
 READ_ONLY = os.environ.get("BUSINESSNEWS_READ_ONLY", "0") == "1"
 DEFAULT_FEEDS_PATH = Path(__file__).resolve().parent.parent / "data" / "rss_feeds.txt"
 
