@@ -22,6 +22,17 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 
+// Pin the process timezone before any Date is constructed, so date labels and
+// filters do not depend on the machine clock or the ambient TZ.
+// (ESM hoists imports above this line; none of the imported modules touch Date
+// at load time, so this assignment still precedes every Date use below.)
+process.env.TZ = "Asia/Kolkata";
+
+// Fixed clock for every date-dependent test.
+const NOW = new Date("2026-12-06T10:00:00+05:30");
+const TODAY_STR = "2026-12-06 10:00:00";
+const YESTERDAY_STR = "2026-12-05 10:00:00";
+
 let passed = 0;
 let failed = 0;
 function ok(name, fn) {
@@ -52,18 +63,14 @@ const baseStory = (id, overrides = {}) => ({
 
 /* ---------- groupStoriesByDate ---------- */
 ok("groups today-published stories under Today", () => {
-  const now = new Date();
-  const todayStr = now.toISOString().replace(/T.*/, " ") + " 10:00:00";
-  const groups = groupStoriesByDate([baseStory(1, { published_at: todayStr })]);
+  const groups = groupStoriesByDate([baseStory(1, { published_at: TODAY_STR })], "newest", NOW);
   assert.equal(groups.length, 1);
   assert.equal(groups[0].label, "Today");
   assert.equal(groups[0].stories.length, 1);
 });
 
 ok("yesterday-published story lands under Yesterday", () => {
-  const yesterday = new Date(Date.now() - 86400000);
-  const yStr = yesterday.toISOString().replace(/T.*/, " ") + " 10:00:00";
-  const groups = groupStoriesByDate([baseStory(2, { published_at: yStr })]);
+  const groups = groupStoriesByDate([baseStory(2, { published_at: YESTERDAY_STR })], "newest", NOW);
   assert.equal(groups.length, 1);
   assert.equal(groups[0].label, "Yesterday");
 });
@@ -71,28 +78,24 @@ ok("yesterday-published story lands under Yesterday", () => {
 ok("missing published_at falls back to created_at", () => {
   const groups = groupStoriesByDate([
     baseStory(3, { published_at: undefined, created_at: "2026-12-05 09:00:00" }),
-  ]);
+  ], "newest", NOW);
   assert.equal(groups[0].label, "Yesterday");
 });
 
 ok("bad date string with no created_at goes to Undated", () => {
   const groups = groupStoriesByDate([
     baseStory(4, { published_at: "not-a-valid-date", created_at: undefined }),
-  ]);
+  ], "newest", NOW);
   const undated = groups.find(g => g.label === "Undated");
   assert.ok(undated, "expected an Undated group");
   assert.equal(undated.stories.length, 1);
 });
 
 ok("sorts groups newest first", () => {
-  const now = new Date();
-  const todayStr = now.toISOString().replace(/T.*/, " ") + " 10:00:00";
-  const yesterday = new Date(Date.now() - 86400000);
-  const yStr = yesterday.toISOString().replace(/T.*/, " ") + " 10:00:00";
   const groups = groupStoriesByDate([
-    baseStory(5, { published_at: yStr }),
-    baseStory(6, { published_at: todayStr }),
-  ]);
+    baseStory(5, { published_at: YESTERDAY_STR }),
+    baseStory(6, { published_at: TODAY_STR }),
+  ], "newest", NOW);
   assert.equal(groups[0].label, "Today");
   assert.equal(groups[1].label, "Yesterday");
 });
@@ -100,6 +103,21 @@ ok("sorts groups newest first", () => {
 ok("keeps dateKey deterministic", () => {
   const d = new Date(2026, 11, 6); // Dec 6, 2026 (month is 0-indexed)
   assert.equal(dateKey(d), "2026-12-06");
+});
+
+ok("same story gets a different label when only now changes", () => {
+  const story = baseStory(7, { published_at: "2026-12-05 09:00:00" });
+  const atDec5 = groupStoriesByDate([story], "newest", new Date("2026-12-05T10:00:00+05:30"));
+  assert.equal(atDec5[0].label, "Today");
+  const atDec19 = groupStoriesByDate([story], "newest", new Date("2026-12-19T10:00:00+05:30"));
+  assert.notEqual(atDec19[0].label, "Today");
+  assert.notEqual(atDec19[0].label, "Yesterday");
+  assert.match(atDec19[0].label, /5/);
+});
+
+ok("relativeTime uses the supplied now", () => {
+  assert.equal(relativeTime("2026-12-06T09:00:00+05:30", NOW), "1h ago");
+  assert.equal(relativeTime("2026-12-06T09:59:30+05:30", NOW), "just now");
 });
 
 /* ---------- filters ---------- */
@@ -134,12 +152,11 @@ ok("savedOnly filter alone", () => {
 });
 
 ok("dateRange today filter", () => {
-  const now = new Date();
   const todayStories = [
-    baseStory(10, { published_at: now.toISOString().replace(/T.*/, " ") + " 10:00:00" }),
+    baseStory(10, { published_at: TODAY_STR }),
     baseStory(11, { published_at: "2026-12-01 10:00:00" }),
   ];
-  const out = applyClientFilters(todayStories, { source: null, subtopic: null, unreadOnly: false, savedOnly: false, dateRange: "today", readIds: new Set(), bookmarks: new Set() });
+  const out = applyClientFilters(todayStories, { source: null, subtopic: null, unreadOnly: false, savedOnly: false, dateRange: "today", readIds: new Set(), bookmarks: new Set(), now: NOW });
   assert.equal(out.length, 1);
   assert.equal(out[0].id, 10);
 });
@@ -161,28 +178,28 @@ ok("no filters returns all", () => {
   assert.equal(out.length, 3);
 });
 
-/* ---------- Timezone-aware date grouping (machine is Asia/Calcutta = UTC+5:30) ---------- */
+/* ---------- Timezone-aware date grouping (tests run with TZ=Asia/Kolkata) ---------- */
 ok("2026-12-05T20:00:00Z groups under Today (local 01:30 IST on Dec 6)", () => {
-  const groups = groupStoriesByDate([baseStory(1, { published_at: "2026-12-05T20:00:00Z" })]);
+  const groups = groupStoriesByDate([baseStory(1, { published_at: "2026-12-05T20:00:00Z" })], "newest", NOW);
   assert.equal(groups.length, 1);
   assert.equal(groups[0].label, "Today");
   assert.equal(groups[0].stories.length, 1);
 });
 
 ok("2026-12-05T18:29:59Z groups under Yesterday (local 23:59:59 IST on Dec 5)", () => {
-  const groups = groupStoriesByDate([baseStory(2, { published_at: "2026-12-05T18:29:59Z" })]);
+  const groups = groupStoriesByDate([baseStory(2, { published_at: "2026-12-05T18:29:59Z" })], "newest", NOW);
   assert.equal(groups.length, 1);
   assert.equal(groups[0].label, "Yesterday");
 });
 
 ok("2026-12-05T18:30:00Z groups under Today (local 00:00 IST on Dec 6 — reverse near midnight)", () => {
-  const groups = groupStoriesByDate([baseStory(3, { published_at: "2026-12-05T18:30:00Z" })]);
+  const groups = groupStoriesByDate([baseStory(3, { published_at: "2026-12-05T18:30:00Z" })], "newest", NOW);
   assert.equal(groups.length, 1);
   assert.equal(groups[0].label, "Today");
 });
 
 ok("2026-12-05T19:00:00Z groups under Today (local 00:30 IST on Dec 6)", () => {
-  const groups = groupStoriesByDate([baseStory(4, { published_at: "2026-12-05T19:00:00Z" })]);
+  const groups = groupStoriesByDate([baseStory(4, { published_at: "2026-12-05T19:00:00Z" })], "newest", NOW);
   assert.equal(groups.length, 1);
   assert.equal(groups[0].label, "Today");
 });
@@ -193,7 +210,7 @@ ok("dateRange 7d includes story from Dec 1, excludes story from Nov 1", () => {
     baseStory(10, { published_at: "2026-12-01 10:00:00" }),
     baseStory(11, { published_at: "2026-11-01 10:00:00" }),
   ];
-  const out = applyClientFilters(list, { source: null, subtopic: null, unreadOnly: false, savedOnly: false, dateRange: "7d", readIds: new Set(), bookmarks: new Set() });
+  const out = applyClientFilters(list, { source: null, subtopic: null, unreadOnly: false, savedOnly: false, dateRange: "7d", readIds: new Set(), bookmarks: new Set(), now: NOW });
   assert.equal(out.length, 1);
   assert.equal(out[0].id, 10);
 });
@@ -203,7 +220,7 @@ ok("dateRange 30d includes story from Nov 10, excludes story from Oct 1", () => 
     baseStory(10, { published_at: "2026-11-10 10:00:00" }),
     baseStory(11, { published_at: "2026-10-01 10:00:00" }),
   ];
-  const out = applyClientFilters(list, { source: null, subtopic: null, unreadOnly: false, savedOnly: false, dateRange: "30d", readIds: new Set(), bookmarks: new Set() });
+  const out = applyClientFilters(list, { source: null, subtopic: null, unreadOnly: false, savedOnly: false, dateRange: "30d", readIds: new Set(), bookmarks: new Set(), now: NOW });
   assert.equal(out.length, 1);
   assert.equal(out[0].id, 10);
 });
@@ -418,7 +435,7 @@ const groupStoriesTestData = [
 ];
 
 ok("groupStoriesByDate newest first", () => {
-  const groups = groupStoriesByDate(groupStoriesTestData, "newest");
+  const groups = groupStoriesByDate(groupStoriesTestData, "newest", NOW);
   assert.equal(groups.length, 3);
   assert.equal(groups[0].label, "Today");
   assert.equal(groups[0].stories[0].id, 2);
@@ -427,7 +444,7 @@ ok("groupStoriesByDate newest first", () => {
 });
 
 ok("groupStoriesByDate oldest first", () => {
-  const groups = groupStoriesByDate(groupStoriesTestData, "oldest");
+  const groups = groupStoriesByDate(groupStoriesTestData, "oldest", NOW);
   assert.equal(groups.length, 3);
   assert.equal(groups[0].stories[0].id, 1);
   assert.equal(groups[1].stories[0].id, 3);

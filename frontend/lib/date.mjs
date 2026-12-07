@@ -11,10 +11,9 @@ export function dateKey(d) {
   return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
 }
 
-export function relativeTime(iso) {
+export function relativeTime(iso, now = new Date()) {
   const d = fmtDateLocal(iso);
   if (!d) return "";
-  const now = new Date();
   const diffMs = now - d;
   const diffSec = Math.floor(diffMs / 1000);
   if (diffSec < 60) return "just now";
@@ -32,9 +31,10 @@ export function readingTime(words) {
   return minutes < 1 ? "1 min" : minutes + " min";
 }
 
-export function groupStoriesByDate(stories, order) {
-  const today = dateKey(new Date());
-  const yesterday = dateKey(new Date(Date.now() - 86400000));
+export function groupStoriesByDate(stories, order, now = new Date()) {
+  const today = dateKey(now);
+  // Yesterday from calendar fields of `now` (not now - 86400000, which breaks on DST shifts).
+  const yesterday = dateKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
   const groups = [];
   const undated = [];
 

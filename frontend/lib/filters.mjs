@@ -18,7 +18,7 @@ export function matchSearch(story, query) {
   return words.every((w) => wordMatch(haystack, w.toLowerCase()));
 }
 
-export function applyClientFilters(list, { source, subtopic, unreadOnly, savedOnly, dateRange, readIds, bookmarks }) {
+export function applyClientFilters(list, { source, subtopic, unreadOnly, savedOnly, dateRange, readIds, bookmarks, now = new Date() }) {
   return list.filter((s) => {
     if (source && s.source_name !== source) return false;
     if (subtopic) {
@@ -31,12 +31,11 @@ export function applyClientFilters(list, { source, subtopic, unreadOnly, savedOn
     if (dateRange) {
       const d = fmtDateLocal(s.published_at || s.created_at);
       if (!d) return false;
-      const now = new Date();
-      const today = dateKey(new Date());
+      const today = dateKey(now);
       const key = dateKey(d);
       if (dateRange === "today" && key !== today) return false;
-      if (dateRange === "7d" && d < new Date(now - 7 * 86400000)) return false;
-      if (dateRange === "30d" && d < new Date(now - 30 * 86400000)) return false;
+      if (dateRange === "7d" && d < new Date(now.getTime() - 7 * 86400000)) return false;
+      if (dateRange === "30d" && d < new Date(now.getTime() - 30 * 86400000)) return false;
     }
     return true;
   });
