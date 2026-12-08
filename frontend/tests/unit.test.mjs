@@ -18,6 +18,17 @@ import {
 } from "../lib/filters.mjs";
 import { parseURL, serializeURL, roundTrip } from "../lib/url.mjs";
 import { MAX_READ_IDS, applyReadIdCap, markGroupRead } from "../lib/storage.mjs";
+import {
+  matchStory,
+  matchStories,
+  suggestSurnameAlias,
+  buildBrief,
+  normalizeText,
+  tokenizeText,
+  themeSlugs,
+  COVERAGE_NOTE,
+} from "../lib/entity.mjs";
+import { buildGraph, DEFAULT_MAX_NODES } from "../lib/graph.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -559,6 +570,421 @@ ok("applyReadIdCap trims 2100 ids to newest 2000", () => {
 ok("applyReadIdCap leaves <=2000 unchanged", () => {
   const ids = [1, 2, 3];
   assert.deepEqual(applyReadIdCap(ids), [1, 2, 3]);
+});
+
+/* ================================================================
+   Phase 1 — Explore: entity.mjs (matching + Brief) and graph.mjs
+   Pure functions only. Every test passes its own fixed `now`; nothing
+   here reads the clock or the network.
+   ================================================================ */
+
+const NOW_P1 = new Date("2026-12-08T09:30:00Z");
+const DATA_AS_OF = "2026-12-08T09:30:00Z";
+
+const story = (id, overrides = {}) => ({
+  id,
+  headline: "Headline " + id,
+  summary_60: "Summary " + id,
+  source_name: "Fortune",
+  category_slug: "markets-investing",
+  industry_slug: "input-cost-margin-squeeze",
+  impact_tags: ["input-cost-margin-squeeze"],
+  tags: [],
+  impact_dims: ["ignored-dimension"],
+  impact_dim_slugs: "ignored-dimension",
+  published_at: "2026-12-08 09:13:00",
+  created_at: "2026-12-08 09:40:14",
+  ...overrides,
+});
+
+const entityStories = [
+  story(1, {
+    headline: "Nvidia's Jensen Huang faces scrutiny over export controls",
+    summary_60: "Nvidia said the shipment had been delayed.",
+    category_slug: "technology-innovation",
+    industry_slug: "technology-innovation-landscape",
+    impact_tags: ["technology-innovation-landscape"],
+    published_at: "2026-12-08 08:00:00",
+  }),
+  story(2, {
+    headline: "Jensen Huang says Nvidia will ship the new chip this quarter",
+    summary_60: "The chip launch is planned for December.",
+    category_slug: "technology-innovation",
+    industry_slug: "technology-innovation-landscape",
+    impact_tags: ["technology-innovation-landscape"],
+    published_at: "2026-12-08 07:00:00",
+  }),
+  story(3, {
+    headline: "Huang's affair dominates the Nvidia legal news cycle",
+    summary_60: "Lawyers described the dispute as unprecedented.",
+    category_slug: "policy-regulation",
+    industry_slug: "regulatory-compliance-cost",
+    impact_tags: ["regulatory-compliance-cost"],
+    published_at: "2026-12-07 19:00:00",
+  }),
+  story(4, {
+    headline: "Apple pie sales fall as winter arrives",
+    summary_60: "A pineapple factory reported a sharp drop.",
+    category_slug: "consumer-markets",
+    industry_slug: "consumer-demand-sensitivity",
+    impact_tags: ["consumer-demand-sensitivity"],
+    published_at: "2026-12-06 10:00:00",
+  }),
+  story(5, {
+    headline: "José Alvarez buys the José Ortiz stake",
+    summary_60: "The deal values the stake at $4m.",
+    category_slug: "markets-investing",
+    industry_slug: "input-cost-margin-squeeze",
+    impact_tags: ["input-cost-margin-squeeze"],
+    published_at: "2026-12-05 10:00:00",
+  }),
+];
+
+/* ---------- normalization ---------- */
+ok("normalizeText lower-cases and strips diacritics", () => {
+  assert.equal(normalizeText("José Alvarez"), "jose alvarez");
+});
+
+ok("normalizeText flattens curly apostrophes", () => {
+  assert.equal(normalizeText("Nvidia’s"), "nvidia's");
+});
+
+ok("tokenizeText drops the possessive suffix", () => {
+  assert.deepEqual(tokenizeText("Nvidia's chip"), ["nvidia", "chip"]);
+  assert.deepEqual(tokenizeText("Nvidia’s chip"), ["nvidia", "chip"]);
+});
+
+/* ---------- text matching ---------- */
+ok("matches a whole word in the headline", () => {
+  const out = matchStories(entityStories, { type: "company", term: "Nvidia" });
+  assert.deepEqual(out.map((m) => m.story.id), [1, 2, 3]);
+  assert.ok(out.every((m) => m.matchReason.field === "headline"));
+});
+
+ok("does not match a word inside a longer word", () => {
+  const only = [story(8, { headline: "Pineapple growers report a bumper crop", summary_60: "Nothing else happened." })];
+  assert.equal(matchStories(only, { type: "company", term: "Apple" }).length, 0);
+  assert.equal(matchStories(only, { type: "company", term: "pineapple" }).length, 1);
+});
+
+ok("matches a whole phrase, not its parts", () => {
+  const out = matchStories(entityStories, { type: "person", term: "Jensen Huang" });
+  assert.deepEqual(out.map((m) => m.story.id), [1, 2]);
+});
+
+ok("a phrase term does not match a story with only one of its words", () => {
+  const out = matchStories(entityStories, { type: "person", term: "Jensen Huang" });
+  assert.equal(out.some((m) => m.story.id === 3), false);
+});
+
+ok("a single-word term matches inside a phrase", () => {
+  const out = matchStories(entityStories, { type: "person", term: "Jensen" });
+  assert.deepEqual(out.map((m) => m.story.id), [1, 2]);
+});
+
+ok("matches a possessive form", () => {
+  const out = matchStories(entityStories, { type: "company", term: "Nvidia" });
+  assert.ok(out.some((m) => m.story.id === 1));
+});
+
+ok("matches a curly apostrophe form", () => {
+  const curly = [story(9, { headline: "Nvidia’s quarterly results", summary_60: "Revenue rose." })];
+  const out = matchStories(curly, { type: "company", term: "Nvidia" });
+  assert.equal(out.length, 1);
+});
+
+ok("is case-insensitive", () => {
+  const out = matchStories(entityStories, { type: "company", term: "nVIDIA" });
+  assert.deepEqual(out.map((m) => m.story.id), [1, 2, 3]);
+});
+
+ok("is diacritic-insensitive", () => {
+  const out = matchStories(entityStories, { type: "person", term: "Jose Alvarez" });
+  assert.deepEqual(out.map((m) => m.story.id), [5]);
+});
+
+ok("matches in summary_60 as well as headline", () => {
+  const only = [story(10, { headline: "Untitled report", summary_60: "A mention of Nvidia inside." })];
+  const out = matchStories(only, { type: "company", term: "Nvidia" });
+  assert.equal(out.length, 1);
+  assert.equal(out[0].matchReason.field, "summary_60");
+});
+
+ok("records the matched field and term in matchReason", () => {
+  const out = matchStories(entityStories, { type: "company", term: "Nvidia" });
+  assert.deepEqual(out[0].matchReason, { type: "company", field: "headline", term: "Nvidia" });
+});
+
+ok("matchReason names the alias that matched", () => {
+  const out = matchStories(entityStories, { type: "person", term: "Jensen Huang", aliases: ["Huang"] });
+  const hit = out.find((m) => m.story.id === 3);
+  assert.equal(hit.matchReason.term, "Huang");
+  assert.equal(hit.matchReason.field, "headline");
+});
+
+ok("supports aliases", () => {
+  const without = matchStories(entityStories, { type: "person", term: "Jensen Huang" });
+  const withAlias = matchStories(entityStories, { type: "person", term: "Jensen Huang", aliases: ["Huang"] });
+  assert.deepEqual(withAlias.map((m) => m.story.id), [1, 2, 3]);
+  assert.equal(without.some((m) => m.story.id === 3), false);
+});
+
+ok("matchStory returns null when nothing matches", () => {
+  assert.equal(matchStory(story(50), { type: "company", term: "Nvidia" }), null);
+});
+
+/* ---------- field matching ---------- */
+ok("field type matches category_slug exactly", () => {
+  const out = matchStories(entityStories, { type: "field", field: "category_slug", term: "technology-innovation" });
+  assert.deepEqual(out.map((m) => m.story.id), [1, 2]);
+  assert.equal(out[0].matchReason.field, "category_slug");
+});
+
+ok("field type does not match a different category", () => {
+  const out = matchStories(entityStories, { type: "field", field: "category_slug", term: "consumer-markets" });
+  assert.deepEqual(out.map((m) => m.story.id), [4]);
+});
+
+ok("field type matches an impact tag", () => {
+  const out = matchStories(entityStories, { type: "field", field: "impact_tags", term: "regulatory-compliance-cost" });
+  assert.deepEqual(out.map((m) => m.story.id), [3]);
+});
+
+ok("field type ignores an unknown target field", () => {
+  const out = matchStories(entityStories, { type: "field", field: "headline", term: "Nvidia" });
+  assert.equal(out.length, 0);
+});
+
+/* ---------- exclusions ---------- */
+ok("an exclusion removes a story from the match set", () => {
+  const out = matchStories(entityStories, { type: "company", term: "Nvidia", excludeIds: [1, 2, 3] });
+  assert.equal(out.length, 0);
+});
+
+ok("an exclusion recomputes the whole result set", () => {
+  const all = matchStories(entityStories, { type: "person", term: "Jensen Huang", aliases: ["Huang"] });
+  const fewer = matchStories(entityStories, { type: "person", term: "Jensen Huang", aliases: ["Huang"], excludeIds: [3] });
+  assert.equal(all.length, 3);
+  assert.equal(fewer.length, 2);
+  assert.equal(fewer.some((m) => m.story.id === 3), false);
+});
+
+/* ---------- surname alias suggestion ---------- */
+ok("suggestSurnameAlias reports the extra stories the surname would add", () => {
+  const suggestion = suggestSurnameAlias(entityStories, { type: "person", term: "Jensen Huang" });
+  assert.equal(suggestion.alias, "Huang");
+  assert.deepEqual(suggestion.extraStoryIds, [3]);
+  assert.equal(suggestion.extraCount, 1);
+});
+
+ok("suggestSurnameAlias is off unless the caller adds the alias", () => {
+  const withoutAlias = matchStories(entityStories, { type: "person", term: "Jensen Huang" });
+  const suggestion = suggestSurnameAlias(entityStories, { type: "person", term: "Jensen Huang" });
+  assert.equal(withoutAlias.some((m) => m.story.id === 3), false);
+  assert.equal(suggestion.extraCount, 1);
+});
+
+ok("suggestSurnameAlias returns null for a single-word term", () => {
+  assert.equal(suggestSurnameAlias(entityStories, { type: "person", term: "Jensen" }), null);
+});
+
+/* ---------- Brief ---------- */
+const briefStories = matchStories(entityStories, { type: "person", term: "Jensen Huang", aliases: ["Huang"] });
+const brief = buildBrief(briefStories, { dataAsOf: DATA_AS_OF, now: NOW_P1 });
+
+ok("Brief reports the matched count", () => {
+  assert.equal(brief.totalMatched, 3);
+});
+
+ok("Brief always carries the coverage note", () => {
+  assert.equal(brief.coverageNote, "Matched on headlines and summaries only");
+  assert.equal(brief.coverageNote, COVERAGE_NOTE);
+});
+
+ok("Brief reports the date span via parseStoryDate", () => {
+  assert.equal(brief.dateSpan.earliest, "2026-12-07T19:00:00.000Z");
+  assert.equal(brief.dateSpan.latest, "2026-12-08T08:00:00.000Z");
+});
+
+ok("Brief takes dataAsOf from the caller", () => {
+  assert.equal(brief.dataAsOf, DATA_AS_OF);
+});
+
+ok("Brief counts top themes and sources", () => {
+  const theme = brief.topThemes.find((t) => t.slug === "technology-innovation-landscape");
+  assert.equal(theme.count, 2);
+  assert.equal(brief.topSources[0].name, "Fortune");
+  assert.equal(brief.topSources[0].count, 3);
+});
+
+ok("Brief themes never read impact_dims", () => {
+  const slugs = brief.topThemes.map((t) => t.slug);
+  assert.equal(slugs.includes("ignored-dimension"), false);
+});
+
+ok("themeSlugs ignores impact_dims and impact_dim_slugs", () => {
+  assert.equal(themeSlugs(story(11)).includes("ignored-dimension"), false);
+});
+
+ok("Brief key developments are capped at five", () => {
+  const many = matchStories(
+    Array.from({ length: 9 }, (_, i) => story(100 + i, { headline: "Nvidia story " + i })),
+    { type: "company", term: "Nvidia" }
+  );
+  const built = buildBrief(many, { dataAsOf: DATA_AS_OF, now: NOW_P1 });
+  assert.equal(built.keyDevelopments.length, 5);
+});
+
+ok("Brief key developments follow centrality, then recency, then id", () => {
+  // Centrality: story 1 shares a theme with story 2 (1), story 2 with story 1 (1),
+  // story 3 with nobody (0). Story 1 and story 2 tie on centrality, so recency decides:
+  // story 1 was published at 08:00 and story 2 at 07:00. Story 3 is last on centrality.
+  assert.deepEqual(brief.keyDevelopments.map((k) => k.storyId), [1, 2, 3]);
+});
+
+ok("Brief key developments put the most central story first even when it is older", () => {
+  const central = story(40, {
+    headline: "Nvidia hub story",
+    category_slug: "hub-a",
+    industry_slug: "hub-b",
+    impact_tags: [],
+    published_at: "2026-12-01 10:00:00",
+  });
+  const leafA = story(41, {
+    headline: "Nvidia leaf a",
+    category_slug: "hub-a",
+    industry_slug: "leaf-a",
+    impact_tags: [],
+    published_at: "2026-12-08 08:00:00",
+  });
+  const leafB = story(42, {
+    headline: "Nvidia leaf b",
+    category_slug: "hub-b",
+    industry_slug: "leaf-b",
+    impact_tags: [],
+    published_at: "2026-12-08 07:00:00",
+  });
+  const built = buildBrief(matchStories([central, leafA, leafB], { type: "company", term: "Nvidia" }), {
+    dataAsOf: DATA_AS_OF,
+    now: NOW_P1,
+  });
+  assert.deepEqual(built.keyDevelopments.map((k) => k.storyId), [40, 41, 42]);
+});
+
+ok("Brief key developments break a full tie by story id", () => {
+  const tied = [
+    story(21, { headline: "Nvidia a", category_slug: "x", industry_slug: "y", impact_tags: [] }),
+    story(22, { headline: "Nvidia b", category_slug: "x", industry_slug: "y", impact_tags: [] }),
+  ];
+  const built = buildBrief(matchStories(tied, { type: "company", term: "Nvidia" }), { dataAsOf: DATA_AS_OF, now: NOW_P1 });
+  assert.deepEqual(built.keyDevelopments.map((k) => k.storyId), [21, 22]);
+});
+
+ok("Brief key developments keep each story's own summary_60 unchanged", () => {
+  const first = brief.keyDevelopments[0];
+  assert.equal(first.summary, entityStories.find((s) => s.id === first.storyId).summary_60);
+});
+
+ok("Brief key developments carry the match reason", () => {
+  assert.ok(brief.keyDevelopments.every((k) => k.matchReason && k.matchReason.field));
+});
+
+ok("Brief handles an empty match set", () => {
+  const empty = buildBrief([], { dataAsOf: DATA_AS_OF, now: NOW_P1 });
+  assert.equal(empty.totalMatched, 0);
+  assert.equal(empty.dateSpan.earliest, null);
+  assert.equal(empty.keyDevelopments.length, 0);
+  assert.equal(empty.coverageNote, COVERAGE_NOTE);
+});
+
+ok("Brief handles a single story", () => {
+  const one = buildBrief(matchStories([entityStories[0]], { type: "company", term: "Nvidia" }), {
+    dataAsOf: DATA_AS_OF,
+    now: NOW_P1,
+  });
+  assert.equal(one.totalMatched, 1);
+  assert.equal(one.keyDevelopments.length, 1);
+  assert.equal(one.dateSpan.earliest, "2026-12-08T08:00:00.000Z");
+});
+
+ok("Brief does not mutate its input", () => {
+  const input = entityStories.map((s) => ({ ...s }));
+  const snapshot = JSON.stringify(input);
+  buildBrief(matchStories(input, { type: "company", term: "Nvidia" }), { dataAsOf: DATA_AS_OF, now: NOW_P1 });
+  assert.equal(JSON.stringify(input), snapshot);
+});
+
+/* ---------- graph ---------- */
+ok("graph links two stories that share a theme", () => {
+  const graph = buildGraph(briefStories);
+  assert.ok(graph.links.length > 0);
+  assert.ok(graph.links.some((l) => l.source === 1 && l.target === 2));
+});
+
+ok("every graph link carries a reason", () => {
+  const graph = buildGraph(briefStories);
+  assert.ok(graph.links.every((l) => typeof l.reason === "string" && l.reason.length > 0));
+  assert.ok(graph.links.every((l) => l.reason.includes("shared")));
+});
+
+ok("graph groups unlinked stories as Standalone", () => {
+  const lonely = matchStories([entityStories[3]], { type: "company", term: "Apple" });
+  const graph = buildGraph(lonely);
+  assert.deepEqual(graph.standaloneIds, [4]);
+  assert.equal(graph.links.length, 0);
+});
+
+ok("graph caps at 30 nodes and says N of M shown", () => {
+  const many = matchStories(
+    Array.from({ length: 45 }, (_, i) => story(200 + i, { headline: "Nvidia story " + i })),
+    { type: "company", term: "Nvidia" }
+  );
+  const graph = buildGraph(many);
+  assert.equal(DEFAULT_MAX_NODES, 30);
+  assert.equal(graph.nodes.length, 30);
+  assert.equal(graph.cap.shown, 30);
+  assert.equal(graph.cap.total, 45);
+  assert.equal(graph.cap.message, "30 of 45 shown");
+});
+
+ok("graph output is deterministic", () => {
+  const a = buildGraph(briefStories);
+  const b = buildGraph(briefStories);
+  assert.equal(JSON.stringify(a), JSON.stringify(b));
+});
+
+ok("graph does not mutate its input", () => {
+  const input = entityStories.map((s) => ({ ...s }));
+  const snapshot = JSON.stringify(input);
+  buildGraph(matchStories(input, { type: "company", term: "Nvidia" }));
+  assert.equal(JSON.stringify(input), snapshot);
+});
+
+ok("graph handles an empty input", () => {
+  const graph = buildGraph([]);
+  assert.equal(graph.nodes.length, 0);
+  assert.equal(graph.links.length, 0);
+  assert.deepEqual(graph.standaloneIds, []);
+  assert.equal(graph.cap.message, "0 of 0 shown");
+});
+
+ok("graph handles a single story", () => {
+  const graph = buildGraph(matchStories([entityStories[0]], { type: "company", term: "Nvidia" }));
+  assert.equal(graph.nodes.length, 1);
+  assert.equal(graph.nodes[0].isCenter, true);
+  assert.deepEqual(graph.standaloneIds, [1]);
+});
+
+ok("graph links never use impact_dims", () => {
+  const graph = buildGraph(briefStories);
+  assert.ok(graph.links.every((l) => !l.reason.includes("ignored-dimension")));
+});
+
+ok("matchStories does not mutate its input", () => {
+  const input = entityStories.map((s) => ({ ...s }));
+  const snapshot = JSON.stringify(input);
+  matchStories(input, { type: "company", term: "Nvidia" });
+  assert.equal(JSON.stringify(input), snapshot);
 });
 
 /* ---------- summary ---------- */
