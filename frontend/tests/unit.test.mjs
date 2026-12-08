@@ -5,6 +5,7 @@ import {
   relativeTime,
   readingTime,
   groupStoriesByDate,
+  parseStoryDate,
 } from "../lib/date.mjs";
 import {
   applyClientFilters,
@@ -223,6 +224,64 @@ ok("dateRange 30d includes story from Nov 10, excludes story from Oct 1", () => 
   const out = applyClientFilters(list, { source: null, subtopic: null, unreadOnly: false, savedOnly: false, dateRange: "30d", readIds: new Set(), bookmarks: new Set(), now: NOW });
   assert.equal(out.length, 1);
   assert.equal(out[0].id, 10);
+});
+
+/* ---------- parseStoryDate: the three real formats stored in the DB ---------- */
+const NOW_UTC = new Date("2026-12-08T09:30:00Z");
+
+ok("parseStoryDate treats zoneless storage format as UTC", () => {
+  assert.equal(parseStoryDate("2026-12-08 09:13:00").toISOString(), "2026-12-08T09:13:00.000Z");
+});
+
+ok("parseStoryDate keeps ISO with Z as-is", () => {
+  assert.equal(parseStoryDate("2026-12-05T20:00:00Z").toISOString(), "2026-12-05T20:00:00.000Z");
+});
+
+ok("parseStoryDate keeps ISO with an explicit offset as-is", () => {
+  assert.equal(parseStoryDate("2026-11-25T12:44:51-05:00").toISOString(), "2026-11-25T17:44:51.000Z");
+});
+
+ok("parseStoryDate parses RFC 2822 dates", () => {
+  assert.equal(parseStoryDate("Tue, 30 Jun 2026 23:05:19 GMT").toISOString(), "2026-06-30T23:05:19.000Z");
+});
+
+ok("parseStoryDate returns null for empty and invalid values", () => {
+  assert.equal(parseStoryDate(""), null);
+  assert.equal(parseStoryDate(null), null);
+  assert.equal(parseStoryDate(undefined), null);
+  assert.equal(parseStoryDate("not-a-valid-date"), null);
+});
+
+ok("zoneless UTC timestamp reads as 17 minutes ago", () => {
+  assert.equal(relativeTime("2026-12-08 09:13:00", NOW_UTC), "17m ago");
+});
+
+ok("zoneless UTC timestamp groups under Dec 8 in Asia/Kolkata", () => {
+  const groups = groupStoriesByDate(
+    [baseStory(30, { published_at: "2026-12-07 19:00:00" })],
+    "newest",
+    NOW_UTC
+  );
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].key, "2026-12-08");
+  assert.equal(groups[0].label, "Today");
+});
+
+ok("dateRange 7d uses the parsed UTC instant, not local time", () => {
+  const out = applyClientFilters(
+    [baseStory(31, { published_at: "2026-12-01 12:00:00" })],
+    { source: null, subtopic: null, unreadOnly: false, savedOnly: false, dateRange: "7d", readIds: new Set(), bookmarks: new Set(), now: NOW_UTC }
+  );
+  assert.equal(out.length, 1);
+});
+
+ok("sortStories compares zoneless and ISO timestamps on one timeline", () => {
+  const s = sortStories([
+    { id: 1, headline: "ISO earlier", published_at: "2026-12-08T04:00:00Z" },
+    { id: 2, headline: "Zoneless later", published_at: "2026-12-08 09:00:00" },
+  ], "newest");
+  assert.equal(s[0].id, 2);
+  assert.equal(s[1].id, 1);
 });
 
 /* ---------- Text search matching ---------- */

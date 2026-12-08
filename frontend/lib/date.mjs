@@ -1,9 +1,28 @@
 // Pure date helpers — no DOM, no backend dependency.
+
+// The backend stores story timestamps in three shapes (see backend/ingestion.py):
+//   "YYYY-MM-DD HH:MM:SS"  — zoneless, written as UTC (offset stripped after conversion)
+//   ISO 8601 with Z/offset — parsed as-is
+//   RFC 2822                — parsed as-is
+// A zoneless string carries no offset, so `new Date("2026-12-08 09:13:00")` reads it as
+// LOCAL time and shifts every "Xh ago" label and Today/Yesterday group by the machine's
+// UTC offset. Treat the zoneless storage format as UTC explicitly.
+const ZONELESS_UTC_RE = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
+
+export function parseStoryDate(value) {
+  if (!value) return null;
+  const raw = String(value).trim();
+  if (!raw) return null;
+  if (ZONELESS_UTC_RE.test(raw)) {
+    const d = new Date(raw.replace(" ", "T") + "Z");
+    return isNaN(d.getTime()) ? null : d;
+  }
+  const d = new Date(raw);
+  return isNaN(d.getTime()) ? null : d;
+}
+
 export function fmtDateLocal(iso) {
-  if (!iso) return null;
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return null;
-  return d;
+  return parseStoryDate(iso);
 }
 
 export function dateKey(d) {

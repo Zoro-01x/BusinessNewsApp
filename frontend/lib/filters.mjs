@@ -1,5 +1,5 @@
 // Pure filter logic — takes explicit params, no DOM, no global state.
-import { dateKey, fmtDateLocal } from "./date.mjs";
+import { dateKey, fmtDateLocal, parseStoryDate } from "./date.mjs";
 
 function wordMatch(text, word) {
   if (!text || !word) return 0;
@@ -81,8 +81,8 @@ export function isDraftDifferent(state, draft) {
 // Missing dates sort last in both orders.
 export function sortStories(stories, order) {
   return [...stories].sort((a, b) => {
-    const da = a.published_at || a.created_at ? new Date(a.published_at || a.created_at) : null;
-    const db = b.published_at || b.created_at ? new Date(b.published_at || b.created_at) : null;
+    const da = parseStoryDate(a.published_at || a.created_at);
+    const db = parseStoryDate(b.published_at || b.created_at);
     const aMissing = !da;
     const bMissing = !db;
     if (aMissing && bMissing) return 0;
