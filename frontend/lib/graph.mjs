@@ -2,11 +2,68 @@
 // The same input always produces byte-identical output: every ordering is
 // decided by an explicit rule and every tie is broken by story id.
 
+import { parseStoryDate } from "./date.mjs";
 import { themeEntries } from "./entity.mjs";
 
+// A theme held by every matched story weighs 1; a theme held by one story in
+// the set weighs the size of the set. Link strength is the sum of the weights
+// of the themes two stories share, so a broad theme cannot hold a link up on
+// its own and a rare theme can.
+export const MIN_LINK_STRENGTH = 3;
+
+// A story keeps at most this many story-to-story links.
+export const MAX_LINKS_PER_STORY = 3;
+
+// How many stories the map shows.
 export const DEFAULT_MAX_NODES = 30;
 
+// The centre of the map is the searched entity, not a story.
+export const ENTITY_NODE_ID = "entity";
+
+// Relevance tier of a matched story, by the field its match came from:
+// a headline match is a stronger signal than a summary-only match.
+export const FIELD_RELEVANCE = { headline: 0, summary_60: 1 };
+const UNKNOWN_RELEVANCE = 2;
+
 const round = (value) => Math.round(value * 100) / 100;
+
+function storyOf(item) {
+  return item && item.story ? item.story : item;
+}
+
+function relevanceOf(item) {
+  const reason = item && item.matchReason;
+  if (!reason || !reason.field) return UNKNOWN_RELEVANCE;
+  const tier = FIELD_RELEVANCE[reason.field];
+  return tier === undefined ? UNKNOWN_RELEVANCE : tier;
+}
+
+function dateOf(item) {
+  const story = storyOf(item);
+  return parseStoryDate(story.published_at || story.created_at);
+}
+
+/**
+ * The rule for which stories are shown, and in which order:
+ *   1. relevance of the match field, ascending (headline match, then summary-only, then unknown)
+ *   2. recency, descending (later date first; a story without a parsable date goes last)
+ *   3. story id, ascending
+ */
+function compareItems(a, b) {
+  const byRelevance = relevanceOf(a) - relevanceOf(b);
+  if (byRelevance !== 0) return byRelevance;
+  const da = dateOf(a);
+  const db = dateOf(b);
+  if (da && db) {
+    const byRecency = db.getTime() - da.getTime();
+    if (byRecency !== 0) return byRecency;
+  } else if (da) {
+    return -1;
+  } else if (db) {
+    return 1;
+  }
+  return storyOf(a).id - storyOf(b).id;
+}
 
 function sharedThemes(a, b) {
   const aEntries = themeEntries(a);
@@ -22,18 +79,21 @@ function sharedThemes(a, b) {
 }
 
 /**
- * Build a deterministic radial map of matched stories.
+ * Build a deterministic radial map of matched stories around the searched entity.
  *
- * Node selection: stories are ordered by link count (descending), ties broken by
- * story id (ascending), and the first `maxNodes` are kept.
- * Layout: the most connected selected story sits at the centre; the rest are
- * placed on concentric rings, most connected first, angle by position in ring.
- * Links: two stories are linked when they share a theme slug, and every link
- * carries a reason naming the shared field and slug.
+ * Centre: the entity node (the search term and the matched count), never a story.
+ * Shown stories: the first `maxNodes` of the relevance / recency / id ordering.
+ * Theme weight: matchedCount / numberOfMatchedStoriesHoldingTheTheme.
+ * Story links: strength = sum of the weights of the shared themes; a link below
+ * MIN_LINK_STRENGTH is dropped, and a link survives only if it is inside the
+ * top MAX_LINKS_PER_STORY of BOTH of its stories, so no node exceeds the cap.
+ * Entity links: every shown story links to the entity; they are structural and
+ * are not subject to the minimum strength.
  */
 export function buildGraph(matched, options = {}) {
   const {
     maxNodes = DEFAULT_MAX_NODES,
+    entity = {},
     centerX = 400,
     centerY = 300,
     ringRadius = 120,
@@ -41,93 +101,142 @@ export function buildGraph(matched, options = {}) {
   } = options;
 
   const items = Array.isArray(matched) ? matched : [];
-  const stories = items.map((item) => (item && item.story ? item.story : item)).filter(Boolean);
+  const total = items.length;
 
-  // Links over the full set, then the node cap is applied.
-  const allLinks = [];
-  const degree = new Map();
-  for (let i = 0; i < stories.length; i++) {
-    for (let j = i + 1; j < stories.length; j++) {
-      const a = stories[i];
-      const b = stories[j];
+  // Theme rarity over the whole matched set - the denominator is every matched
+  // story, not only the ones that end up on the map. A theme is counted once
+  // per story, even when the same slug appears in two fields of that story.
+  const themeCounts = new Map();
+  for (const item of items) {
+    const slugs = new Set(themeEntries(storyOf(item)).map((entry) => entry.slug));
+    for (const slug of slugs) {
+      themeCounts.set(slug, (themeCounts.get(slug) || 0) + 1);
+    }
+  }
+  const weightOf = (slug) => {
+    const count = themeCounts.get(slug);
+    if (!count || !total) return 0;
+    return total / count;
+  };
+
+  const ordered = [...items].sort(compareItems);
+  const selected = ordered.slice(0, maxNodes);
+  const selectedIds = new Set(selected.map((item) => storyOf(item).id));
+
+  // Candidate story-to-story links among the shown stories.
+  const candidates = [];
+  for (let i = 0; i < selected.length; i++) {
+    for (let j = i + 1; j < selected.length; j++) {
+      const a = storyOf(selected[i]);
+      const b = storyOf(selected[j]);
       const shared = sharedThemes(a, b);
       if (!shared.length) continue;
-      allLinks.push({
+      const strength = shared.reduce((sum, entry) => sum + weightOf(entry.slug), 0);
+      if (strength < MIN_LINK_STRENGTH) continue;
+      candidates.push({
         source: a.id,
         target: b.id,
-        reason: `shared ${shared[0].field}: ${shared[0].slug}`,
+        kind: "story",
+        strength: round(strength),
         shared: shared.map((entry) => entry.slug),
+        reason: `shared ${shared[0].field}: ${shared[0].slug}`,
       });
-      degree.set(a.id, (degree.get(a.id) || 0) + 1);
-      degree.set(b.id, (degree.get(b.id) || 0) + 1);
     }
   }
 
-  const selected = [...stories]
-    .sort((a, b) => (degree.get(b.id) || 0) - (degree.get(a.id) || 0) || a.id - b.id)
-    .slice(0, maxNodes);
-  const selectedIds = new Set(selected.map((story) => story.id));
-  const links = allLinks.filter((link) => selectedIds.has(link.source) && selectedIds.has(link.target));
+  // Keep only the strongest links of each story, and only when the link is
+  // inside the top MAX_LINKS_PER_STORY of both of its stories.
+  const strongestOf = new Map();
+  for (const candidate of candidates) {
+    for (const [nodeId, otherId] of [[candidate.source, candidate.target], [candidate.target, candidate.source]]) {
+      if (!strongestOf.has(nodeId)) strongestOf.set(nodeId, []);
+      strongestOf.get(nodeId).push({ candidate, otherId });
+    }
+  }
+  const topFor = new Map();
+  for (const [nodeId, list] of strongestOf) {
+    list.sort((x, y) => y.candidate.strength - x.candidate.strength || x.otherId - y.otherId);
+    topFor.set(nodeId, new Set(list.slice(0, MAX_LINKS_PER_STORY).map((entry) => entry.candidate)));
+  }
+  const storyLinks = candidates.filter((candidate) => {
+    const fromSource = topFor.get(candidate.source);
+    const fromTarget = topFor.get(candidate.target);
+    return Boolean(fromSource && fromTarget && fromSource.has(candidate) && fromTarget.has(candidate));
+  });
 
-  const selectedDegree = new Map();
-  for (const link of links) {
-    selectedDegree.set(link.source, (selectedDegree.get(link.source) || 0) + 1);
-    selectedDegree.set(link.target, (selectedDegree.get(link.target) || 0) + 1);
+  // Entity links: every shown story connects to the entity.
+  const entityLinks = selected.map((item) => {
+    const story = storyOf(item);
+    const reason = item.matchReason
+      ? `matched ${item.matchReason.field}: ${item.matchReason.term}`
+      : "matched";
+    return {
+      source: ENTITY_NODE_ID,
+      target: story.id,
+      kind: "entity",
+      strength: 1,
+      shared: [],
+      reason,
+    };
+  });
+
+  const degree = new Map();
+  for (const link of storyLinks) {
+    degree.set(link.source, (degree.get(link.source) || 0) + 1);
+    degree.set(link.target, (degree.get(link.target) || 0) + 1);
   }
 
-  const ordered = [...selected].sort(
-    (a, b) => (selectedDegree.get(b.id) || 0) - (selectedDegree.get(a.id) || 0) || a.id - b.id
-  );
+  const nodes = [{
+    kind: "entity",
+    id: ENTITY_NODE_ID,
+    label: entity.term || "",
+    type: entity.type || "",
+    matchedCount: total,
+    x: centerX,
+    y: centerY,
+    radius: 0,
+    angle: null,
+    degree: 0,
+    isCenter: true,
+  }];
 
-  const nodes = [];
-  if (ordered.length) {
-    const center = ordered[0];
+  selected.forEach((item, index) => {
+    const story = storyOf(item);
+    const ring = Math.floor(index / ringSize);
+    const positionInRing = index % ringSize;
+    const countInRing = Math.min(ringSize, selected.length - ring * ringSize);
+    const angle = (positionInRing / countInRing) * Math.PI * 2 - Math.PI / 2;
+    const radius = ringRadius * (ring + 1);
     nodes.push({
-      id: center.id,
-      headline: center.headline || "",
-      summary: center.summary_60 === undefined ? null : center.summary_60,
-      source_name: center.source_name || "",
-      degree: selectedDegree.get(center.id) || 0,
-      isCenter: true,
-      x: centerX,
-      y: centerY,
-      radius: 0,
-      angle: null,
+      kind: "story",
+      id: story.id,
+      headline: story.headline || "",
+      summary: story.summary_60 === undefined ? null : story.summary_60,
+      source_name: story.source_name || "",
+      relevance: relevanceOf(item),
+      degree: degree.get(story.id) || 0,
+      isCenter: false,
+      x: round(centerX + radius * Math.cos(angle)),
+      y: round(centerY + radius * Math.sin(angle)),
+      radius: round(radius),
+      angle: round(angle),
     });
+  });
 
-    const rest = ordered.slice(1);
-    rest.forEach((story, index) => {
-      const ring = Math.floor(index / ringSize);
-      const positionInRing = index % ringSize;
-      const countInRing = Math.min(ringSize, rest.length - ring * ringSize);
-      const angle = (positionInRing / countInRing) * Math.PI * 2 - Math.PI / 2;
-      const radius = ringRadius * (ring + 1);
-      nodes.push({
-        id: story.id,
-        headline: story.headline || "",
-        summary: story.summary_60 === undefined ? null : story.summary_60,
-        source_name: story.source_name || "",
-        degree: selectedDegree.get(story.id) || 0,
-        isCenter: false,
-        x: round(centerX + radius * Math.cos(angle)),
-        y: round(centerY + radius * Math.sin(angle)),
-        radius: round(radius),
-        angle: round(angle),
-      });
-    });
-  }
-
-  const standalone = nodes
-    .filter((node) => node.degree === 0)
-    .map((node) => ({ id: node.id, headline: node.headline }))
+  const standalone = selected
+    .map(storyOf)
+    .filter((story) => !degree.get(story.id))
+    .map((story) => ({ id: story.id, headline: story.headline || "" }))
     .sort((a, b) => a.id - b.id);
 
-  const shown = nodes.length;
-  const total = stories.length;
+  const shown = selected.length;
 
   return {
+    entity: nodes[0],
     nodes,
-    links,
+    links: [...entityLinks, ...storyLinks],
+    entityLinks,
+    storyLinks,
     standalone,
     standaloneIds: standalone.map((node) => node.id),
     cap: { shown, total, message: `${shown} of ${total} shown` },

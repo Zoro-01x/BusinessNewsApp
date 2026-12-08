@@ -155,7 +155,8 @@ export function matchStories(stories, options = {}) {
 
 /**
  * For a person term of two or more words, suggest the surname as an extra alias
- * and report how many stories it would add. OFF unless the caller uses the alias.
+ * and list the stories it would add, so the caller can show them for review.
+ * OFF unless the caller uses the alias.
  */
 export function suggestSurnameAlias(stories, options = {}) {
   const { term = "", aliases = [] } = options;
@@ -172,6 +173,10 @@ export function suggestSurnameAlias(stories, options = {}) {
   return {
     alias,
     extraStoryIds: extra.map((item) => item.story.id),
+    extraStories: extra.map((item) => ({
+      id: item.story.id,
+      headline: item.story.headline || "",
+    })),
     extraCount: extra.length,
   };
 }
@@ -179,14 +184,15 @@ export function suggestSurnameAlias(stories, options = {}) {
 /**
  * Build a Brief from matched stories.
  *
- * Key developments rule (deterministic, ties broken all the way down to the story id):
+ * mostConnected rule (deterministic, ties broken all the way down to the story id):
  *   1. theme centrality, descending — how many other matched stories share at least one theme
  *   2. recency, descending — the later parsed date wins
  *   3. story id, ascending — the final tie-break
  * Stories without a parsable date rank after every dated story.
+ * The list is called mostConnected because it ranks by connectedness, not by importance.
  */
 export function buildBrief(matched, options = {}) {
-  const { dataAsOf = null, now = null, maxKeyDevelopments = 5 } = options;
+  const { dataAsOf = null, now = null, maxMostConnected = 5 } = options;
   const items = Array.isArray(matched) ? matched : [];
   const stories = items.map((item) => (item && item.story ? item.story : item)).filter(Boolean);
   const reasons = new Map();
@@ -245,8 +251,8 @@ export function buildBrief(matched, options = {}) {
     .filter((story) => !parseStoryDate(story.published_at || story.created_at))
     .sort((a, b) => a.id - b.id);
 
-  const keyDevelopments = [...ranked, ...undated]
-    .slice(0, maxKeyDevelopments)
+  const mostConnected = [...ranked, ...undated]
+    .slice(0, maxMostConnected)
     .map(({ story, date }) => ({
       storyId: story.id,
       headline: story.headline || "",
@@ -266,6 +272,6 @@ export function buildBrief(matched, options = {}) {
     },
     topThemes,
     topSources,
-    keyDevelopments,
+    mostConnected,
   };
 }

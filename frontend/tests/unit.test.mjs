@@ -28,7 +28,7 @@ import {
   themeSlugs,
   COVERAGE_NOTE,
 } from "../lib/entity.mjs";
-import { buildGraph, DEFAULT_MAX_NODES } from "../lib/graph.mjs";
+import { buildGraph, DEFAULT_MAX_NODES, MAX_LINKS_PER_STORY, MIN_LINK_STRENGTH, ENTITY_NODE_ID } from "../lib/graph.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -826,23 +826,23 @@ ok("themeSlugs ignores impact_dims and impact_dim_slugs", () => {
   assert.equal(themeSlugs(story(11)).includes("ignored-dimension"), false);
 });
 
-ok("Brief key developments are capped at five", () => {
+ok("Brief most connected are capped at five", () => {
   const many = matchStories(
     Array.from({ length: 9 }, (_, i) => story(100 + i, { headline: "Nvidia story " + i })),
     { type: "company", term: "Nvidia" }
   );
   const built = buildBrief(many, { dataAsOf: DATA_AS_OF, now: NOW_P1 });
-  assert.equal(built.keyDevelopments.length, 5);
+  assert.equal(built.mostConnected.length, 5);
 });
 
-ok("Brief key developments follow centrality, then recency, then id", () => {
+ok("Brief most connected follow centrality, then recency, then id", () => {
   // Centrality: story 1 shares a theme with story 2 (1), story 2 with story 1 (1),
   // story 3 with nobody (0). Story 1 and story 2 tie on centrality, so recency decides:
   // story 1 was published at 08:00 and story 2 at 07:00. Story 3 is last on centrality.
-  assert.deepEqual(brief.keyDevelopments.map((k) => k.storyId), [1, 2, 3]);
+  assert.deepEqual(brief.mostConnected.map((k) => k.storyId), [1, 2, 3]);
 });
 
-ok("Brief key developments put the most central story first even when it is older", () => {
+ok("Brief most connected put the most central story first even when it is older", () => {
   const central = story(40, {
     headline: "Nvidia hub story",
     category_slug: "hub-a",
@@ -868,32 +868,32 @@ ok("Brief key developments put the most central story first even when it is olde
     dataAsOf: DATA_AS_OF,
     now: NOW_P1,
   });
-  assert.deepEqual(built.keyDevelopments.map((k) => k.storyId), [40, 41, 42]);
+  assert.deepEqual(built.mostConnected.map((k) => k.storyId), [40, 41, 42]);
 });
 
-ok("Brief key developments break a full tie by story id", () => {
+ok("Brief most connected break a full tie by story id", () => {
   const tied = [
     story(21, { headline: "Nvidia a", category_slug: "x", industry_slug: "y", impact_tags: [] }),
     story(22, { headline: "Nvidia b", category_slug: "x", industry_slug: "y", impact_tags: [] }),
   ];
   const built = buildBrief(matchStories(tied, { type: "company", term: "Nvidia" }), { dataAsOf: DATA_AS_OF, now: NOW_P1 });
-  assert.deepEqual(built.keyDevelopments.map((k) => k.storyId), [21, 22]);
+  assert.deepEqual(built.mostConnected.map((k) => k.storyId), [21, 22]);
 });
 
-ok("Brief key developments keep each story's own summary_60 unchanged", () => {
-  const first = brief.keyDevelopments[0];
+ok("Brief most connected keep each story's own summary_60 unchanged", () => {
+  const first = brief.mostConnected[0];
   assert.equal(first.summary, entityStories.find((s) => s.id === first.storyId).summary_60);
 });
 
-ok("Brief key developments carry the match reason", () => {
-  assert.ok(brief.keyDevelopments.every((k) => k.matchReason && k.matchReason.field));
+ok("Brief most connected carry the match reason", () => {
+  assert.ok(brief.mostConnected.every((k) => k.matchReason && k.matchReason.field));
 });
 
 ok("Brief handles an empty match set", () => {
   const empty = buildBrief([], { dataAsOf: DATA_AS_OF, now: NOW_P1 });
   assert.equal(empty.totalMatched, 0);
   assert.equal(empty.dateSpan.earliest, null);
-  assert.equal(empty.keyDevelopments.length, 0);
+  assert.equal(empty.mostConnected.length, 0);
   assert.equal(empty.coverageNote, COVERAGE_NOTE);
 });
 
@@ -903,7 +903,7 @@ ok("Brief handles a single story", () => {
     now: NOW_P1,
   });
   assert.equal(one.totalMatched, 1);
-  assert.equal(one.keyDevelopments.length, 1);
+  assert.equal(one.mostConnected.length, 1);
   assert.equal(one.dateSpan.earliest, "2026-12-08T08:00:00.000Z");
 });
 
@@ -915,23 +915,155 @@ ok("Brief does not mutate its input", () => {
 });
 
 /* ---------- graph ---------- */
-ok("graph links two stories that share a theme", () => {
-  const graph = buildGraph(briefStories);
-  assert.ok(graph.links.length > 0);
-  assert.ok(graph.links.some((l) => l.source === 1 && l.target === 2));
+ok("graph links two stories that share a rare theme", () => {
+  // "rare-theme" is held by 2 of 9 stories, so its weight is 9/2 = 4.5 and the
+  // link strength is 4.5, which is above MIN_LINK_STRENGTH.
+  const rare = [
+    story(60, { headline: "Nvidia one", category_slug: "rare-theme", industry_slug: "rare-theme", impact_tags: [] }),
+    story(61, { headline: "Nvidia two", category_slug: "rare-theme", industry_slug: "rare-theme", impact_tags: [] }),
+    ...Array.from({ length: 7 }, (_, i) =>
+      story(62 + i, { headline: "Nvidia other " + i, category_slug: "solo-" + i, industry_slug: "solo-" + i, impact_tags: [] })
+    ),
+  ];
+  const graph = buildGraph(matchStories(rare, { type: "company", term: "Nvidia" }));
+  assert.ok(graph.storyLinks.some((l) => l.source === 60 && l.target === 61));
 });
 
 ok("every graph link carries a reason", () => {
   const graph = buildGraph(briefStories);
+  assert.ok(graph.links.length > 0);
   assert.ok(graph.links.every((l) => typeof l.reason === "string" && l.reason.length > 0));
-  assert.ok(graph.links.every((l) => l.reason.includes("shared")));
+});
+
+ok("every graph link carries a reason and a strength", () => {
+  const graph = buildGraph(briefStories);
+  assert.ok(graph.links.every((l) => typeof l.strength === "number" && l.strength > 0));
+});
+
+ok("a theme shared by almost all stories produces no link by itself", () => {
+  const broad = [
+    story(70, { headline: "Nvidia one", category_slug: "broad", industry_slug: "broad", impact_tags: [] }),
+    story(71, { headline: "Nvidia two", category_slug: "broad", industry_slug: "broad", impact_tags: [] }),
+    story(72, { headline: "Nvidia three", category_slug: "broad", industry_slug: "broad", impact_tags: [] }),
+  ];
+  const graph = buildGraph(matchStories(broad, { type: "company", term: "Nvidia" }));
+  // "broad" is held by 3 of 3 stories, so its weight is 1 and the pair strength is 1,
+  // which is below MIN_LINK_STRENGTH.
+  assert.equal(MIN_LINK_STRENGTH, 3);
+  assert.equal(graph.storyLinks.length, 0);
+});
+
+ok("a rare shared theme does produce a link", () => {
+  // "rare" is held by 2 of 9 stories: weight 9/2 = 4.5, strength 4.5, kept.
+  const rare = [
+    story(73, { headline: "Nvidia one", category_slug: "rare", industry_slug: "rare", impact_tags: [] }),
+    story(74, { headline: "Nvidia two", category_slug: "rare", industry_slug: "rare", impact_tags: [] }),
+    ...Array.from({ length: 7 }, (_, i) =>
+      story(75 + i, { headline: "Nvidia other " + i, category_slug: "other-" + i, industry_slug: "other-" + i, impact_tags: [] })
+    ),
+  ];
+  const graph = buildGraph(matchStories(rare, { type: "company", term: "Nvidia" }));
+  assert.equal(graph.storyLinks.length, 1);
+  assert.ok(graph.storyLinks[0].strength >= MIN_LINK_STRENGTH);
+});
+
+ok("a link below the minimum strength is dropped", () => {
+  // "broad" is held by 6 of 9 stories: weight 9/6 = 1.5, strength 1.5, dropped.
+  // "rare" is held by 2 of 9 stories: weight 4.5, strength 4.5, kept.
+  const mixed = [
+    ...Array.from({ length: 6 }, (_, i) =>
+      story(76 + i, { headline: "Nvidia broad " + i, category_slug: "broad", industry_slug: "broad", impact_tags: [] })
+    ),
+    story(82, { headline: "Nvidia rare one", category_slug: "rare", industry_slug: "rare", impact_tags: [] }),
+    story(83, { headline: "Nvidia rare two", category_slug: "rare", industry_slug: "rare", impact_tags: [] }),
+    story(84, { headline: "Nvidia solo", category_slug: "solo", industry_slug: "solo", impact_tags: [] }),
+  ];
+  const graph = buildGraph(matchStories(mixed, { type: "company", term: "Nvidia" }));
+  assert.equal(graph.storyLinks.some((l) => l.shared.includes("broad")), false);
+  assert.equal(graph.storyLinks.some((l) => l.shared.includes("rare")), true);
+});
+
+ok("a story keeps at most the top 3 links", () => {
+  // The hub shares a different rare theme with each of 6 spokes. Each theme is
+  // held by 2 of 7 stories, so every candidate link has strength 7/2 = 3.5.
+  const hub = story(80, {
+    headline: "Nvidia hub",
+    category_slug: "hub-theme-0",
+    industry_slug: "hub-theme-1",
+    impact_tags: ["hub-theme-2", "hub-theme-3", "hub-theme-4", "hub-theme-5"],
+  });
+  const spokes = Array.from({ length: 6 }, (_, i) =>
+    story(81 + i, {
+      headline: "Nvidia spoke " + i,
+      category_slug: "hub-theme-" + i,
+      industry_slug: "spoke-" + i,
+      impact_tags: [],
+    })
+  );
+  const graph = buildGraph(matchStories([hub, ...spokes], { type: "company", term: "Nvidia" }));
+  assert.equal(MAX_LINKS_PER_STORY, 3);
+  const hubLinks = graph.storyLinks.filter((l) => l.source === 80 || l.target === 80);
+  assert.equal(hubLinks.length, MAX_LINKS_PER_STORY);
+  assert.ok(graph.links.filter((l) => l.kind === "story").every((l) => {
+    const fromSource = graph.links.filter((x) => x.kind === "story" && (x.source === l.source || x.target === l.source)).length;
+    const fromTarget = graph.links.filter((x) => x.kind === "story" && (x.source === l.target || x.target === l.target)).length;
+    return fromSource <= MAX_LINKS_PER_STORY && fromTarget <= MAX_LINKS_PER_STORY;
+  }));
+});
+
+ok("the centre node is the entity, not a story", () => {
+  const graph = buildGraph(briefStories, { entity: { term: "Jensen Huang", type: "person" } });
+  assert.equal(graph.nodes[0].kind, "entity");
+  assert.equal(graph.nodes[0].id, ENTITY_NODE_ID);
+  assert.equal(graph.nodes[0].label, "Jensen Huang");
+  assert.equal(graph.nodes[0].type, "person");
+  assert.equal(graph.nodes[0].matchedCount, briefStories.length);
+  assert.ok(graph.nodes.slice(1).every((n) => n.kind === "story"));
+  assert.ok(graph.links.filter((l) => l.kind === "entity").length === briefStories.length);
+});
+
+ok("entity links carry the match reason", () => {
+  const graph = buildGraph(briefStories, { entity: { term: "Jensen Huang", type: "person" } });
+  const entityLink = graph.links.find((l) => l.kind === "entity");
+  assert.match(entityLink.reason, /^matched (headline|summary_60): /);
+});
+
+ok("the 30 shown stories follow the stated rule", () => {
+  const many = matchStories(
+    Array.from({ length: 40 }, (_, i) =>
+      story(300 + i, {
+        headline: "Nvidia story " + i,
+        summary_60: "Nvidia in the summary " + i,
+        published_at: "2026-12-0" + (1 + (i % 8)) + " 10:00:00",
+      })
+    ),
+    { type: "company", term: "Nvidia" }
+  );
+  const graph = buildGraph(many, { entity: { term: "Nvidia", type: "company" } });
+  assert.equal(graph.nodes.length, 31); // entity + 30 stories
+  const storyNodes = graph.nodes.slice(1);
+  assert.equal(storyNodes.length, DEFAULT_MAX_NODES);
+  // every shown story matched on the headline, so they are the relevance tier 0 ones
+  assert.ok(storyNodes.every((n) => n.relevance === 0));
+  // and they are the 30 most recent of that tier, ties by id
+  const expected = many
+    .slice()
+    .sort((a, b) => {
+      const da = new Date(a.story.published_at.replace(" ", "T") + "Z").getTime();
+      const db = new Date(b.story.published_at.replace(" ", "T") + "Z").getTime();
+      if (da !== db) return db - da;
+      return a.story.id - b.story.id;
+    })
+    .slice(0, 30)
+    .map((m) => m.story.id);
+  assert.deepEqual(storyNodes.map((n) => n.id), expected);
 });
 
 ok("graph groups unlinked stories as Standalone", () => {
   const lonely = matchStories([entityStories[3]], { type: "company", term: "Apple" });
   const graph = buildGraph(lonely);
   assert.deepEqual(graph.standaloneIds, [4]);
-  assert.equal(graph.links.length, 0);
+  assert.equal(graph.storyLinks.length, 0);
 });
 
 ok("graph caps at 30 nodes and says N of M shown", () => {
@@ -941,15 +1073,15 @@ ok("graph caps at 30 nodes and says N of M shown", () => {
   );
   const graph = buildGraph(many);
   assert.equal(DEFAULT_MAX_NODES, 30);
-  assert.equal(graph.nodes.length, 30);
+  assert.equal(graph.nodes.length, 31); // entity + 30 stories
   assert.equal(graph.cap.shown, 30);
   assert.equal(graph.cap.total, 45);
   assert.equal(graph.cap.message, "30 of 45 shown");
 });
 
 ok("graph output is deterministic", () => {
-  const a = buildGraph(briefStories);
-  const b = buildGraph(briefStories);
+  const a = buildGraph(briefStories, { entity: { term: "Jensen Huang", type: "person" } });
+  const b = buildGraph(briefStories, { entity: { term: "Jensen Huang", type: "person" } });
   assert.equal(JSON.stringify(a), JSON.stringify(b));
 });
 
@@ -962,7 +1094,7 @@ ok("graph does not mutate its input", () => {
 
 ok("graph handles an empty input", () => {
   const graph = buildGraph([]);
-  assert.equal(graph.nodes.length, 0);
+  assert.equal(graph.nodes.length, 1); // the entity alone
   assert.equal(graph.links.length, 0);
   assert.deepEqual(graph.standaloneIds, []);
   assert.equal(graph.cap.message, "0 of 0 shown");
@@ -970,14 +1102,40 @@ ok("graph handles an empty input", () => {
 
 ok("graph handles a single story", () => {
   const graph = buildGraph(matchStories([entityStories[0]], { type: "company", term: "Nvidia" }));
-  assert.equal(graph.nodes.length, 1);
-  assert.equal(graph.nodes[0].isCenter, true);
+  assert.equal(graph.nodes.length, 2);
+  assert.equal(graph.nodes[0].kind, "entity");
+  assert.equal(graph.nodes[1].kind, "story");
   assert.deepEqual(graph.standaloneIds, [1]);
 });
 
 ok("graph links never use impact_dims", () => {
   const graph = buildGraph(briefStories);
   assert.ok(graph.links.every((l) => !l.reason.includes("ignored-dimension")));
+});
+
+ok("surname suggestion lists the extra stories so the caller can show them for review", () => {
+  const withUnrelated = [
+    ...entityStories,
+    story(90, {
+      headline: "Wang Wei says the market is calm",
+      summary_60: "An unrelated person who shares the surname.",
+      category_slug: "markets-investing",
+      industry_slug: "input-cost-margin-squeeze",
+      impact_tags: [],
+    }),
+  ];
+  const suggestion = suggestSurnameAlias(withUnrelated, { type: "person", term: "Jensen Huang", aliases: ["Wang"] });
+  assert.equal(suggestion.alias, "Huang");
+  assert.ok(suggestion.extraCount >= 1);
+  // the extra stories are listed, not just counted
+  assert.equal(suggestion.extraStories.length, suggestion.extraCount);
+  assert.deepEqual(suggestion.extraStories.map((s) => s.id), suggestion.extraStoryIds);
+  // and they are the stories the caller can look up for review
+  const byId = new Map(withUnrelated.map((s) => [s.id, s]));
+  for (const extra of suggestion.extraStories) {
+    assert.ok(byId.has(extra.id));
+    assert.ok(byId.get(extra.id).headline.length > 0);
+  }
 });
 
 ok("matchStories does not mutate its input", () => {
