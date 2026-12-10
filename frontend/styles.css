@@ -92,7 +92,11 @@
 /* Base */
 * { box-sizing: border-box; }
 
-html, body {
+html {
+  font-size: 16px;
+}
+
+body {
   margin: 0;
   padding: 0;
   height: 100%;
@@ -539,6 +543,12 @@ button {
   .feed { padding: var(--space-12) var(--space-12) var(--space-32); }
 }
 
+/* Desktop: feed offset by the rail width; a collapsed rail removes the offset */
+@media (min-width: 1024px) {
+  .app-body { margin-left: var(--rail-width); }
+}
+.side-rail.collapsed ~ .app-body { margin-left: 0; }
+
 /* ==========================================================================
    NewsCard
    ========================================================================== */
@@ -912,16 +922,6 @@ button {
 }
 .btn-open-original:hover { background: var(--color-accent-hover); }
 
-/* Desktop: show preview pane alongside feed (≥1280px) */
-@media (min-width: 1280px) {
-  .app-body { margin-right: 0; }
-  .preview-pane { position: static; width: 460px; transform: none; box-shadow: none; border-left: var(--border-hairline); }
-  .preview-pane[hidden] { display: none; }
-  .preview-backdrop { display: none; }
-  .preview-close { position: static; margin-bottom: var(--space-16); width: auto; }
-  .feed { max-width: none; margin-right: 460px; }
-}
-
 /* Mobile: slide-over drawer (<768px) */
 @media (max-width: 767px) {
   .preview-pane { width: 100vw; }
@@ -1224,10 +1224,6 @@ body.select-mode .card.selected {
 /* Desktop (≥768px): popover stays as-is, sheet hidden */
 @media (min-width: 768px) {
   .bottom-sheet { display: none !important; }
-}
-  .rail-section-title { display: none; }
-  .topic-item { width: 44px; padding: var(--space-8); }
-  .app-body { margin-left: 64px; }
 }
 
 /* Persist rail collapse state */

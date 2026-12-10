@@ -1145,6 +1145,17 @@ ok("matchStories does not mutate its input", () => {
   assert.equal(JSON.stringify(input), snapshot);
 });
 
+ok("styles.css has balanced braces", () => {
+  const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+  const stripped = css
+    .replace(/\/\*[\s\S]*?\*\//g, " ")
+    .replace(/"(?:[^"\\]|\\.)*"/g, '""')
+    .replace(/'(?:[^'\\]|\\.)*'/g, "''");
+  const open = (stripped.match(/\{/g) || []).length;
+  const close = (stripped.match(/\}/g) || []).length;
+  assert.equal(open, close, `unbalanced braces: ${open} '{' vs ${close} '}'`);
+});
+
 /* ---------- summary ---------- */
 console.log("\n" + passed + " passed, " + failed + " failed");
 process.exit(failed > 0 ? 1 : 0);
