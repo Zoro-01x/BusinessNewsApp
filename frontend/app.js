@@ -252,7 +252,8 @@ function renderTopics() {
     }
     const existing = el.railTopics.querySelectorAll('[data-topic]:not([data-topic="__ALL__"])');
     existing.forEach(n => n.remove());
-    for (const c of state.categories) {
+    const sorted = [...state.categories].sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")));
+    for (const c of sorted) {
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "topic-item" + (state.topic === c.slug ? " active" : "");
@@ -265,7 +266,7 @@ function renderTopics() {
             updateURL({ replace: false });
             fetchStories();
         });
-        el.railTopics.insertBefore(btn, el.railTopics.firstChild.nextSibling);
+        el.railTopics.appendChild(btn);
     }
 }
 
@@ -485,7 +486,7 @@ el.feed.addEventListener("click", e => {
             }
             if (act === "share") { const s = findStory(id); if (s) shareStory(s); return; }
             if (act === "open") { const s = findStory(id); if (s) window.open(s.source_url, "_blank", "noopener"); return; }
-            if (act === "more") { const s = findStory(id); if (s) openMoreMenu(s); return; }
+            if (act === "more") { const s = findStory(id); if (s) openMoreMenu(s, action); return; }
         }
         if (!e.target.closest("a, button")) {
             if (state.selectMode) { toggleStorySelection(id); return; }
@@ -516,7 +517,7 @@ function shareStory(story) {
     try { navigator.clipboard.writeText(story.source_url); } catch { /* ignore */ }
 }
 
-function openMoreMenu(s) {
+function openMoreMenu(s, anchor) {
     const isRead = state.readIds.has(s.id);
     const isBookmarked = state.bookmarks.has(s.id);
     const html = (
@@ -538,9 +539,24 @@ function openMoreMenu(s) {
     // Remove existing
     const old = document.getElementById("moreMenu");
     if (old) old.remove();
-    // Insert at end of body
+    // Insert at end of body, then position from the anchor button, clamped to the viewport
     document.body.insertAdjacentHTML("beforeend", html);
-    document.getElementById("moreMenu").addEventListener("click", e => {
+    const menu = document.getElementById("moreMenu");
+    if (anchor) {
+        const r = anchor.getBoundingClientRect();
+        menu.style.left = "0px";
+        menu.style.top = "0px";
+        const mw = menu.offsetWidth;
+        const mh = menu.offsetHeight;
+        let left = r.right - mw;
+        if (left < 8) left = 8;
+        if (left + mw > window.innerWidth - 8) left = window.innerWidth - 8 - mw;
+        let top = r.bottom + 4;
+        if (top + mh > window.innerHeight - 8) top = Math.max(8, r.top - 4 - mh);
+        menu.style.left = left + "px";
+        menu.style.top = top + "px";
+    }
+    menu.addEventListener("click", e => {
         const item = e.target.closest("[data-action]");
         if (!item) return;
         const act = item.dataset.action;
@@ -551,9 +567,10 @@ function openMoreMenu(s) {
         if (act === "more-mark-all-read") { markAllRead(); document.getElementById("moreMenu")?.remove(); return; }
         document.getElementById("moreMenu")?.remove();
     });
-    // Close on click outside
+    // Close on click outside (ignore the More button itself)
     const closeMore = e => {
-        if (!e.target.closest("#moreMenu")) { document.getElementById("moreMenu")?.remove(); document.removeEventListener("click", closeMore); }
+        if (anchor && (e.target === anchor || anchor.contains(e.target))) return;
+        if (!e.target.closest("#moreMenu")) { menu.remove(); document.removeEventListener("click", closeMore); }
     };
     setTimeout(() => document.addEventListener("click", closeMore), 50);
 }
