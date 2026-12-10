@@ -371,7 +371,6 @@ function dayHeaderHTML(g) {
     return (
         '<div class="day-header" data-day="' + esc(g.key) + '">' +
         '<span class="day-label">' + esc(g.label) + "</span>" +
-        '<button class="day-menu" aria-label="Day options">⋮</button>' +
         '</div>'
     );
 }

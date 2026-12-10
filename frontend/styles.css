@@ -737,20 +737,6 @@ button {
   margin-bottom: var(--space-8);
 }
 .day-header:first-child { margin-top: 0; }
-.day-menu {
-  width: 24px;
-  height: 24px;
-  display: grid;
-  place-items: center;
-  border: var(--border-hairline);
-  border-radius: var(--radius-card);
-  background: var(--color-bg);
-  color: var(--color-ink);
-  font-size: var(--scale-12);
-  line-height: 1;
-  cursor: pointer;
-}
-.day-menu:hover { background: var(--color-surface); }
 
 /* ==========================================================================
    Empty / Error states
