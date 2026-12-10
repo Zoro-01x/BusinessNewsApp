@@ -1193,11 +1193,15 @@ document.addEventListener("keydown", e => {
 
 /* ---------- Menu / rail toggle ---------- */
 el.menuBtn.addEventListener("click", () => {
-    const hidden = el.sideRail.hidden || el.sideRail.style.transform === "translateX(-100%)";
     if (window.innerWidth <= 767) {
-        el.sideRail.style.transform = hidden ? "translateX(0)" : "translateX(-100%)";
+        // Mobile: open/close from the inline transform so the first tap works
+        const offscreen = el.sideRail.getBoundingClientRect().right <= 0;
+        el.sideRail.style.transform = offscreen ? "translateX(0)" : "translateX(-100%)";
     } else {
-        el.sideRail.hidden = hidden;
+        // Desktop: single mechanism is the .collapsed class
+        el.sideRail.classList.toggle("collapsed");
+        state.railCollapsed = el.sideRail.classList.contains("collapsed");
+        saveRailCollapse();
     }
 });
 
