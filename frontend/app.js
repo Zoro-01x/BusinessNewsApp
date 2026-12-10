@@ -882,8 +882,11 @@ function applyFilterDraft() {
     state.dateRange = state.filterDraft.dateRange;
     state.filterSheetOpen = false;
     el.filterPopover.hidden = true;
+    el.filterPopover.removeAttribute("aria-modal");
     setInert(false);
     unlockBodyScroll();
+    // Return focus to Filters button
+    if (el.filtersBtn) el.filtersBtn.focus();
     state.offset = 0;
     state.done = false;
     updateURL({ replace: false });
@@ -905,9 +908,6 @@ function resetFilterDraft() {
 function handleFilterKeydown(e) {
     if (e.key === "Escape" && el.filterPopover && !el.filterPopover.hidden) {
         e.preventDefault();
-        if (state.filterSheetOpen) {
-            state.filterSheetOpen = false;
-        }
         closeFilterSheet();
     }
 }
