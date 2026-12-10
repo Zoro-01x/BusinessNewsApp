@@ -57,6 +57,7 @@ const el = {
     sideRail: document.getElementById("sideRail"),
     railTopics: document.getElementById("railTopics"),
     menuBtn: document.getElementById("menuBtn"),
+    topBar: document.getElementById("topBar"),
     searchBox: document.getElementById("searchBox"),
     filtersBtn: document.getElementById("filtersBtn"),
     selectBtn: document.getElementById("selectBtn"),
@@ -793,19 +794,14 @@ el.popoverClose.addEventListener("click", () => closeFilterSheet());
 
 /* ---------- Filter sheet (mobile) / popover (desktop) ---------- */
 function setInert(inert) {
-    const inertTargets = [el.sideRail, el.feed, el.bottomTabBar];
+    // Whole top bar (logo, search, filters, result count, sort) goes inert too
+    const inertTargets = [el.sideRail, el.feed, el.bottomTabBar, el.topBar];
     inertTargets.forEach(el => {
         if (el) {
             if (inert) el.setAttribute("inert", "");
             else el.removeAttribute("inert");
         }
     });
-    // Top nav area: logo, dropdowns, filters btn, menu btn
-    const topNav = document.querySelector(".top-bar-left");
-    if (topNav) {
-        if (inert) topNav.setAttribute("inert", "");
-        else topNav.removeAttribute("inert");
-    }
 }
 
 function lockBodyScroll() {
