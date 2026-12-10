@@ -45,6 +45,17 @@ export function relativeTime(iso, now = new Date()) {
   return d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 }
 
+export function latestStoryLabel(stories, now = new Date()) {
+  if (!Array.isArray(stories) || stories.length === 0) return null;
+  let latest = null;
+  for (const s of stories) {
+    const d = parseStoryDate(s && (s.published_at || s.created_at));
+    if (d && (!latest || d > latest)) latest = d;
+  }
+  if (!latest) return null;
+  return "Latest story: " + relativeTime(latest.toISOString(), now);
+}
+
 export function readingTime(words) {
   const minutes = Math.ceil(words / 200);
   return minutes < 1 ? "1 min" : minutes + " min";

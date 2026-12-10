@@ -1,7 +1,7 @@
 "use strict";
 
 import {
-    groupStoriesByDate, relativeTime, readingTime
+    groupStoriesByDate, relativeTime, readingTime, latestStoryLabel
 } from "./lib/date.mjs";
 import {
     applyClientFilters,
@@ -319,6 +319,12 @@ function renderFeed() {
         }
         // No sentinel when empty
         return;
+    }
+
+    // Staleness line at the top of the feed, refreshed on every render
+    const staleness = latestStoryLabel(state.stories, new Date());
+    if (staleness) {
+        el.feed.insertAdjacentHTML("afterbegin", '<div class="staleness-line">' + esc(staleness) + "</div>");
     }
 
     // Sort stories for Saved view only

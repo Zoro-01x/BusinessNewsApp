@@ -738,6 +738,12 @@ button {
 }
 .day-header:first-child { margin-top: 0; }
 
+.staleness-line {
+  font-size: var(--scale-12);
+  color: var(--color-tertiary);
+  margin: 0 0 var(--space-8);
+}
+
 /* ==========================================================================
    Empty / Error states
    ========================================================================== */

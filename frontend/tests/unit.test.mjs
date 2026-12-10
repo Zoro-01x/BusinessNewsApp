@@ -6,6 +6,7 @@ import {
   readingTime,
   groupStoriesByDate,
   parseStoryDate,
+  latestStoryLabel,
 } from "../lib/date.mjs";
 import {
   applyClientFilters,
@@ -1154,6 +1155,30 @@ ok("styles.css has balanced braces", () => {
   const open = (stripped.match(/\{/g) || []).length;
   const close = (stripped.match(/\}/g) || []).length;
   assert.equal(open, close, `unbalanced braces: ${open} '{' vs ${close} '}'`);
+});
+
+ok("latestStoryLabel returns null for empty or undated lists", () => {
+  const NOW = new Date("2026-12-10T12:00:00Z");
+  assert.equal(latestStoryLabel([], NOW), null);
+  assert.equal(latestStoryLabel(null, NOW), null);
+  assert.equal(latestStoryLabel([{ id: 1 }], NOW), null);
+  assert.equal(latestStoryLabel([{ published_at: "not-a-date" }], NOW), null);
+});
+
+ok("latestStoryLabel picks the newest story across date formats and fields", () => {
+  const NOW = new Date("2026-12-10T12:00:00Z");
+  const stories = [
+    { id: 1, published_at: "2026-12-10 09:00:00" },
+    { id: 2, published_at: "2026-12-10T11:43:00Z" },
+    { id: 3, created_at: "Wed, 07 Dec 2026 10:00:00 GMT" },
+    { id: 4 },
+  ];
+  assert.equal(latestStoryLabel(stories, NOW), "Latest story: 17m ago");
+});
+
+ok("latestStoryLabel reports days for older stories", () => {
+  const NOW = new Date("2026-12-10T12:00:00Z");
+  assert.equal(latestStoryLabel([{ published_at: "2026-12-07 12:00:00" }], NOW), "Latest story: 3d ago");
 });
 
 /* ---------- summary ---------- */
