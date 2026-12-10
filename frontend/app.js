@@ -531,9 +531,6 @@ function openMoreMenu(s, anchor) {
         '<button class="more-item" data-action="more-copy" data-id="' + s.id + '" style="display:flex;align-items:center;gap:var(--space-8);width:100%;padding:var(--space-8) var(--space-12);border:0;background:none;color:inherit;font-size:var(--scale-13);cursor:pointer;text-align:left;">' +
         '<span>Copy link</span>' +
         '</button>' +
-        '<button class="more-item" data-action="more-mark-all-read" style="display:flex;align-items:center;gap:var(--space-8);width:100%;padding:var(--space-8) var(--space-12);border:0;background:none;color:inherit;font-size:var(--scale-13);cursor:pointer;text-align:left;border-top:var(--border-hairline);margin-top:var(--space-4);">' +
-        '<span>Mark all as read</span>' +
-        '</button>' +
         '</div>'
     );
     // Remove existing
@@ -564,7 +561,6 @@ function openMoreMenu(s, anchor) {
         if (act === "more-toggle-read") { toggleRead(id); renderCard(id); document.getElementById("moreMenu")?.remove(); return; }
         if (act === "more-toggle-save") { toggleBookmark(id); renderCard(id); document.getElementById("moreMenu")?.remove(); return; }
         if (act === "more-copy") { const s2 = findStory(id); if (s2) { try { navigator.clipboard.writeText(s2.source_url); toast("Copied", "Link copied"); } catch {} } document.getElementById("moreMenu")?.remove(); return; }
-        if (act === "more-mark-all-read") { markAllRead(); document.getElementById("moreMenu")?.remove(); return; }
         document.getElementById("moreMenu")?.remove();
     });
     // Close on click outside (ignore the More button itself)
