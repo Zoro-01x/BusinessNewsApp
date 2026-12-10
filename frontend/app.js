@@ -777,37 +777,7 @@ el.searchBox.addEventListener("input", () => {
 });
 
 /* ---------- Filters ---------- */
-el.filtersBtn.addEventListener("click", () => {
-    el.filterPopover.hidden = !el.filterPopover.hidden;
-});
-el.popoverClose.addEventListener("click", () => { el.filterPopover.hidden = true; });
-el.filterPopover.addEventListener("click", e => {
-    if (e.target.closest(".popover")) return;
-    el.filterPopover.hidden = true;
-});
-
-el.popoverReset.addEventListener("click", () => {
-    state.subtopic = null;
-    state.source = null;
-    state.dateRange = null;
-    state.unreadOnly = false;
-    state.savedOnly = false;
-    state.offset = 0;
-    state.done = false;
-    updateURL({ replace: false });
-    el.unreadOnly.checked = false;
-    el.savedOnly.checked = false;
-    fetchStories();
-    el.filterPopover.hidden = true;
-});
-
-el.popoverApply.addEventListener("click", () => {
-    state.offset = 0;
-    state.done = false;
-    updateURL({ replace: false });
-    fetchStories();
-    el.filterPopover.hidden = true;
-});
+el.popoverClose.addEventListener("click", () => closeFilterSheet());
 
 /* ---------- Filter sheet (mobile) / popover (desktop) ---------- */
 function setInert(inert) {
@@ -970,8 +940,12 @@ el.popoverReset.addEventListener("click", () => {
         state.dateRange = null;
         state.unreadOnly = false;
         state.savedOnly = false;
+        state.offset = 0;
+        state.done = false;
+        updateURL({ replace: false });
         el.unreadOnly.checked = false;
         el.savedOnly.checked = false;
+        fetchStories();
         el.filterPopover.hidden = true;
     }
 });
