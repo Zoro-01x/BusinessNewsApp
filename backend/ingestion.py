@@ -19,6 +19,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 
 from config import get_section
 from database import db_connection, get_connection
+from rss_taxonomy import classify_rss
 
 _logger = logging.getLogger("businessnewsapp.ingestion")
 
@@ -435,6 +436,36 @@ def is_duplicate(
     return False
 
 
+def _cross_source_duplicate(conn, title: str, source_name: str, published: str):
+    """Same normalized title from a DIFFERENT source within 30 minutes.
+
+    Sam's duplicate rule: keep the version with the longer description,
+    drop the other. Returns the existing row or None. Rows whose
+    timestamps do not parse are out of scope for the 30-minute rule.
+    """
+    if not title or not published:
+        return None
+    try:
+        new_time = datetime.strptime(published, ISO_DATETIME_FORMAT)
+    except (TypeError, ValueError):
+        return None
+    rows = conn.execute(
+        "SELECT id, source_url, source_name, author, published_at, image_url, "
+        "image_source, image_fetched_at, "
+        "length(COALESCE(NULLIF(content, ''), summary_60, '')) AS desc_len "
+        "FROM stories WHERE lower(trim(headline)) = lower(trim(?)) AND source_name != ?",
+        (title, source_name),
+    ).fetchall()
+    for row in rows:
+        try:
+            old_time = datetime.strptime(row["published_at"] or "", ISO_DATETIME_FORMAT)
+        except (TypeError, ValueError):
+            continue
+        if abs((new_time - old_time).total_seconds()) <= 30 * 60:
+            return row
+    return None
+
+
 def record_dedup(conn, story_id: int, url_hash: str, title_hash: str) -> None:
     """Record dedup hashes for a story."""
     conn.execute(
@@ -549,17 +580,42 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str) -> Dict[str, Any
                     if is_duplicate(conn, url_hash, title=title, source_name=source_name, _cached_hashes=known_hashes):
                         continue
 
+                    # Cross-source duplicate within 30 minutes: keep the
+                    # longer description, drop this copy either way.
+                    dup_row = _cross_source_duplicate(conn, title, source_name, published)
+                    if dup_row is not None:
+                        if len(description) > (dup_row["desc_len"] or 0):
+                            dup_image, dup_image_source, dup_image_at = resolve_story_image(entry, link)
+                            dup_class = classify_rss(title, description)
+                            cursor.execute(
+                                "UPDATE stories SET source_url = ?, source_name = ?, author = ?, "
+                                "published_at = ?, image_url = ?, image_source = ?, image_fetched_at = ?, "
+                                "rss_category_slug = ?, rss_subcategory_slug = ? WHERE id = ?",
+                                (
+                                    link, source_name, author, published,
+                                    dup_image, dup_image_source, dup_image_at,
+                                    dup_class["category_slug"], dup_class["subcategory_slug"],
+                                    dup_row["id"],
+                                ),
+                            )
+                            record_dedup(conn, dup_row["id"], url_hash, title_hash)
+                            known_hashes.add(url_hash)
+                            conn.commit()
+                        continue
+
+                    classification = classify_rss(title, description)
                     image_url, image_source, image_fetched_at = resolve_story_image(entry, link)
 
                     cursor.execute(
                         """INSERT INTO stories
                            (headline, summary_60, why_it_matters, source_url, source_name, author,
                             published_at, content, image_url, image_source, image_fetched_at,
-                            moderation_status, is_breaking)
-                           VALUES (?, '', '', ?, ?, ?, ?, '', ?, ?, ?, ?, 0)""",
+                            moderation_status, is_breaking, rss_category_slug, rss_subcategory_slug)
+                           VALUES (?, '', '', ?, ?, ?, ?, '', ?, ?, ?, ?, 0, ?, ?)""",
                         (
                             title, link, source_name, author, published,
                             image_url, image_source, image_fetched_at, moderation_status,
+                            classification["category_slug"], classification["subcategory_slug"],
                         ),
                     )
                     story_id = cursor.lastrowid

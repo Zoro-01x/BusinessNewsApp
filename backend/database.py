@@ -64,6 +64,8 @@ def _apply_migrations(conn: sqlite3.Connection) -> None:
         ("image_fetched_at", "image_fetched_at TEXT"),
         ("why_it_matters", "why_it_matters TEXT"),
         ("impact_tags", "impact_tags TEXT DEFAULT '[]'"),
+        ("rss_category_slug", "rss_category_slug TEXT"),
+        ("rss_subcategory_slug", "rss_subcategory_slug TEXT"),
     )
     for column_name, column_sql in additions:
         if column_name not in columns:
@@ -422,6 +424,33 @@ def seed_sources_from_file(feeds_path: Path = DEFAULT_FEEDS_PATH) -> int:
         return added
 
 
+def backfill_rss_taxonomy(conn) -> None:
+    """Classify stories missing an RSS taxonomy tag (idempotent).
+
+    Uses Sam's keyword map (rss_taxonomy.classify_rss) over headline +
+    summary_60/content so pre-existing stories land in the same taxonomy
+    that ingestion now assigns to new stories.
+    """
+    from rss_taxonomy import classify_rss
+
+    rows = conn.execute(
+        "SELECT id, headline, summary_60, content FROM stories "
+        "WHERE rss_category_slug IS NULL OR rss_category_slug = ''"
+    ).fetchall()
+    for row in rows:
+        try:
+            result = classify_rss(
+                row["headline"] or "",
+                row["summary_60"] or row["content"] or "",
+            )
+            conn.execute(
+                "UPDATE stories SET rss_category_slug = ?, rss_subcategory_slug = ? WHERE id = ?",
+                (result["category_slug"], result["subcategory_slug"], row["id"]),
+            )
+        except Exception:
+            continue
+
+
 def init_app_db() -> None:
     """Initialize schema and ensure reference data is seeded. No-op on read-only filesystems."""
     if READ_ONLY:
@@ -430,6 +459,12 @@ def init_app_db() -> None:
     seed_categories_and_industries()
     seed_impact_dimensions()
     seed_sources_from_file()
+    with db_connection() as conn:
+        try:
+            backfill_rss_taxonomy(conn)
+            conn.commit()
+        except Exception:
+            conn.rollback()
 
 
 if __name__ == "__main__":

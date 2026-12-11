@@ -9,6 +9,7 @@ from typing import Any, List, Optional
 from fastapi import APIRouter, HTTPException, Query
 
 from database import db_connection
+from rss_taxonomy import CATEGORY_NAMES, SUBCATEGORY_NAMES, TAXONOMY, UNCATEGORIZED, slugify
 
 router = APIRouter()
 
@@ -61,30 +62,48 @@ def _hydrate_story(row: Any) -> dict:
 
 @router.get("/categories", response_model=List[dict])
 async def get_categories():
-    """Get all active categories with their approved-story counts."""
+    """RSS-taxonomy categories (Sam's map) with approved-story counts."""
     with db_connection() as conn:
         rows = conn.execute(
-            "SELECT c.id, c.name, c.slug, c.description, c.sort_order, "
-            "(SELECT COUNT(*) FROM stories s "
-            " JOIN story_categories sc ON sc.story_id = s.id "
-            " WHERE sc.category_id = c.id AND s.moderation_status = 'approved') AS story_count "
-            "FROM categories c WHERE c.is_active = 1 ORDER BY c.sort_order"
+            "SELECT COALESCE(NULLIF(rss_category_slug, ''), 'uncategorized') AS slug, "
+            "COUNT(*) AS story_count FROM stories "
+            "WHERE moderation_status = 'approved' GROUP BY slug"
         ).fetchall()
-    return [dict(row) for row in rows]
+    counts = {row[0]: row[1] for row in rows}
+    ordered = []
+    seen = set()
+    for cat, _sub, _kws, _excs, _pri in TAXONOMY:
+        slug = slugify(cat)
+        if slug in seen:
+            continue
+        seen.add(slug)
+        ordered.append({"name": cat, "slug": slug, "story_count": counts.get(slug, 0)})
+    if counts.get("uncategorized"):
+        ordered.append({"name": UNCATEGORIZED, "slug": "uncategorized", "story_count": counts["uncategorized"]})
+    return ordered
 
 
 @router.get("/industries", response_model=List[dict])
 async def get_industries():
-    """Get all active impact subcategories with their approved-story counts."""
+    """RSS-taxonomy subcategories with approved-story counts, in map order."""
     with db_connection() as conn:
         rows = conn.execute(
-            "SELECT i.id, i.name, i.slug, i.description, "
-            "(SELECT COUNT(*) FROM stories s "
-            " JOIN story_industries si ON si.story_id = s.id "
-            " WHERE si.industry_id = i.id AND s.moderation_status = 'approved') AS story_count "
-            "FROM industries i WHERE i.is_active = 1 ORDER BY i.name"
+            "SELECT COALESCE(NULLIF(rss_subcategory_slug, ''), 'uncategorized') AS slug, "
+            "COUNT(*) AS story_count FROM stories "
+            "WHERE moderation_status = 'approved' GROUP BY slug"
         ).fetchall()
-    return [dict(row) for row in rows]
+    counts = {row[0]: row[1] for row in rows}
+    ordered = []
+    seen = set()
+    for _cat, sub, _kws, _excs, _pri in TAXONOMY:
+        slug = slugify(sub)
+        if slug in seen:
+            continue
+        seen.add(slug)
+        ordered.append({"name": sub, "slug": slug, "story_count": counts.get(slug, 0)})
+    if counts.get("uncategorized"):
+        ordered.append({"name": UNCATEGORIZED, "slug": "uncategorized", "story_count": counts["uncategorized"]})
+    return ordered
 
 
 @router.get("/impact-dimensions", response_model=List[dict])
@@ -121,6 +140,7 @@ async def get_stories(
                 SELECT s.id, s.headline, s.summary_60, s.source_url, s.source_name,
                        s.author, s.published_at, s.category_id, s.industry_id, s.tags,
                        s.impact_tags, s.image_url, s.is_breaking, s.moderation_status, s.created_at,
+                       s.rss_category_slug, s.rss_subcategory_slug,
                        MIN(c.name) AS category_name,
                        MIN(c.slug) AS category_slug,
                        MIN(i.name) AS industry_name,
@@ -143,6 +163,7 @@ async def get_stories(
             SELECT id, headline, summary_60, source_url, source_name,
                    author, published_at, category_id, industry_id, tags,
                    impact_tags, image_url, is_breaking, moderation_status, created_at,
+                   rss_category_slug, rss_subcategory_slug,
                    category_name, category_slug, industry_name, industry_slug,
                    (SELECT GROUP_CONCAT(d.slug, ',')
                     FROM story_impact_tags sit
@@ -153,36 +174,26 @@ async def get_stories(
         """
         params: list = []
 
+        # Category/subcategory filters now run on the RSS taxonomy columns
+        # assigned at ingest (Sam's map), not the legacy join tables.
         if categories:
             slugs = [s.strip() for s in categories.split(",") if s.strip()]
             if slugs:
                 placeholders = ",".join("?" for _ in slugs)
-                query += (
-                    " AND id IN (SELECT sc.story_id FROM story_categories sc "
-                    f"JOIN categories c ON c.id = sc.category_id WHERE c.slug IN ({placeholders}))"
-                )
+                query += f" AND rss_category_slug IN ({placeholders})"
                 params.extend(slugs)
         elif category:
-            query += (
-                " AND id IN (SELECT sc.story_id FROM story_categories sc "
-                "JOIN categories c ON c.id = sc.category_id WHERE c.slug = ?)"
-            )
+            query += " AND rss_category_slug = ?"
             params.append(category)
 
         if industries:
             slugs = [s.strip() for s in industries.split(",") if s.strip()]
             if slugs:
                 placeholders = ",".join("?" for _ in slugs)
-                query += (
-                    " AND id IN (SELECT si.story_id FROM story_industries si "
-                    f"JOIN industries i ON i.id = si.industry_id WHERE i.slug IN ({placeholders}))"
-                )
+                query += f" AND rss_subcategory_slug IN ({placeholders})"
                 params.extend(slugs)
         elif industry:
-            query += (
-                " AND id IN (SELECT si.story_id FROM story_industries si "
-                "JOIN industries i ON i.id = si.industry_id WHERE i.slug = ?)"
-            )
+            query += " AND rss_subcategory_slug = ?"
             params.append(industry)
 
         if impact:
@@ -257,6 +268,12 @@ async def get_stories(
             story["category_name"], story["category_slug"] = cat_override
         if ind_override is not None:
             story["industry_name"], story["industry_slug"] = ind_override
+        if story.get("rss_category_slug") in CATEGORY_NAMES:
+            story["category_slug"] = story["rss_category_slug"]
+            story["category_name"] = CATEGORY_NAMES[story["rss_category_slug"]]
+        if story.get("rss_subcategory_slug") in SUBCATEGORY_NAMES:
+            story["industry_slug"] = story["rss_subcategory_slug"]
+            story["industry_name"] = SUBCATEGORY_NAMES[story["rss_subcategory_slug"]]
         stories.append(story)
 
     return stories
