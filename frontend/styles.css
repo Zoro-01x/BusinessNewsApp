@@ -322,6 +322,14 @@ button {
 }
 .side-rail[hidden] { display: none; }
 
+.rail-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 150;
+  background: rgba(8, 10, 14, 0.55);
+}
+.rail-backdrop[hidden] { display: none; }
+
 .rail-header {
   height: 48px;
   display: flex;
@@ -563,9 +571,20 @@ button {
   .app-body { margin-left: 64px; }
 }
 
-/* Mobile: single column, rail hidden by default */
+/* Mobile: single column, rail hidden by default. The hamburger opens a
+   full labelled drawer (overriding the tablet icon-only rail above):
+   85vw max, labels visible, dim backdrop behind it. */
 @media (max-width: 767px) {
-  .side-rail { transform: translateX(-100%); }
+  .side-rail {
+    width: min(300px, 85vw);
+    transform: translateX(-105%);
+    box-shadow: 0 0 40px rgba(0, 0, 0, 0.45);
+  }
+  .logo-text { display: block; }
+  .nav-item span, .topic-item span:not(.topic-count) { display: initial; }
+  .rail-section-title { display: block; }
+  .nav-item { justify-content: flex-start; padding-left: var(--space-12); padding-right: var(--space-12); }
+  .topic-item { width: 100%; padding: var(--space-8) var(--space-12); justify-content: space-between; }
   .app-body { margin-left: 0; }
   .feed { padding: var(--space-12) var(--space-12) var(--space-32); }
 }

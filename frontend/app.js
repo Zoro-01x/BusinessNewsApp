@@ -59,6 +59,7 @@ const el = {
     html: document.documentElement,
     themeToggle: document.getElementById("themeToggle"),
     sideRail: document.getElementById("sideRail"),
+    railBackdrop: document.getElementById("railBackdrop"),
     railTopics: document.getElementById("railTopics"),
     menuBtn: document.getElementById("menuBtn"),
     topBar: document.getElementById("topBar"),
@@ -1274,21 +1275,32 @@ function applyNav(nav) {
     if (el.savedOnly) el.savedOnly.checked = state.savedOnly;
     syncRailNav(nav === "logo" ? "feed" : nav);
     updateURL({ replace: true });
-    if (window.innerWidth <= 767 && el.sideRail) el.sideRail.style.transform = "translateX(-100%)";
+    if (window.innerWidth <= 767) closeMobileRail();
     fetchStories();
 }
 
 /* ---------- Menu / rail toggle ---------- */
+function setMobileRail(open) {
+    if (!el.sideRail) return;
+    el.sideRail.style.transform = open ? "translateX(0)" : "translateX(-105%)";
+    if (el.railBackdrop) el.railBackdrop.hidden = !open;
+    if (el.menuBtn) el.menuBtn.setAttribute("aria-expanded", open ? "true" : "false");
+}
+
+function closeMobileRail() {
+    setMobileRail(false);
+}
+
 el.menuBtn.addEventListener("click", () => {
     if (window.innerWidth <= 767) {
-        // Mobile: open/close from the inline transform so the first tap works
-        const offscreen = el.sideRail.getBoundingClientRect().right <= 0;
-        el.sideRail.style.transform = offscreen ? "translateX(0)" : "translateX(-100%)";
+        const open = el.railBackdrop ? !el.railBackdrop.hidden : el.sideRail.getBoundingClientRect().right > 0;
+        setMobileRail(!open);
     } else {
         // Desktop: single mechanism is the .collapsed class
         el.sideRail.classList.toggle("collapsed");
         state.railCollapsed = el.sideRail.classList.contains("collapsed");
         saveRailCollapse();
+        el.menuBtn.setAttribute("aria-expanded", String(!state.railCollapsed));
     }
 });
 
@@ -1304,6 +1316,9 @@ if (el.sideRail) {
 }
 if (el.clearFilters) {
     el.clearFilters.addEventListener("click", () => applyNav("logo"));
+}
+if (el.railBackdrop) {
+    el.railBackdrop.addEventListener("click", () => closeMobileRail());
 }
 // The static All topic button never had a listener (only the dynamically
 // created topic buttons do); one delegated handler covers it. Dynamic
@@ -1339,6 +1354,7 @@ if (el.railTopics) {
 
     // Apply persisted rail collapse
     if (state.railCollapsed && el.sideRail) el.sideRail.classList.add("collapsed");
+    if (el.menuBtn) el.menuBtn.setAttribute("aria-expanded", window.innerWidth <= 767 ? "false" : String(!state.railCollapsed));
 
     // Offline / online detection
     function updateOffline() {
@@ -1410,6 +1426,11 @@ if (el.railTopics) {
         // Close sheet when crossing 768px
         if (window.innerWidth >= 768 && state.filterSheetOpen) {
             closeFilterSheet();
+        }
+        // Crossing to desktop: drop the mobile inline rail transform/backdrop
+        if (window.innerWidth > 767 && el.sideRail && el.sideRail.style.transform) {
+            el.sideRail.style.transform = "";
+            if (el.railBackdrop) el.railBackdrop.hidden = true;
         }
     });
 
