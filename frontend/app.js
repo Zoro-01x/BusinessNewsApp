@@ -203,6 +203,9 @@ async function api(path, opts) {
 async function fetchCategories() {
     try {
         state.categories = await api("/categories");
+        // Stories may have rendered first with an empty category list
+        // (topics stuck at just "All"); repaint topics once they arrive.
+        renderTopics();
     } catch { state.categories = []; }
 }
 
