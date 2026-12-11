@@ -425,30 +425,40 @@ button {
   border-top: var(--border-hairline);
 }
 
-/* Filter popover */
+/* Filter popover: the container itself is the card (desktop anchored
+   top-right under the top bar; mobile bottom sheet via media query). */
+.filter-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 3990;
+  background: rgba(8, 10, 14, 0.55);
+}
+.filter-backdrop[hidden] { display: none; }
+
 .filter-popover {
   position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 400;
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-}
-
-.popover {
-  margin-top: 64px;
-  width: min(420px, 92vw);
-  background: var(--color-surface);
-  border: var(--border-hairline);
-  border-radius: var(--radius-card);
-  box-shadow: 0 20px 60px rgba(0,0,0,0.12);
+  top: 76px;
+  right: 16px;
+  left: auto;
+  bottom: auto;
+  width: min(420px, calc(100vw - 32px));
+  max-height: calc(100dvh - 96px);
+  z-index: 4000;
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  background: var(--color-surface);
+  border: var(--border-hairline);
+  border-radius: 16px;
+  box-shadow: 0 20px 60px rgba(0,0,0,0.35);
   animation: popIn var(--motion-normal);
+}
+
+.popover-help {
+  margin: 0;
+  padding: var(--space-8) var(--space-16) 0;
+  color: var(--color-tertiary);
+  font-size: var(--scale-12);
 }
 
 .popover-header {
@@ -469,6 +479,8 @@ button {
 .popover-body {
   padding: var(--space-16);
   overflow-y: auto;
+  flex: 1;
+  min-height: 0;
 }
 
 .filter-group {
@@ -1193,6 +1205,7 @@ body.select-mode .card.selected {
 @media (max-width: 767px) {
   .filter-popover {
     position: fixed;
+    top: auto;
     left: 0;
     right: 0;
     bottom: 0;
@@ -1201,7 +1214,9 @@ body.select-mode .card.selected {
     overflow-y: auto;
     overscroll-behavior: contain;
     padding-bottom: env(safe-area-inset-bottom);
-    border-radius: var(--radius-card) var(--radius-card) 0 0;
+    background: var(--color-surface);
+    border-top: var(--border-hairline);
+    border-radius: 16px 16px 0 0;
     box-shadow: 0 -8px 24px rgba(0,0,0,0.14);
     z-index: 4000;
     display: flex;

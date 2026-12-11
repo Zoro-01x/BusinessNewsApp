@@ -64,6 +64,7 @@ const el = {
     filtersBtn: document.getElementById("filtersBtn"),
     selectBtn: document.getElementById("selectBtn"),
     filterPopover: document.getElementById("filterPopover"),
+    filterBackdrop: document.getElementById("filterBackdrop"),
     popoverClose: document.getElementById("popoverClose"),
     subtopicList: document.getElementById("subtopicList"),
     sourceList: document.getElementById("sourceList"),
@@ -881,20 +882,19 @@ function renderFilterOptions() {
 }
 
 function openFilterSheet() {
+    // Both form factors edit a draft copy; nothing applies until Apply.
+    // Closing (X, Esc, backdrop) discards the draft - one behaviour to
+    // learn, on desktop and mobile alike.
+    state.filterSheetOpen = true;
+    renderFilterOptions();
+    el.filterPopover.hidden = false;
+    if (el.filterBackdrop) el.filterBackdrop.hidden = false;
     if (window.innerWidth <= 767) {
-        // Mobile: bottom sheet with draft state
-        state.filterSheetOpen = true;
-        renderFilterOptions();
-        el.filterPopover.hidden = false;
         el.filterPopover.setAttribute("aria-modal", "true");
         setInert(true);
         lockBodyScroll();
-        // Focus first focusable element in sheet
         const firstFocusable = el.filterPopover.querySelector("button, input, [href]");
         if (firstFocusable) firstFocusable.focus();
-    } else {
-        // Desktop: popover (immediate apply)
-        el.filterPopover.hidden = false;
     }
 }
 
@@ -910,6 +910,7 @@ function closeFilterSheet() {
         state.filterSheetOpen = false;
     }
     el.filterPopover.hidden = true;
+    if (el.filterBackdrop) el.filterBackdrop.hidden = true;
     el.filterPopover.removeAttribute("aria-modal");
     setInert(false);
     unlockBodyScroll();
@@ -926,6 +927,7 @@ function applyFilterDraft() {
     state.dateRange = state.filterDraft.dateRange;
     state.filterSheetOpen = false;
     el.filterPopover.hidden = true;
+    if (el.filterBackdrop) el.filterBackdrop.hidden = true;
     el.filterPopover.removeAttribute("aria-modal");
     setInert(false);
     unlockBodyScroll();
@@ -939,12 +941,9 @@ function applyFilterDraft() {
 
 function resetFilterDraft() {
     if (!state.filterSheetOpen) return;
+    // True clear of the choices in the panel (all null/false). Nothing is
+    // applied until Apply; closing without Apply keeps current filters.
     state.filterDraft = createDraftFilterState();
-    state.filterDraft.source = state.source;
-    state.filterDraft.subtopic = state.subtopic;
-    state.filterDraft.unreadOnly = state.unreadOnly;
-    state.filterDraft.savedOnly = state.savedOnly;
-    state.filterDraft.dateRange = state.dateRange;
     renderFilterOptions();
 }
 
@@ -957,11 +956,10 @@ function handleFilterKeydown(e) {
 }
 document.addEventListener("keydown", handleFilterKeydown);
 
-// Backdrop tap closes sheet/popover
-el.filterPopover.addEventListener("click", e => {
-    if (e.target.closest(".popover")) return;
-    closeFilterSheet();
-});
+// Backdrop tap closes sheet/popover (discards the draft)
+if (el.filterBackdrop) {
+    el.filterBackdrop.addEventListener("click", () => closeFilterSheet());
+}
 
 // Filters button: open sheet on mobile, popover on desktop
 el.filtersBtn.addEventListener("click", () => {
@@ -972,39 +970,15 @@ el.filtersBtn.addEventListener("click", () => {
     }
 });
 
-// Reset button: mobile resets draft and keeps sheet open; desktop resets and closes
+// Reset button: clears the choices in the panel (both form factors).
+// Tap Apply afterwards to make the cleared state take effect.
 el.popoverReset.addEventListener("click", () => {
-    if (state.filterSheetOpen) {
-        resetFilterDraft();
-        // Re-render filter option inputs to reflect draft state
-        renderFilterOptions();
-    } else {
-        state.subtopic = null;
-        state.source = null;
-        state.dateRange = null;
-        state.unreadOnly = false;
-        state.savedOnly = false;
-        state.offset = 0;
-        state.done = false;
-        updateURL({ replace: false });
-        el.unreadOnly.checked = false;
-        el.savedOnly.checked = false;
-        fetchStories();
-        el.filterPopover.hidden = true;
-    }
+    resetFilterDraft();
 });
 
-// Apply button: mobile applies draft and closes; desktop applies and closes
+// Apply button: commits the draft, closes, and refetches (both form factors)
 el.popoverApply.addEventListener("click", () => {
-    if (state.filterSheetOpen) {
-        applyFilterDraft();
-    } else {
-        state.offset = 0;
-        state.done = false;
-        updateURL({ replace: false });
-        fetchStories();
-        el.filterPopover.hidden = true;
-    }
+    applyFilterDraft();
 });
 
 /* ---------- Sort control ---------- */

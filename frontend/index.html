@@ -69,11 +69,13 @@
 </div>
 
 <!-- Filter popover (desktop popover, mobile bottom sheet) -->
+<div class="filter-backdrop" id="filterBackdrop" hidden></div>
 <div class="filter-popover" id="filterPopover" hidden role="dialog" aria-modal="true" aria-labelledby="filterPopoverTitle">
   <div class="popover-header">
     <h3 class="popover-title" id="filterPopoverTitle">Filters</h3>
     <button class="icon-btn" id="popoverClose" aria-label="Close filters">×</button>
   </div>
+  <p class="popover-help">Choose filters, then tap Apply. Closing discards changes.</p>
   <div class="popover-body">
     <div class="filter-group">
       <label class="filter-group-title">Subtopic</label>
