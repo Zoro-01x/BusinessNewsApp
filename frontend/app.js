@@ -1295,6 +1295,19 @@ if (el.sideRail) {
 if (el.clearFilters) {
     el.clearFilters.addEventListener("click", () => applyNav("logo"));
 }
+// The static All topic button never had a listener (only the dynamically
+// created topic buttons do); one delegated handler covers it. Dynamic
+// topic buttons keep their own creation-time listeners.
+if (el.railTopics) {
+    el.railTopics.addEventListener("click", e => {
+        if (!e.target.closest('[data-topic="__ALL__"]')) return;
+        state.topic = "__ALL__";
+        state.offset = 0;
+        state.done = false;
+        updateURL({ replace: false });
+        fetchStories();
+    });
+}
 
 /* ---------- Init ---------- */
 (function init() {
