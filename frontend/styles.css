@@ -668,8 +668,8 @@ button {
   display: flex;
   align-items: center;
   gap: var(--space-6);
-  opacity: 0;
-  pointer-events: none;
+  opacity: 0.55;
+  pointer-events: auto;
   transition: opacity var(--motion-fast);
   border-top: var(--border-hairline);
   margin-top: var(--space-4);
