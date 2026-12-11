@@ -76,6 +76,38 @@ export function isDraftDifferent(state, draft) {
   );
 }
 
+// Pure rail navigation: returns a NEW state object, input untouched.
+// "feed"  -> topic All, savedOnly false (search text cleared, as the
+//            existing g-f shortcut and bottom Feed tab already behaved)
+// "saved" -> savedOnly true, topic All (search cleared, same as g-s)
+// "search"-> no filter change (the caller only focuses the search box)
+// "logo"  -> full reset, the same reset the Clear-all chip performs:
+//            topic All, search "", subtopic/source/dateRange null,
+//            unreadOnly and savedOnly false. Unknown navs change nothing.
+export function applyNavSelection(state, nav) {
+  const base = state || {};
+  switch (nav) {
+    case "feed":
+      return { ...base, topic: "__ALL__", savedOnly: false, search: "" };
+    case "saved":
+      return { ...base, topic: "__ALL__", savedOnly: true, search: "" };
+    case "logo":
+      return {
+        ...base,
+        topic: "__ALL__",
+        search: "",
+        subtopic: null,
+        source: null,
+        dateRange: null,
+        unreadOnly: false,
+        savedOnly: false,
+      };
+    case "search":
+    default:
+      return { ...base };
+  }
+}
+
 // Pure sort: returns a NEW array, does not mutate input.
 // Order: "newest" (descending by date) or "oldest" (ascending).
 // Missing dates sort last in both orders.

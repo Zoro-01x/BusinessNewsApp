@@ -16,6 +16,7 @@ import {
   resetDraftFilter,
   isDraftDifferent,
   sortStories,
+  applyNavSelection,
 } from "../lib/filters.mjs";
 import { parseURL, serializeURL, roundTrip } from "../lib/url.mjs";
 import { MAX_READ_IDS, applyReadIdCap, markGroupRead } from "../lib/storage.mjs";
@@ -1533,6 +1534,56 @@ ok("styles.css height chain constrains the feed scroller", () => {
   assert.match(ruleBody(".app-shell"), /height:\s*100vh/);
   assert.match(ruleBody(".app-shell"), /height:\s*100dvh/);
   assert.match(ruleBody(".feed"), /overflow-y:\s*auto/);
+});
+
+/* ---------- KESTREL-55 COMMIT 2: rail navigation ---------- */
+const navFixture = () => ({
+  topic: "markets-investing",
+  subtopic: "fintech",
+  source: "Fortune",
+  dateRange: "7d",
+  unreadOnly: true,
+  savedOnly: true,
+  search: "nvidia",
+  sort: "oldest",
+});
+
+ok("applyNavSelection feed and saved set topic and savedOnly", () => {
+  const feed = applyNavSelection(navFixture(), "feed");
+  assert.equal(feed.topic, "__ALL__");
+  assert.equal(feed.savedOnly, false);
+  assert.equal(feed.search, "");
+  assert.equal(feed.subtopic, "fintech");
+  const saved = applyNavSelection(navFixture(), "saved");
+  assert.equal(saved.topic, "__ALL__");
+  assert.equal(saved.savedOnly, true);
+  assert.equal(saved.search, "");
+  assert.equal(saved.dateRange, "7d");
+});
+
+ok("applyNavSelection search changes nothing and logo resets all filters", () => {
+  const start = navFixture();
+  assert.deepEqual(applyNavSelection(start, "search"), start);
+  const logo = applyNavSelection(start, "logo");
+  assert.equal(logo.topic, "__ALL__");
+  assert.equal(logo.search, "");
+  assert.equal(logo.subtopic, null);
+  assert.equal(logo.source, null);
+  assert.equal(logo.dateRange, null);
+  assert.equal(logo.unreadOnly, false);
+  assert.equal(logo.savedOnly, false);
+  assert.equal(logo.sort, "oldest");
+});
+
+ok("applyNavSelection is immutable and idempotent", () => {
+  const start = navFixture();
+  const snapshot = JSON.stringify(start);
+  for (const nav of ["feed", "saved", "search", "logo"]) {
+    const once = applyNavSelection(start, nav);
+    assert.notEqual(once, start);
+    assert.deepEqual(applyNavSelection(once, nav), once);
+  }
+  assert.equal(JSON.stringify(start), snapshot);
 });
 
 /* ---------- summary ---------- */

@@ -10,6 +10,7 @@ import {
     resetDraftFilter,
     isDraftDifferent,
     sortStories,
+    applyNavSelection,
 } from "./lib/filters.mjs";
 import { parseURL, serializeURL } from "./lib/url.mjs";
 import { MAX_READ_IDS, applyReadIdCap } from "./lib/storage.mjs";
@@ -1162,8 +1163,8 @@ document.addEventListener("keydown", e => {
     if (ggMode) {
         clearTimeout(ggTimer);
         ggMode = false;
-        if (e.key === "f") { clearCursor(); state.savedOnly = false; state.topic = "__ALL__"; state.search = ""; updateURL({ replace: true }); el.searchBox.value = ""; fetchStories(); return; }
-        if (e.key === "s") { clearCursor(); state.savedOnly = true; state.topic = "__ALL__"; state.search = ""; updateURL({ replace: true }); el.searchBox.value = ""; fetchStories(); return; }
+        if (e.key === "f") { applyNav("feed"); return; }
+        if (e.key === "s") { applyNav("saved"); return; }
         return;
     }
     if (e.key === "g") {
@@ -1205,6 +1206,42 @@ document.addEventListener("keydown", e => {
     if (e.key === "u" && s) { toggleRead(id); renderCard(id); return; }
 });
 
+/* ---------- Rail navigation (KESTREL-55 COMMIT 2) ---------- */
+function syncRailNav(nav) {
+    if (!el.sideRail) return;
+    el.sideRail.querySelectorAll("[data-nav]").forEach(btn => {
+        const active = btn.dataset.nav === nav;
+        btn.classList.toggle("active", active);
+        btn.setAttribute("aria-pressed", active ? "true" : "false");
+    });
+}
+
+function applyNav(nav) {
+    if (nav === "search") {
+        syncRailNav("search");
+        if (el.searchBox) el.searchBox.focus();
+        return;
+    }
+    const next = applyNavSelection(state, nav);
+    state.topic = next.topic;
+    state.search = next.search;
+    state.subtopic = next.subtopic;
+    state.source = next.source;
+    state.dateRange = next.dateRange;
+    state.unreadOnly = next.unreadOnly;
+    state.savedOnly = next.savedOnly;
+    state.offset = 0;
+    state.done = false;
+    clearCursor();
+    if (el.searchBox) el.searchBox.value = state.search;
+    if (el.unreadOnly) el.unreadOnly.checked = state.unreadOnly;
+    if (el.savedOnly) el.savedOnly.checked = state.savedOnly;
+    syncRailNav(nav === "logo" ? "feed" : nav);
+    updateURL({ replace: true });
+    if (window.innerWidth <= 767 && el.sideRail) el.sideRail.style.transform = "translateX(-100%)";
+    fetchStories();
+}
+
 /* ---------- Menu / rail toggle ---------- */
 el.menuBtn.addEventListener("click", () => {
     if (window.innerWidth <= 767) {
@@ -1218,6 +1255,20 @@ el.menuBtn.addEventListener("click", () => {
         saveRailCollapse();
     }
 });
+
+// Rail Feed/Saved/Search buttons and the logo had no handlers before
+// KESTREL-55; one delegated listener on the rail wires them all. The
+// Clear-all chip button was likewise dead and gets the logo reset.
+if (el.sideRail) {
+    el.sideRail.addEventListener("click", e => {
+        const navBtn = e.target.closest("[data-nav]");
+        if (navBtn) { applyNav(navBtn.dataset.nav); return; }
+        if (e.target.closest("#logo")) { e.preventDefault(); applyNav("logo"); }
+    });
+}
+if (el.clearFilters) {
+    el.clearFilters.addEventListener("click", () => applyNav("logo"));
+}
 
 /* ---------- Init ---------- */
 (function init() {
@@ -1272,25 +1323,8 @@ el.menuBtn.addEventListener("click", () => {
             const tab = btn.dataset.tab;
             el.bottomTabBar.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
             btn.classList.add("active");
-            if (tab === "feed") {
-                state.savedOnly = false;
-                state.topic = "__ALL__";
-                state.search = "";
-                state.offset = 0;
-                state.done = false;
-                updateURL({ replace: true });
-                if (el.searchBox) el.searchBox.value = "";
-                fetchStories();
-            } else if (tab === "saved") {
-                state.savedOnly = true;
-                state.topic = "__ALL__";
-                state.search = "";
-                state.offset = 0;
-                state.done = false;
-                updateURL({ replace: true });
-                fetchStories();
-            } else if (tab === "search") {
-                if (el.searchBox) el.searchBox.focus();
+            if (tab === "feed" || tab === "saved" || tab === "search") {
+                applyNav(tab);
             } else if (tab === "menu") {
                 if (el.menuBtn) el.menuBtn.click();
             }
