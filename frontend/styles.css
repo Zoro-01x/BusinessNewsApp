@@ -764,15 +764,20 @@ button {
    DayHeader
    ========================================================================== */
 .day-header {
+  /* Small floating pill pinned to the feed's right edge while scrolling:
+     keeps the current date visible without a full-width bar sitting
+     across the reading path (Sam, 11 Dec). */
   position: sticky;
-  top: 0;
+  top: var(--space-12);
   z-index: 50;
+  align-self: flex-end;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: var(--space-12) var(--space-16);
+  padding: var(--space-4) var(--space-12);
   background: var(--color-surface);
-  border-bottom: var(--border-hairline);
+  border: var(--border-hairline);
+  border-radius: var(--radius-pill);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
   font-size: var(--scale-12);
   font-weight: 600;
   text-transform: uppercase;
