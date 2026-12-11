@@ -226,9 +226,9 @@ async def get_stories(
                     "(" + " + ".join(matched_exprs) + ") * 10 + (" + " + ".join(weighted_exprs) + ")"
                 )
 
-        order_sql = ""
+        order_sql = " ORDER BY "
         if relevance_expr:
-            order_sql += f" ORDER BY ({relevance_expr}) DESC,"
+            order_sql += f"({relevance_expr}) DESC, "
         order_sql += (
             " COALESCE(NULLIF(story_sort_datetime(published_at), ''), "
             "story_sort_datetime(created_at)) DESC, id DESC LIMIT ? OFFSET ?"
