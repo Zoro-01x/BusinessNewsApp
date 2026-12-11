@@ -47,7 +47,7 @@ function dateOf(item) {
  * The rule for which stories are shown, and in which order:
  *   1. top term clusters first — a story holding at least one hub term ranks
  *      above every story without one; among hub stories the higher
- *      best hub score (matchedCount x idf) wins (termScoreOf)
+ *      best hub score (matchedCount x ln(lift)) wins (termScoreOf)
  *   2. relevance of the match field, ascending (headline match, then summary-only, then unknown)
  *   3. recency, descending (later date first; a story without a parsable date goes last)
  *   4. story id, ascending

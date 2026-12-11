@@ -30,6 +30,7 @@ import {
   COVERAGE_NOTE,
   TERM_STOPWORDS,
   TERM_TOP_COUNT,
+  TERM_MIN_LIFT,
   entityTermExclusions,
   candidateTerms,
   buildTermThemes,
@@ -1243,7 +1244,8 @@ ok("stopwords, short words and numbers are never terms", () => {
   assert.ok(TERM_STOPWORDS.has("year"));
   assert.ok(TERM_STOPWORDS.has("report"));
   assert.ok(terms.has("chip"));
-  assert.ok(terms.has("export controls"));
+  // KESTREL-54 plural merge: "controls" builds the term "control".
+  assert.ok(terms.has("export control"));
 });
 
 ok("the entity name and its aliases are never terms", () => {
@@ -1266,7 +1268,8 @@ ok("top-8 term hubs are deterministic with alphabetical ties", () => {
     story(451 + i * 3, { headline: "Nvidia " + w }),
     story(452 + i * 3, { headline: "Nvidia " + w }),
   ]);
-  const corpus = [...pairStories, ...termFiller(90, 490)];
+  // KESTREL-54: 200 fillers so lift clears 4 - (3/36) / (3/236) = 6.56.
+  const corpus = [...pairStories, ...termFiller(200, 490)];
   const snapshot = JSON.stringify(pairStories);
   const themes = buildTermThemes(pairStories, { corpus, term: "Nvidia" });
   assert.equal(TERM_TOP_COUNT, 8);
@@ -1363,9 +1366,12 @@ ok("hub score lets a frequent term outrank a rarer term", () => {
   const alpha = themes.hubs.find((h) => h.term === "alphaterm");
   const bravo = themes.hubs.find((h) => h.term === "bravoterm");
   assert.ok(alpha && bravo);
-  // alphaterm: idf ln(2000/100) = 3.00 in 8 stories, score 24.00.
-  // bravoterm: idf ln(2000/5) = 5.99 in 3 stories, score 17.97.
+  // alphaterm: idf ln(2000/100) = 3.00 in 8 stories, lift (8/20)/(100/2000) = 8,
+  // score 8 x ln(8) = 16.64. bravoterm: idf ln(2000/5) = 5.99 in 3 stories,
+  // lift (3/20)/(5/2000) = 60, score 3 x ln(60) = 12.28. Order unchanged.
   assert.ok(alpha.idf < bravo.idf);
+  assert.equal(alpha.lift, 8);
+  assert.equal(bravo.lift, 60);
   assert.ok(alpha.score > bravo.score);
   assert.deepEqual(themes.hubs.slice(0, 2).map((h) => h.term), ["alphaterm", "bravoterm"]);
 });
@@ -1386,14 +1392,16 @@ ok("subsumption keeps the phrase over identical singles and the best overlapping
     ...["surge", "plunge", "rally"].map((w, i) => story(840 + i, { headline: "Nvidia open market committee " + w })),
     ...["earnings", "dividend", "buyback", "lawsuit", "factory"].map((w, i) => story(843 + i, { headline: "Nvidia " + w })),
   ];
+  // KESTREL-54: corpus of 1000 keeps both phrases above the lift floor
+  // (open market lift (3/8)/(20/1000) = 18.75) while idf still differs.
   const corpus = [
     ...matchedStories,
     ...termFiller(17, 848, "Open market unrelated"),
-    ...termFiller(75, 865, "Unrelated filler"),
+    ...termFiller(975, 865, "Unrelated filler"),
   ];
   const themes = buildTermThemes(matchedStories, { corpus, term: "Nvidia" });
-  // "open market" (idf ln(100/20) = 1.61) and "market committee"
-  // (idf ln(100/3) = 3.51) share the same matched stories and overlap:
+  // "open market" (idf ln(1000/20) = 3.91) and "market committee"
+  // (idf ln(1000/3) = 5.81) share the same matched stories and overlap:
   // only the higher-idf phrase survives, and its words do not survive alone.
   assert.ok(themes.terms.some((t) => t.term === "market committee"));
   assert.equal(themes.terms.some((t) => t.term === "open market"), false);
@@ -1435,6 +1443,81 @@ ok("a term link outranks a stronger taxonomy-only link in the top 3", () => {
   // links (idf ln(100/3) = 3.51), yet the tier order kept the term links.
   assert.ok(taxonomyLinks[0].taxonomyStrength > termLinks[0].termStrength);
   assert.match(termLinks[0].reason, /both mention 'megaspeed'/);
+});
+
+/* ---------- KESTREL-54 tuning round 2 ---------- */
+ok("lift drops a frequent generic term and keeps a specific one (hand-checked numbers)", () => {
+  const matchedStories = [
+    ...Array.from({ length: 4 }, (_, i) => story(900 + i, { headline: "Nvidia specificword" })),
+    ...Array.from({ length: 6 }, (_, i) => story(904 + i, { headline: "Nvidia genericword" })),
+    ...["earnings", "dividend", "buyback", "lawsuit", "factory", "software", "battery", "shipment", "quarterly", "turnover"].map((w, i) =>
+      story(910 + i, { headline: "Nvidia " + w })
+    ),
+  ];
+  const corpus = [
+    ...matchedStories,
+    ...termFiller(24, 920, "Genericword unrelated"),
+    ...termFiller(156, 950, "Unrelated filler"),
+  ];
+  const themes = buildTermThemes(matchedStories, { corpus, term: "Nvidia" });
+  assert.equal(TERM_MIN_LIFT, 4);
+  assert.equal(themes.corpusSize, 200);
+  // genericword: matched share 6/20 = 0.30, corpus share 30/200 = 0.15,
+  // lift = 2.0 (idf ln(200/30) = 1.90 clears the idf floor, lift drops it).
+  assert.equal(themes.terms.some((t) => t.term === "genericword"), false);
+  // specificword: matched share 4/20 = 0.20, corpus share 4/200 = 0.02,
+  // lift = 10, score = 4 x ln(10) = 9.21.
+  const specific = themes.hubs.find((h) => h.term === "specificword");
+  assert.ok(specific);
+  assert.equal(specific.lift, 10);
+  assert.equal(specific.score, 9.21);
+});
+
+ok("extended stopwords are never terms (weekdays, months, generic words)", () => {
+  const terms = candidateTerms(
+    story(930, {
+      headline: "Nvidia monday january company business never ended agreement expected raise increase lower demand week companies",
+      summary_60: "tuesday december wednesday november",
+    }),
+    entityTermExclusions({ term: "Nvidia" })
+  );
+  for (const bad of ["monday", "tuesday", "wednesday", "january", "december", "company", "companies", "business", "never", "ended", "agreement", "expected", "raise", "increase", "lower", "demand", "week"]) {
+    assert.equal(terms.has(bad), false, bad + " must not be a term");
+  }
+  for (const word of ["monday", "december", "company", "business", "never", "expected", "demand", "week"]) {
+    assert.ok(TERM_STOPWORDS.has(word), word + " must be in TERM_STOPWORDS");
+  }
+});
+
+ok("plural merge turns chips and chip into one term; ss/us/is words stay whole", () => {
+  const terms = candidateTerms(
+    story(931, { headline: "Nvidia chips chip glass status business", summary_60: "Nothing else" }),
+    entityTermExclusions({ term: "Nvidia" })
+  );
+  assert.ok(terms.has("chip"));
+  assert.equal(terms.has("chips"), false);
+  assert.ok(terms.has("glass"));
+  assert.ok(terms.has("status"));
+  // "business" ends in ss so it stays whole - and is a stopword, so no term either way.
+  assert.equal(terms.has("busines"), false);
+  assert.equal(terms.has("business"), false);
+
+  const matchedStories = [
+    story(932, { headline: "Nvidia chips surge" }),
+    story(933, { headline: "Nvidia chip plunge" }),
+    story(934, { headline: "Nvidia chips rally" }),
+    ...["earnings", "dividend", "buyback", "lawsuit", "factory", "software", "battery"].map((w, i) =>
+      story(935 + i, { headline: "Nvidia " + w })
+    ),
+  ];
+  const themes = buildTermThemes(matchedStories, {
+    corpus: [...matchedStories, ...termFiller(90, 950)],
+    term: "Nvidia",
+  });
+  const chip = themes.terms.find((t) => t.term === "chip");
+  assert.ok(chip);
+  assert.equal(chip.matchedCount, 3);
+  assert.equal(themes.terms.some((t) => t.term === "chips"), false);
 });
 
 /* ---------- summary ---------- */

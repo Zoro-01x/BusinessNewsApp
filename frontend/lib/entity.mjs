@@ -295,6 +295,13 @@ export const TERM_STOPWORDS = new Set([
   "what", "when", "where", "which", "while", "who", "whom", "whose", "why",
   "will", "with", "without", "would", "year", "years", "report", "reports",
   "reported", "reporting",
+  // KESTREL-54 extension: weekday and month names, plus generic words that
+  // kept surfacing as hubs in the real-data runs. No story-specific words.
+  "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
+  "january", "february", "march", "april", "may", "june", "july", "august",
+  "september", "october", "november", "december",
+  "company", "companies", "business", "never", "ended", "agreement",
+  "expected", "raise", "increase", "lower", "demand", "week",
 ]);
 
 // A term word must be at least this many letters long and contain no digits.
@@ -313,11 +320,19 @@ export const TERM_MAX_SHARE = 0.4;
 // Formula: idf(term) = ln(N / df), where N is the number of stories in the
 // full fetched corpus (passed in by the caller) and df is the number of
 // corpus stories containing the term.
-// Hub score (KESTREL-53 tuning) = matchedCount x idf: a term in many
-// matched stories can outrank a rarer term seen in only a few.
 export const TERM_MIN_IDF = 1.5;
 
-// The top TERM_TOP_COUNT kept terms (score = matchedCount x idf descending,
+// Lift (KESTREL-54 tuning) measures how much more concentrated a term is in
+// the matched set than in the whole corpus:
+//   lift = (matchedCount / matchedTotal) / (df / corpusSize)
+// A term whose lift is below TERM_MIN_LIFT is dropped, however frequent it
+// is in the matched set - that is what removes generic words like "company".
+export const TERM_MIN_LIFT = 4;
+
+// Hub score (KESTREL-54) = matchedCount x ln(lift): frequent AND specific
+// terms rank highest; frequent-but-generic terms are filtered by lift first.
+
+// The top TERM_TOP_COUNT kept terms (score = matchedCount x ln(lift) descending,
 // then matchedCount descending, then term alphabetical) become the hubs.
 export const TERM_TOP_COUNT = 8;
 
@@ -339,7 +354,11 @@ export function entityTermExclusions(options = {}) {
     const tokens = tokenizeText(value);
     if (!tokens.length) continue;
     excluded.add(tokens.join(" "));
-    for (const token of tokens) excluded.add(token);
+    excluded.add(tokens.map((t) => singularizeTermToken(t)).join(" "));
+    for (const token of tokens) {
+      excluded.add(token);
+      excluded.add(singularizeTermToken(token));
+    }
   }
   return excluded;
 }
@@ -355,11 +374,21 @@ function cleanTermToken(token) {
   return token.replace(/^[^a-z0-9]+/, "").replace(/[^a-z0-9]+$/, "");
 }
 
+// Simple plural merge so "chips" and "chip" build one term. Words ending
+// in "ss", "us" or "is" are skipped, so "business", "status" and "glass"
+// stay whole.
+function singularizeTermToken(token) {
+  if (/(ss|us|is)$/.test(token)) return token;
+  if (token.endsWith("ies") && token.length > 4) return token.slice(0, -3) + "y";
+  if (token.endsWith("s")) return token.slice(0, -1);
+  return token;
+}
+
 export function candidateTerms(story, exclusions = new Set()) {
   const terms = new Set();
   if (!story) return terms;
   for (const field of TEXT_MATCH_FIELDS) {
-    const tokens = tokenizeText(story[field]).map(cleanTermToken).filter(Boolean);
+    const tokens = tokenizeText(story[field]).map(cleanTermToken).map(singularizeTermToken).filter(Boolean);
     for (const token of tokens) {
       if (isTermWord(token) && !exclusions.has(token)) terms.add(token);
     }
@@ -380,10 +409,11 @@ export function candidateTerms(story, exclusions = new Set()) {
  *
  * `corpus` is the full fetched corpus, passed in by the caller; a term's
  * idf is ln(N / df) with N = corpus size and df = corpus stories containing
- * the term, and its hub score is matchedCount x idf. A term is kept only
- * when all three thresholds hold: at least TERM_MIN_STORIES matched stories
- * contain it, at most TERM_MAX_SHARE of the matched stories contain it, and
- * its idf exceeds TERM_MIN_IDF. Subsumption then drops a single word whose
+ * the term. Its lift is (matchedCount / matchedTotal) / (df / corpusSize)
+ * and its hub score is matchedCount x ln(lift). A term is kept only when
+ * all thresholds hold: at least TERM_MIN_STORIES matched stories contain
+ * it, at most TERM_MAX_SHARE of the matched stories contain it, its idf
+ * exceeds TERM_MIN_IDF, and its lift is at least TERM_MIN_LIFT. Subsumption then drops a single word whose
  * matched story set is identical to a phrase containing it, and drops the
  * weaker of two overlapping phrases with identical story sets (higher idf
  * wins, ties alphabetical). The top TERM_TOP_COUNT kept terms (score desc,
@@ -425,9 +455,13 @@ export function buildTermThemes(matched, options = {}) {
     const share = total ? count / total : 0;
     const termDf = df.get(t) || 0;
     const idf = corpusSize > 0 && termDf > 0 ? Math.log(corpusSize / termDf) : 0;
+    const lift = total > 0 && corpusSize > 0 && termDf > 0
+      ? (count / total) / (termDf / corpusSize)
+      : 0;
     if (count < TERM_MIN_STORIES) continue;
     if (share > TERM_MAX_SHARE) continue;
     if (idf <= TERM_MIN_IDF) continue;
+    if (lift < TERM_MIN_LIFT) continue;
     const ex = example.get(t);
     kept.push({
       term: t,
@@ -436,8 +470,9 @@ export function buildTermThemes(matched, options = {}) {
       corpusDf: termDf,
       corpusSize,
       idf: Math.round(idf * 1000) / 1000,
+      lift: Math.round(lift * 1000) / 1000,
       weight: Math.round(idf * 100) / 100,
-      score: Math.round(count * idf * 100) / 100,
+      score: Math.round(count * Math.log(lift) * 100) / 100,
       exampleId: ex.id,
       exampleHeadline: ex.headline,
     });
