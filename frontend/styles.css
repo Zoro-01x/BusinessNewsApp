@@ -514,6 +514,7 @@ button {
 }
 .filter-option:hover { background: var(--color-bg); }
 .filter-option input { accent-color: var(--color-accent); }
+.filter-count { margin-left: auto; color: var(--color-tertiary); font-size: var(--scale-12); }
 
 .popover-foot {
   display: flex;

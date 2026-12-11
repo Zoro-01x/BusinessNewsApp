@@ -17,6 +17,7 @@ import {
   isDraftDifferent,
   sortStories,
   applyNavSelection,
+  subtopicOptions,
 } from "../lib/filters.mjs";
 import { parseURL, serializeURL, roundTrip } from "../lib/url.mjs";
 import { MAX_READ_IDS, applyReadIdCap, markGroupRead } from "../lib/storage.mjs";
@@ -1573,6 +1574,32 @@ ok("applyNavSelection search changes nothing and logo resets all filters", () =>
   assert.equal(logo.unreadOnly, false);
   assert.equal(logo.savedOnly, false);
   assert.equal(logo.sort, "oldest");
+});
+
+ok("subtopicOptions prefers the full industries list with counts, sorted by name", () => {
+  const industries = [
+    { slug: "tariff-cross-border-cost", name: "Tariff & Cross-Border Cost", story_count: 81 },
+    { slug: "borrowing-cost-credit-access", name: "Borrowing Cost & Credit Access", story_count: 90 },
+  ];
+  const stories = [{ industry_slug: "borrowing-cost-credit-access", industry_name: "Borrowing Cost & Credit Access" }];
+  assert.deepEqual(subtopicOptions(industries, stories), [
+    { slug: "borrowing-cost-credit-access", name: "Borrowing Cost & Credit Access", count: 90 },
+    { slug: "tariff-cross-border-cost", name: "Tariff & Cross-Border Cost", count: 81 },
+  ]);
+});
+
+ok("subtopicOptions falls back to loaded stories and dedupes by slug", () => {
+  const stories = [
+    { industry_slug: "input-cost-margin-squeeze", industry_name: "Input Cost & Margin Squeeze" },
+    { industry_slug: "input-cost-margin-squeeze", industry_name: "Input Cost & Margin Squeeze" },
+    { industry_slug: "sanctions-country-exposure", industry_name: "Sanctions & Country Exposure" },
+    {},
+  ];
+  assert.deepEqual(subtopicOptions([], stories), [
+    { slug: "input-cost-margin-squeeze", name: "Input Cost & Margin Squeeze", count: null },
+    { slug: "sanctions-country-exposure", name: "Sanctions & Country Exposure", count: null },
+  ]);
+  assert.deepEqual(subtopicOptions(null, null), []);
 });
 
 ok("applyNavSelection is immutable and idempotent", () => {

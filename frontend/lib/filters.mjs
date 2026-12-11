@@ -108,6 +108,31 @@ export function applyNavSelection(state, nav) {
   }
 }
 
+// Subcategory (industry) options for the filter panel: one option per slug
+// with its pretty name and approved-story count, sorted by name. Prefers the
+// full list from GET /industries; falls back to deriving options from the
+// loaded stories when that list is unavailable/empty.
+export function subtopicOptions(industries, stories) {
+  const bySlug = new Map();
+  const add = (slug, name, count) => {
+    if (slug && !bySlug.has(slug)) {
+      bySlug.set(slug, { slug, name: name || slug, count: count ?? null });
+    }
+  };
+  for (const ind of Array.isArray(industries) ? industries : []) {
+    if (ind) add(ind.slug, ind.name, ind.story_count);
+  }
+  if (bySlug.size === 0) {
+    for (const s of Array.isArray(stories) ? stories : []) {
+      if (!s) continue;
+      const slugs = Array.isArray(s.industry_slug) ? s.industry_slug : (s.industry_slug ? [s.industry_slug] : []);
+      const names = Array.isArray(s.industry_name) ? s.industry_name : (s.industry_name ? [s.industry_name] : []);
+      slugs.forEach((slug, i) => add(slug, names[i] || slug, null));
+    }
+  }
+  return [...bySlug.values()].sort((a, b) => String(a.name).localeCompare(String(b.name)));
+}
+
 // Pure sort: returns a NEW array, does not mutate input.
 // Order: "newest" (descending by date) or "oldest" (ascending).
 // Missing dates sort last in both orders.

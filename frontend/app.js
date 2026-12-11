@@ -11,6 +11,7 @@ import {
     isDraftDifferent,
     sortStories,
     applyNavSelection,
+    subtopicOptions,
 } from "./lib/filters.mjs";
 import { parseURL, serializeURL } from "./lib/url.mjs";
 import { MAX_READ_IDS, applyReadIdCap } from "./lib/storage.mjs";
@@ -37,6 +38,7 @@ const state = {
     readIds: new Set(),
     stories: [],
     categories: [],
+    industries: [],
     sources: [],
     cursorIndex: null,
     selectMode: false,
@@ -210,6 +212,13 @@ async function fetchCategories() {
     } catch { state.categories = []; }
 }
 
+async function fetchIndustries() {
+    try {
+        state.industries = await api("/industries");
+        renderSubtopics();
+    } catch { state.industries = []; }
+}
+
 async function fetchStories() {
     // Latest-wins: an immediate fetch (topic/nav/chip/filter) supersedes any
     // pending debounced search fetch, and a slower older response can no
@@ -225,6 +234,7 @@ async function fetchStories() {
 
     let url = "/stories?limit=" + PAGE_SIZE + "&offset=" + reqOffset;
     if (state.topic && state.topic !== "__ALL__") url += "&categories=" + encodeURIComponent(state.topic);
+    if (state.subtopic) url += "&industries=" + encodeURIComponent(state.subtopic);
     if (state.search) url += "&q=" + encodeURIComponent(state.search);
 
     let applied = false;
@@ -320,6 +330,23 @@ function renderChips() {
     if (state.topic && state.topic !== "__ALL__") {
         const c = state.categories.find(x => x.slug === state.topic);
         add(c ? c.name : state.topic, () => { state.topic = "__ALL__"; state.offset = 0; state.done = false; updateURL({ replace: false }); fetchStories(); });
+    }
+    if (state.subtopic) {
+        const ind = (state.industries || []).find(x => x.slug === state.subtopic);
+        add(ind ? ind.name : state.subtopic, () => { state.subtopic = null; state.offset = 0; state.done = false; updateURL({ replace: false }); renderFilterOptions(); fetchStories(); });
+    }
+    if (state.source) {
+        add(state.source, () => { state.source = null; state.offset = 0; state.done = false; updateURL({ replace: false }); renderFilterOptions(); fetchStories(); });
+    }
+    if (state.dateRange) {
+        const dateLabels = { today: "Today", "7d": "Last 7 days", "30d": "Last 30 days", custom: "Custom date" };
+        add(dateLabels[state.dateRange] || state.dateRange, () => { state.dateRange = null; state.offset = 0; state.done = false; updateURL({ replace: false }); renderFilterOptions(); fetchStories(); });
+    }
+    if (state.unreadOnly) {
+        add("Unread only", () => { state.unreadOnly = false; if (el.unreadOnly) el.unreadOnly.checked = false; state.offset = 0; state.done = false; updateURL({ replace: false }); fetchStories(); });
+    }
+    if (state.savedOnly) {
+        add("Saved only", () => { state.savedOnly = false; if (el.savedOnly) el.savedOnly.checked = false; state.offset = 0; state.done = false; updateURL({ replace: false }); fetchStories(); });
     }
     if (state.search) {
         add(state.search, () => { state.search = ""; state.offset = 0; state.done = false; updateURL({ replace: true }); fetchStories(); el.searchBox.value = ""; });
@@ -1010,24 +1037,25 @@ el.sortOldest.addEventListener("click", () => {
 
 function renderSubtopics() {
     if (!el.subtopicList) return;
-    // One option per subtopic slug, labelled with its pretty name - never
-    // both the name and the raw slug as separate choices.
-    const bySlug = new Map();
-    for (const s of state.stories) {
-        const slugs = Array.isArray(s.industry_slug) ? s.industry_slug : (s.industry_slug ? [s.industry_slug] : []);
-        const names = Array.isArray(s.industry_name) ? s.industry_name : (s.industry_name ? [s.industry_name] : []);
-        slugs.forEach((slug, i) => {
-            if (!bySlug.has(slug)) bySlug.set(slug, names[i] || slug);
-        });
-    }
+    // Full subcategory list from GET /industries (name + story count per
+    // slug), falling back to the loaded stories until it arrives.
     el.subtopicList.replaceChildren();
-    for (const slug of [...bySlug.keys()].sort((a, b) => String(bySlug.get(a)).localeCompare(String(bySlug.get(b))))) {
+    const allLabel = document.createElement("label");
+    allLabel.className = "filter-option";
+    allLabel.innerHTML = '<input type="radio" name="subtopic" value="">All subtopics';
+    allLabel.addEventListener("click", () => {
+        if (state.filterSheetOpen) state.filterDraft.subtopic = null;
+        else state.subtopic = null;
+    });
+    el.subtopicList.appendChild(allLabel);
+    for (const opt of subtopicOptions(state.industries, state.stories)) {
         const label = document.createElement("label");
         label.className = "filter-option";
-        label.innerHTML = '<input type="radio" name="subtopic" value="' + esc(slug) + '">' + esc(bySlug.get(slug));
+        label.innerHTML = '<input type="radio" name="subtopic" value="' + esc(opt.slug) + '">' + esc(opt.name)
+            + (opt.count != null ? '<span class="filter-count">' + opt.count + "</span>" : "");
         label.addEventListener("click", () => {
-            if (state.filterSheetOpen) state.filterDraft.subtopic = slug;
-            else state.subtopic = slug;
+            if (state.filterSheetOpen) state.filterDraft.subtopic = opt.slug;
+            else state.subtopic = opt.slug;
         });
         el.subtopicList.appendChild(label);
     }
@@ -1386,5 +1414,6 @@ if (el.railTopics) {
     });
 
     fetchCategories();
+    fetchIndustries();
     fetchStories();
 })();
