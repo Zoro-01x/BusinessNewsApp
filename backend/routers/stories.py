@@ -192,21 +192,49 @@ async def get_stories(
             )
             params.append(impact)
 
+        # Relevance ranking for free-text search (Sam, 11 Dec: OR + recency
+        # put unrelated newest matches first, e.g. a promo page for
+        # "interest rates"). Candidates still match ANY word, but ORDER BY
+        # ranks by matched-word count first (all-words matches lead), then
+        # headline/summary/source hits (headline weighted double), then
+        # recency. Score = matchedWords * 10 + weighted hits.
+        relevance_params: list = []
+        relevance_expr = None
         if q:
             words = [w for w in q.strip().split() if len(w) >= 2]
             if words:
                 conds = []
+                matched_exprs = []
+                weighted_exprs = []
                 for w in words:
                     conds.append(
                         "(word_match(headline, ?) OR word_match(summary_60, ?) OR word_match(source_name, ?))"
                     )
                     params.extend([w, w, w])
+                    matched_exprs.append(
+                        "(CASE WHEN word_match(headline, ?) OR word_match(summary_60, ?) "
+                        "OR word_match(source_name, ?) THEN 1 ELSE 0 END)"
+                    )
+                    weighted_exprs.append(
+                        "(CASE WHEN word_match(headline, ?) THEN 2 ELSE 0 END "
+                        "+ CASE WHEN word_match(summary_60, ?) THEN 1 ELSE 0 END "
+                        "+ CASE WHEN word_match(source_name, ?) THEN 1 ELSE 0 END)"
+                    )
+                    relevance_params.extend([w, w, w, w, w, w])
                 query += " AND (" + " OR ".join(conds) + ")"
+                relevance_expr = (
+                    "(" + " + ".join(matched_exprs) + ") * 10 + (" + " + ".join(weighted_exprs) + ")"
+                )
 
-        query += (
-            " ORDER BY COALESCE(NULLIF(story_sort_datetime(published_at), ''), "
+        order_sql = ""
+        if relevance_expr:
+            order_sql += f" ORDER BY ({relevance_expr}) DESC,"
+        order_sql += (
+            " COALESCE(NULLIF(story_sort_datetime(published_at), ''), "
             "story_sort_datetime(created_at)) DESC, id DESC LIMIT ? OFFSET ?"
         )
+        query += order_sql
+        params.extend(relevance_params)
         params.extend([limit, offset])
 
         rows = conn.execute(query, params).fetchall()
