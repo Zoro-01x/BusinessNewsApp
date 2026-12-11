@@ -424,13 +424,14 @@ function cardHTML(s) {
         (rt ? '<span class="card-divider">·</span><span class="card-reading">' + esc(rt) + "</span>" : "") +
         (category ? '<span class="card-divider">·</span><span class="card-category">' + esc(category) + "</span>" : "") +
         selectCheckbox +
-        image +
         '</div>' +
+        '<div class="card-body"><div class="card-text">' +
         '<h2 class="card-headline' + (isRead ? " read" : "") + '">' +
         (isRead ? "" : '<span class="unread-dot" aria-hidden="true"></span>') +
         esc(s.headline) +
         '</h2>' +
         (s.summary_60 ? '<p class="card-excerpt">' + esc(cleanText(s.summary_60)) + "</p>" : "") +
+        '</div>' + image + '</div>' +
         '<div class="card-actions">' +
         '<button class="action-btn" data-action="save" data-id="' + s.id + '" aria-label="' + (isBookmarked ? "Unsave" : "Save") + '">' +
         '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4h12v17l-6-4-6 4z"/></svg>' +
