@@ -1010,16 +1010,21 @@ el.sortOldest.addEventListener("click", () => {
 
 function renderSubtopics() {
     if (!el.subtopicList) return;
-    const set = new Set();
+    // One option per subtopic slug, labelled with its pretty name - never
+    // both the name and the raw slug as separate choices.
+    const bySlug = new Map();
     for (const s of state.stories) {
-        if (s.industry_slug) set.add(s.industry_slug);
-        if (s.industry_name) set.add(s.industry_name);
+        const slugs = Array.isArray(s.industry_slug) ? s.industry_slug : (s.industry_slug ? [s.industry_slug] : []);
+        const names = Array.isArray(s.industry_name) ? s.industry_name : (s.industry_name ? [s.industry_name] : []);
+        slugs.forEach((slug, i) => {
+            if (!bySlug.has(slug)) bySlug.set(slug, names[i] || slug);
+        });
     }
     el.subtopicList.replaceChildren();
-    for (const slug of [...set].sort()) {
+    for (const slug of [...bySlug.keys()].sort((a, b) => String(bySlug.get(a)).localeCompare(String(bySlug.get(b))))) {
         const label = document.createElement("label");
         label.className = "filter-option";
-        label.innerHTML = '<input type="radio" name="subtopic" value="' + esc(slug) + '">' + esc(slug);
+        label.innerHTML = '<input type="radio" name="subtopic" value="' + esc(slug) + '">' + esc(bySlug.get(slug));
         label.addEventListener("click", () => {
             if (state.filterSheetOpen) state.filterDraft.subtopic = slug;
             else state.subtopic = slug;
