@@ -28,6 +28,11 @@ import {
   tokenizeText,
   themeSlugs,
   COVERAGE_NOTE,
+  TERM_STOPWORDS,
+  TERM_TOP_COUNT,
+  entityTermExclusions,
+  candidateTerms,
+  buildTermThemes,
 } from "../lib/entity.mjs";
 import { buildGraph, DEFAULT_MAX_NODES, MAX_LINKS_PER_STORY, MIN_LINK_STRENGTH, ENTITY_NODE_ID } from "../lib/graph.mjs";
 import fs from "node:fs";
@@ -1179,6 +1184,135 @@ ok("latestStoryLabel picks the newest story across date formats and fields", () 
 ok("latestStoryLabel reports days for older stories", () => {
   const NOW = new Date("2026-12-10T12:00:00Z");
   assert.equal(latestStoryLabel([{ published_at: "2026-12-07 12:00:00" }], NOW), "Latest story: 3d ago");
+});
+
+/* ---------- Explore STEP 1: term themes ---------- */
+const termFiller = (n, startId, headline = "Unrelated filler") =>
+  Array.from({ length: n }, (_, i) => story(startId + i, { headline }));
+
+const makeMegaspeedPair = () => [
+  story(420, { headline: "Nvidia megaspeed surge", category_slug: "solo-a", industry_slug: "solo-a", impact_tags: [], tags: [] }),
+  story(421, { headline: "Nvidia megaspeed plunge", category_slug: "solo-b", industry_slug: "solo-b", impact_tags: [], tags: [] }),
+  ...["earnings", "dividend", "buyback", "lawsuit", "factory", "software", "battery", "shipment"].map((w, i) =>
+    story(422 + i, { headline: "Nvidia " + w, category_slug: "solo-" + w, industry_slug: "solo-" + w, impact_tags: [], tags: [] })
+  ),
+];
+
+ok("a term shared by almost every matched story is dropped", () => {
+  const matchedStories = ["surge", "plunge", "rally", "tumble", "soaring"].map((w, i) =>
+    story(400 + i, { headline: "Nvidia megaspeed " + w })
+  );
+  const corpus = [...matchedStories, ...termFiller(95, 410)];
+  // idf would be ln(100/5) = 3.0, above the rarity threshold, so only the
+  // 40%-of-matched share rule can drop it (5 of 5 matched stories hold it).
+  const themes = buildTermThemes(matchedStories, { corpus, term: "Nvidia" });
+  assert.equal(themes.terms.some((t) => t.term === "megaspeed"), false);
+});
+
+ok("a rare shared term links two stories with a reason and a strength", () => {
+  const pairStories = makeMegaspeedPair();
+  const corpus = [...pairStories, ...termFiller(90, 430)];
+  const matched = matchStories(pairStories, { type: "company", term: "Nvidia" });
+  const graph = buildGraph(matched, { entity: { term: "Nvidia", type: "company" }, corpus });
+  const link = graph.storyLinks.find(
+    (l) => (l.source === 420 && l.target === 421) || (l.source === 421 && l.target === 420)
+  );
+  assert.ok(link, "expected a story link between the two megaspeed stories");
+  assert.ok(link.sharedTerms.includes("megaspeed"));
+  assert.match(link.reason, /both mention 'megaspeed'/);
+  assert.ok(link.strength >= MIN_LINK_STRENGTH);
+  assert.ok(graph.storyLinks.every((l) => typeof l.reason === "string" && l.reason.length > 0 && typeof l.strength === "number" && l.strength > 0));
+  // Without a corpus there are no term hubs, so the term link disappears.
+  const plain = buildGraph(matched, { entity: { term: "Nvidia", type: "company" } });
+  assert.equal(plain.termThemes.hubs.length, 0);
+  assert.equal(plain.storyLinks.some((l) => l.sharedTerms.includes("megaspeed")), false);
+});
+
+ok("stopwords, short words and numbers are never terms", () => {
+  const terms = candidateTerms(
+    story(440, { headline: "Nvidia report year 2026 will have more chip export controls", summary_60: "after this that" }),
+    entityTermExclusions({ term: "Nvidia" })
+  );
+  for (const bad of ["report", "year", "2026", "will", "have", "more", "after", "this", "that"]) {
+    assert.equal(terms.has(bad), false, bad + " must not be a term");
+  }
+  assert.ok(TERM_STOPWORDS.has("year"));
+  assert.ok(TERM_STOPWORDS.has("report"));
+  assert.ok(terms.has("chip"));
+  assert.ok(terms.has("export controls"));
+});
+
+ok("the entity name and its aliases are never terms", () => {
+  const terms = candidateTerms(
+    story(441, { headline: "Jensen Huang cites Huang megaspeed", summary_60: "Jensen Huang again" }),
+    entityTermExclusions({ term: "Jensen Huang", aliases: ["Huang"] })
+  );
+  assert.equal(terms.has("jensen"), false);
+  assert.equal(terms.has("huang"), false);
+  assert.equal(terms.has("jensen huang"), false);
+  assert.ok(terms.has("megaspeed"));
+});
+
+ok("top-8 term hubs are deterministic with alphabetical ties", () => {
+  const words = ["amber", "birch", "cedar", "delta", "ember", "fjord", "garnet", "harbor", "indigo", "jasper"];
+  const pairStories = words.flatMap((w, i) => [
+    story(450 + i * 2, { headline: "Nvidia " + w }),
+    story(451 + i * 2, { headline: "Nvidia " + w }),
+  ]);
+  const corpus = [...pairStories, ...termFiller(90, 480)];
+  const snapshot = JSON.stringify(pairStories);
+  const themes = buildTermThemes(pairStories, { corpus, term: "Nvidia" });
+  assert.equal(TERM_TOP_COUNT, 8);
+  assert.equal(themes.terms.length, 10);
+  assert.deepEqual(themes.hubs.map((h) => h.term), words.slice(0, 8));
+  assert.equal(JSON.stringify(buildTermThemes(pairStories, { corpus, term: "Nvidia" })), JSON.stringify(themes));
+  assert.equal(JSON.stringify(pairStories), snapshot);
+});
+
+ok("the corpus parameter changes term rarity", () => {
+  const pairStories = makeMegaspeedPair();
+  const rareCorpus = [...pairStories, ...termFiller(90, 430, "Unrelated filler")];
+  const commonCorpus = [...pairStories, ...termFiller(90, 430, "Megaspeed unrelated filler")];
+  // Rare: idf = ln(100/2) = 3.91, kept. Common: idf = ln(100/92) = 0.08, dropped.
+  const rare = buildTermThemes(pairStories, { corpus: rareCorpus, term: "Nvidia" });
+  const common = buildTermThemes(pairStories, { corpus: commonCorpus, term: "Nvidia" });
+  assert.equal(rare.corpusSize, 100);
+  assert.equal(common.corpusSize, 100);
+  assert.ok(rare.hubs.some((h) => h.term === "megaspeed"));
+  assert.equal(common.terms.some((t) => t.term === "megaspeed"), false);
+});
+
+ok("summary-only stories lose to headline matches when over the cap", () => {
+  const matched = matchStories(
+    [
+      ...Array.from({ length: 30 }, (_, i) =>
+        story(600 + i, { headline: "Nvidia headline story", summary_60: "Other summary text", published_at: "2026-12-01 10:00:00" })
+      ),
+      ...Array.from({ length: 5 }, (_, i) =>
+        story(630 + i, { headline: "Other headline completely", summary_60: "Nvidia in the summary", published_at: "2026-12-08 10:00:00" })
+      ),
+    ],
+    { type: "company", term: "Nvidia" }
+  );
+  assert.equal(matched.length, 35);
+  const graph = buildGraph(matched, { entity: { term: "Nvidia", type: "company" } });
+  assert.deepEqual(graph.nodes.slice(1).map((n) => n.id), Array.from({ length: 30 }, (_, i) => 600 + i));
+});
+
+ok("the shown order puts top term clusters first, then relevance, recency, id", () => {
+  const clusterStories = [
+    story(700, { headline: "Nvidia megaspeed alphaone", published_at: "2026-12-01 10:00:00" }),
+    story(701, { headline: "Nvidia megaspeed bravotwo", published_at: "2026-12-02 10:00:00" }),
+    story(702, { headline: "Nvidia freshnews today", published_at: "2026-12-08 10:00:00" }),
+    story(703, { headline: "Nvidia latestnews today", published_at: "2026-12-07 10:00:00" }),
+    story(704, { headline: "Nvidia newestnews today", published_at: "2026-12-06 10:00:00" }),
+  ];
+  const corpus = [...clusterStories, ...termFiller(95, 710)];
+  const matched = matchStories(clusterStories, { type: "company", term: "Nvidia" });
+  const graph = buildGraph(matched, { entity: { term: "Nvidia", type: "company" }, corpus, maxNodes: 3 });
+  assert.ok(graph.termThemes.hubs.some((h) => h.term === "megaspeed"));
+  // Hub stories first (newer hub story first), then the freshest non-hub story.
+  assert.deepEqual(graph.nodes.slice(1).map((n) => n.id), [701, 700, 702]);
 });
 
 /* ---------- summary ---------- */

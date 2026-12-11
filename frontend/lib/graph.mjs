@@ -3,7 +3,7 @@
 // decided by an explicit rule and every tie is broken by story id.
 
 import { parseStoryDate } from "./date.mjs";
-import { themeEntries } from "./entity.mjs";
+import { themeEntries, buildTermThemes, candidateTerms, entityTermExclusions } from "./entity.mjs";
 
 // A theme held by every matched story weighs 1; a theme held by one story in
 // the set weighs the size of the set. Link strength is the sum of the weights
@@ -45,11 +45,20 @@ function dateOf(item) {
 
 /**
  * The rule for which stories are shown, and in which order:
- *   1. relevance of the match field, ascending (headline match, then summary-only, then unknown)
- *   2. recency, descending (later date first; a story without a parsable date goes last)
- *   3. story id, ascending
+ *   1. top term clusters first — a story holding at least one hub term ranks
+ *      above every story without one; among hub stories the higher
+ *      best-term weight wins (termScoreOf)
+ *   2. relevance of the match field, ascending (headline match, then summary-only, then unknown)
+ *   3. recency, descending (later date first; a story without a parsable date goes last)
+ *   4. story id, ascending
  */
-function compareItems(a, b) {
+function compareItems(a, b, termScoreOf) {
+  const ta = termScoreOf(a);
+  const tb = termScoreOf(b);
+  const aHasTerm = ta > 0;
+  const bHasTerm = tb > 0;
+  if (aHasTerm !== bHasTerm) return aHasTerm ? -1 : 1;
+  if (ta !== tb) return tb - ta;
   const byRelevance = relevanceOf(a) - relevanceOf(b);
   if (byRelevance !== 0) return byRelevance;
   const da = dateOf(a);
@@ -82,11 +91,18 @@ function sharedThemes(a, b) {
  * Build a deterministic radial map of matched stories around the searched entity.
  *
  * Centre: the entity node (the search term and the matched count), never a story.
- * Shown stories: the first `maxNodes` of the relevance / recency / id ordering.
+ * Shown stories: the first `maxNodes` of the shown-30 rule documented on
+ * compareItems: top term clusters first, then match-field relevance, then
+ * recency via parseStoryDate, then story id.
+ * Term themes (STEP 1): built over the whole matched set from the full
+ * `corpus` passed in options; the top hubs weight the shown order and the
+ * links. With no corpus, term themes are empty and the map is taxonomy-only.
  * Theme weight: matchedCount / numberOfMatchedStoriesHoldingTheTheme.
- * Story links: strength = sum of the weights of the shared themes; a link below
- * MIN_LINK_STRENGTH is dropped, and a link survives only if it is inside the
- * top MAX_LINKS_PER_STORY of BOTH of its stories, so no node exceeds the cap.
+ * Story links: shared hub terms first, shared taxonomy themes second; the
+ * strength is the sum of the shared term weights plus the shared theme
+ * weights, and every link carries a reason. A link below MIN_LINK_STRENGTH
+ * is dropped, and a link survives only if it is inside the top
+ * MAX_LINKS_PER_STORY of BOTH of its stories, so no node exceeds the cap.
  * Entity links: every shown story links to the entity; they are structural and
  * are not subject to the minimum strength.
  */
@@ -94,6 +110,7 @@ export function buildGraph(matched, options = {}) {
   const {
     maxNodes = DEFAULT_MAX_NODES,
     entity = {},
+    corpus = [],
     centerX = 400,
     centerY = 300,
     ringRadius = 120,
@@ -102,6 +119,23 @@ export function buildGraph(matched, options = {}) {
 
   const items = Array.isArray(matched) ? matched : [];
   const total = items.length;
+
+  // Term themes over the whole matched set, rarity from the full corpus.
+  const entityTerm = entity.term || "";
+  const entityAliases = entity.aliases || options.aliases || [];
+  const exclusions = entityTermExclusions({ term: entityTerm, aliases: entityAliases });
+  const termThemes = buildTermThemes(items, { corpus, term: entityTerm, aliases: entityAliases });
+  const hubWeightOf = new Map(termThemes.hubs.map((hub) => [hub.term, hub.weight]));
+  const storyHubTerms = new Map();
+  for (const item of items) {
+    const story = storyOf(item);
+    const own = candidateTerms(story, exclusions);
+    storyHubTerms.set(story.id, [...own].filter((t) => hubWeightOf.has(t)));
+  }
+  const termScoreOf = (item) => {
+    const hubs = storyHubTerms.get(storyOf(item).id) || [];
+    return hubs.reduce((max, t) => Math.max(max, hubWeightOf.get(t)), 0);
+  };
 
   // Theme rarity over the whole matched set - the denominator is every matched
   // story, not only the ones that end up on the map. A theme is counted once
@@ -119,27 +153,41 @@ export function buildGraph(matched, options = {}) {
     return total / count;
   };
 
-  const ordered = [...items].sort(compareItems);
+  const ordered = [...items].sort((a, b) => compareItems(a, b, termScoreOf));
   const selected = ordered.slice(0, maxNodes);
   const selectedIds = new Set(selected.map((item) => storyOf(item).id));
 
-  // Candidate story-to-story links among the shown stories.
+  // Candidate story-to-story links among the shown stories: shared hub
+  // terms first, shared taxonomy themes second.
   const candidates = [];
   for (let i = 0; i < selected.length; i++) {
     for (let j = i + 1; j < selected.length; j++) {
       const a = storyOf(selected[i]);
       const b = storyOf(selected[j]);
+      const aHubs = storyHubTerms.get(a.id) || [];
+      const bHubSet = new Set(storyHubTerms.get(b.id) || []);
+      const sharedTerms = aHubs.filter((t) => bHubSet.has(t)).sort();
       const shared = sharedThemes(a, b);
-      if (!shared.length) continue;
-      const strength = shared.reduce((sum, entry) => sum + weightOf(entry.slug), 0);
+      if (!sharedTerms.length && !shared.length) continue;
+      const termStrength = sharedTerms.reduce((sum, t) => sum + hubWeightOf.get(t), 0);
+      const themeStrength = shared.reduce((sum, entry) => sum + weightOf(entry.slug), 0);
+      const strength = termStrength + themeStrength;
       if (strength < MIN_LINK_STRENGTH) continue;
+      const reasonParts = [];
+      if (sharedTerms.length) {
+        reasonParts.push("both mention " + sharedTerms.map((t) => `'${t}'`).join(", "));
+      }
+      if (shared.length) {
+        reasonParts.push(`shared ${shared[0].field}: ${shared[0].slug}`);
+      }
       candidates.push({
         source: a.id,
         target: b.id,
         kind: "story",
         strength: round(strength),
         shared: shared.map((entry) => entry.slug),
-        reason: `shared ${shared[0].field}: ${shared[0].slug}`,
+        sharedTerms,
+        reason: reasonParts.join("; "),
       });
     }
   }
@@ -240,5 +288,6 @@ export function buildGraph(matched, options = {}) {
     standalone,
     standaloneIds: standalone.map((node) => node.id),
     cap: { shown, total, message: `${shown} of ${total} shown` },
+    termThemes,
   };
 }

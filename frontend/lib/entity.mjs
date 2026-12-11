@@ -275,3 +275,162 @@ export function buildBrief(matched, options = {}) {
     mostConnected,
   };
 }
+
+/* ================================================================
+   TERM THEMES (Explore STEP 1) — pure and deterministic.
+   Candidate terms come from headline + summary_60 only (never
+   impact_dims / impact_dim_slugs): single words and adjacent
+   two-word phrases, normalized with normalizeText.
+   ================================================================ */
+
+// Named stopword list. A token on this list is never a term, and a
+// two-word phrase containing one is dropped as a whole.
+export const TERM_STOPWORDS = new Set([
+  "about", "after", "again", "also", "among", "because", "been", "before",
+  "being", "both", "does", "done", "down", "each", "from", "have", "here",
+  "into", "just", "like", "more", "most", "much", "many", "nor", "not",
+  "now", "only", "other", "over", "own", "same", "said", "says", "should",
+  "some", "such", "than", "that", "their", "them", "then", "there", "these",
+  "they", "this", "those", "through", "under", "until", "upon", "very",
+  "what", "when", "where", "which", "while", "who", "whom", "whose", "why",
+  "will", "with", "without", "would", "year", "years", "report", "reports",
+  "reported", "reporting",
+]);
+
+// A term word must be at least this many letters long and contain no digits.
+export const TERM_MIN_WORD_LENGTH = 4;
+
+// A kept term must appear in at least this many matched stories...
+export const TERM_MIN_STORIES = 2;
+
+// ...in at most this share of the matched stories (this drops terms shared
+// by almost every matched story)...
+export const TERM_MAX_SHARE = 0.4;
+
+// ...and its corpus-wide inverse document frequency must exceed this.
+// Formula: idf(term) = ln(N / df), where N is the number of stories in the
+// full fetched corpus (passed in by the caller) and df is the number of
+// corpus stories containing the term. The idf is also the term's weight.
+export const TERM_MIN_IDF = 1.5;
+
+// The top TERM_TOP_COUNT kept terms (weight descending, ties broken
+// alphabetically) become the theme hubs.
+export const TERM_TOP_COUNT = 8;
+
+function isTermWord(token) {
+  return token.length >= TERM_MIN_WORD_LENGTH
+    && !/[0-9]/.test(token)
+    && !TERM_STOPWORDS.has(token);
+}
+
+/**
+ * Normalized strings that may never become terms: the entity term, its
+ * aliases, the full phrases, and every single word of them.
+ */
+export function entityTermExclusions(options = {}) {
+  const { term = "", aliases = [] } = options;
+  const list = Array.isArray(aliases) ? aliases : [aliases];
+  const excluded = new Set();
+  for (const value of [term, ...list]) {
+    const tokens = tokenizeText(value);
+    if (!tokens.length) continue;
+    excluded.add(tokens.join(" "));
+    for (const token of tokens) excluded.add(token);
+  }
+  return excluded;
+}
+
+/**
+ * Candidate terms of one story: single words and adjacent two-word phrases
+ * from headline + summary_60, after stopword / number / short-word /
+ * entity-term exclusions. Returns a new Set; the story is not mutated.
+ */
+export function candidateTerms(story, exclusions = new Set()) {
+  const terms = new Set();
+  if (!story) return terms;
+  for (const field of TEXT_MATCH_FIELDS) {
+    const tokens = tokenizeText(story[field]);
+    for (const token of tokens) {
+      if (isTermWord(token) && !exclusions.has(token)) terms.add(token);
+    }
+    for (let i = 0; i + 1 < tokens.length; i++) {
+      const first = tokens[i];
+      const second = tokens[i + 1];
+      if (exclusions.has(first) || exclusions.has(second)) continue;
+      if (!isTermWord(first) || !isTermWord(second)) continue;
+      const phrase = first + " " + second;
+      if (!exclusions.has(phrase)) terms.add(phrase);
+    }
+  }
+  return terms;
+}
+
+/**
+ * Build the term themes of a matched set.
+ *
+ * `corpus` is the full fetched corpus, passed in by the caller; a term's
+ * weight is its corpus-wide idf = ln(N / df) with N = corpus size and
+ * df = corpus stories containing the term. A term is kept only when all
+ * three thresholds hold: at least TERM_MIN_STORIES matched stories contain
+ * it, at most TERM_MAX_SHARE of the matched stories contain it, and its idf
+ * exceeds TERM_MIN_IDF. The top TERM_TOP_COUNT kept terms (weight desc,
+ * ties alphabetical) are the hubs.
+ *
+ * Pure: no clock, no fetch, no randomness, no mutation, byte-identical
+ * output for identical input.
+ */
+export function buildTermThemes(matched, options = {}) {
+  const { corpus = [], term = "", aliases = [] } = options;
+  const items = Array.isArray(matched) ? matched : [];
+  const stories = items.map((item) => (item && item.story ? item.story : item)).filter(Boolean);
+  const corpusStories = (Array.isArray(corpus) ? corpus : []).filter(Boolean);
+  const exclusions = entityTermExclusions({ term, aliases });
+
+  const corpusSize = corpusStories.length;
+  const df = new Map();
+  for (const story of corpusStories) {
+    for (const t of candidateTerms(story, exclusions)) {
+      df.set(t, (df.get(t) || 0) + 1);
+    }
+  }
+
+  const matchedCount = new Map();
+  const example = new Map();
+  for (const story of stories) {
+    for (const t of candidateTerms(story, exclusions)) {
+      matchedCount.set(t, (matchedCount.get(t) || 0) + 1);
+      if (!example.has(t)) example.set(t, { id: story.id, headline: story.headline || "" });
+    }
+  }
+
+  const total = stories.length;
+  const kept = [];
+  for (const [t, count] of matchedCount) {
+    const share = total ? count / total : 0;
+    const termDf = df.get(t) || 0;
+    const idf = corpusSize > 0 && termDf > 0 ? Math.log(corpusSize / termDf) : 0;
+    if (count < TERM_MIN_STORIES) continue;
+    if (share > TERM_MAX_SHARE) continue;
+    if (idf <= TERM_MIN_IDF) continue;
+    const ex = example.get(t);
+    kept.push({
+      term: t,
+      matchedCount: count,
+      share: Math.round(share * 1000) / 1000,
+      corpusDf: termDf,
+      corpusSize,
+      idf: Math.round(idf * 1000) / 1000,
+      weight: Math.round(idf * 100) / 100,
+      exampleId: ex.id,
+      exampleHeadline: ex.headline,
+    });
+  }
+  kept.sort((a, b) => b.weight - a.weight || a.term.localeCompare(b.term));
+
+  return {
+    totalMatched: total,
+    corpusSize,
+    terms: kept,
+    hubs: kept.slice(0, TERM_TOP_COUNT),
+  };
+}
