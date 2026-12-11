@@ -223,6 +223,7 @@ async function fetchStories() {
     if (state.topic && state.topic !== "__ALL__") url += "&categories=" + encodeURIComponent(state.topic);
     if (state.search) url += "&q=" + encodeURIComponent(state.search);
 
+    let applied = false;
     try {
         const data = await api(url);
         if (mySeq !== fetchSeq) return;
@@ -240,6 +241,7 @@ async function fetchStories() {
         else state.stories.push(...filtered);
         state.offset = reqOffset + list.length;
         state.done = list.length < PAGE_SIZE;
+        applied = true;
         render();
     } catch (e) {
         if (mySeq === fetchSeq) {
@@ -251,6 +253,10 @@ async function fetchStories() {
             state.loading = false;
             const btn = document.getElementById("loadMoreBtn");
             if (btn) btn.disabled = false;
+            // A successful fetch that matched nothing rendered the loading
+            // skeleton above (loading was still true); repaint now that it
+            // is false so the empty state shows instead of a stuck skeleton.
+            if (applied && state.stories.length === 0) renderFeed();
         }
     }
 }
