@@ -306,6 +306,7 @@ function renderTopics() {
             state.offset = 0;
             state.done = false;
             updateURL({ replace: false });
+            if (window.innerWidth <= 767) closeMobileRail();
             fetchStories();
         });
         el.railTopics.appendChild(btn);
@@ -1330,6 +1331,7 @@ if (el.railTopics) {
         state.offset = 0;
         state.done = false;
         updateURL({ replace: false });
+        if (window.innerWidth <= 767) closeMobileRail();
         fetchStories();
     });
 }
