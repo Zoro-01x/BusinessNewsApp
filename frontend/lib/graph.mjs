@@ -47,7 +47,7 @@ function dateOf(item) {
  * The rule for which stories are shown, and in which order:
  *   1. top term clusters first — a story holding at least one hub term ranks
  *      above every story without one; among hub stories the higher
- *      best-term weight wins (termScoreOf)
+ *      best hub score (matchedCount x idf) wins (termScoreOf)
  *   2. relevance of the match field, ascending (headline match, then summary-only, then unknown)
  *   3. recency, descending (later date first; a story without a parsable date goes last)
  *   4. story id, ascending
@@ -99,10 +99,15 @@ function sharedThemes(a, b) {
  * links. With no corpus, term themes are empty and the map is taxonomy-only.
  * Theme weight: matchedCount / numberOfMatchedStoriesHoldingTheTheme.
  * Story links: shared hub terms first, shared taxonomy themes second; the
- * strength is the sum of the shared term weights plus the shared theme
- * weights, and every link carries a reason. A link below MIN_LINK_STRENGTH
- * is dropped, and a link survives only if it is inside the top
- * MAX_LINKS_PER_STORY of BOTH of its stories, so no node exceeds the cap.
+ * strength is the sum of the shared term idfs plus the shared theme
+ * weights, and every link carries a reason. Per story, candidate links
+ * sort by (has a shared hub term, term strength, taxonomy strength, other
+ * story id), so a term link always outranks a taxonomy-only link in the
+ * top MAX_LINKS_PER_STORY. The minimum-strength rule applies within each
+ * tier: a term link needs term strength >= MIN_LINK_STRENGTH, a
+ * taxonomy-only link needs taxonomy strength >= MIN_LINK_STRENGTH. A link
+ * survives only if it is inside the top MAX_LINKS_PER_STORY of BOTH of its
+ * stories, so no node exceeds the cap.
  * Entity links: every shown story links to the entity; they are structural and
  * are not subject to the minimum strength.
  */
@@ -125,16 +130,17 @@ export function buildGraph(matched, options = {}) {
   const entityAliases = entity.aliases || options.aliases || [];
   const exclusions = entityTermExclusions({ term: entityTerm, aliases: entityAliases });
   const termThemes = buildTermThemes(items, { corpus, term: entityTerm, aliases: entityAliases });
-  const hubWeightOf = new Map(termThemes.hubs.map((hub) => [hub.term, hub.weight]));
+  const hubIdfOf = new Map(termThemes.hubs.map((hub) => [hub.term, hub.idf]));
+  const hubScoreOf = new Map(termThemes.hubs.map((hub) => [hub.term, hub.score]));
   const storyHubTerms = new Map();
   for (const item of items) {
     const story = storyOf(item);
     const own = candidateTerms(story, exclusions);
-    storyHubTerms.set(story.id, [...own].filter((t) => hubWeightOf.has(t)));
+    storyHubTerms.set(story.id, [...own].filter((t) => hubIdfOf.has(t)));
   }
   const termScoreOf = (item) => {
     const hubs = storyHubTerms.get(storyOf(item).id) || [];
-    return hubs.reduce((max, t) => Math.max(max, hubWeightOf.get(t)), 0);
+    return hubs.reduce((max, t) => Math.max(max, hubScoreOf.get(t)), 0);
   };
 
   // Theme rarity over the whole matched set - the denominator is every matched
@@ -169,10 +175,13 @@ export function buildGraph(matched, options = {}) {
       const sharedTerms = aHubs.filter((t) => bHubSet.has(t)).sort();
       const shared = sharedThemes(a, b);
       if (!sharedTerms.length && !shared.length) continue;
-      const termStrength = sharedTerms.reduce((sum, t) => sum + hubWeightOf.get(t), 0);
-      const themeStrength = shared.reduce((sum, entry) => sum + weightOf(entry.slug), 0);
-      const strength = termStrength + themeStrength;
-      if (strength < MIN_LINK_STRENGTH) continue;
+      const termStrength = sharedTerms.reduce((sum, t) => sum + hubIdfOf.get(t), 0);
+      const taxonomyStrength = shared.reduce((sum, entry) => sum + weightOf(entry.slug), 0);
+      const strength = termStrength + taxonomyStrength;
+      // Minimum strength within each tier.
+      const passesTermTier = sharedTerms.length > 0 && termStrength >= MIN_LINK_STRENGTH;
+      const passesTaxonomyTier = taxonomyStrength >= MIN_LINK_STRENGTH;
+      if (!passesTermTier && !passesTaxonomyTier) continue;
       const reasonParts = [];
       if (sharedTerms.length) {
         reasonParts.push("both mention " + sharedTerms.map((t) => `'${t}'`).join(", "));
@@ -185,6 +194,8 @@ export function buildGraph(matched, options = {}) {
         target: b.id,
         kind: "story",
         strength: round(strength),
+        termStrength: round(termStrength),
+        taxonomyStrength: round(taxonomyStrength),
         shared: shared.map((entry) => entry.slug),
         sharedTerms,
         reason: reasonParts.join("; "),
@@ -203,7 +214,14 @@ export function buildGraph(matched, options = {}) {
   }
   const topFor = new Map();
   for (const [nodeId, list] of strongestOf) {
-    list.sort((x, y) => y.candidate.strength - x.candidate.strength || x.otherId - y.otherId);
+    // Tier order: shared hub term first, then term strength, then
+    // taxonomy strength, then other story id.
+    list.sort((x, y) =>
+      (y.candidate.sharedTerms.length > 0) - (x.candidate.sharedTerms.length > 0)
+      || y.candidate.termStrength - x.candidate.termStrength
+      || y.candidate.taxonomyStrength - x.candidate.taxonomyStrength
+      || x.otherId - y.otherId
+    );
     topFor.set(nodeId, new Set(list.slice(0, MAX_LINKS_PER_STORY).map((entry) => entry.candidate)));
   }
   const storyLinks = candidates.filter((candidate) => {

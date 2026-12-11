@@ -301,7 +301,9 @@ export const TERM_STOPWORDS = new Set([
 export const TERM_MIN_WORD_LENGTH = 4;
 
 // A kept term must appear in at least this many matched stories...
-export const TERM_MIN_STORIES = 2;
+// (KESTREL-53 tuning: raised from 2 to 3, so two-story coincidences
+// can no longer become hubs.)
+export const TERM_MIN_STORIES = 3;
 
 // ...in at most this share of the matched stories (this drops terms shared
 // by almost every matched story)...
@@ -310,11 +312,13 @@ export const TERM_MAX_SHARE = 0.4;
 // ...and its corpus-wide inverse document frequency must exceed this.
 // Formula: idf(term) = ln(N / df), where N is the number of stories in the
 // full fetched corpus (passed in by the caller) and df is the number of
-// corpus stories containing the term. The idf is also the term's weight.
+// corpus stories containing the term.
+// Hub score (KESTREL-53 tuning) = matchedCount x idf: a term in many
+// matched stories can outrank a rarer term seen in only a few.
 export const TERM_MIN_IDF = 1.5;
 
-// The top TERM_TOP_COUNT kept terms (weight descending, ties broken
-// alphabetically) become the theme hubs.
+// The top TERM_TOP_COUNT kept terms (score = matchedCount x idf descending,
+// then matchedCount descending, then term alphabetical) become the hubs.
 export const TERM_TOP_COUNT = 8;
 
 function isTermWord(token) {
@@ -345,11 +349,17 @@ export function entityTermExclusions(options = {}) {
  * from headline + summary_60, after stopword / number / short-word /
  * entity-term exclusions. Returns a new Set; the story is not mutated.
  */
+// Strip leading/trailing punctuation, quotes and apostrophes from a token,
+// so a quoted 'blindness' and a bare blindness build the same term.
+function cleanTermToken(token) {
+  return token.replace(/^[^a-z0-9]+/, "").replace(/[^a-z0-9]+$/, "");
+}
+
 export function candidateTerms(story, exclusions = new Set()) {
   const terms = new Set();
   if (!story) return terms;
   for (const field of TEXT_MATCH_FIELDS) {
-    const tokens = tokenizeText(story[field]);
+    const tokens = tokenizeText(story[field]).map(cleanTermToken).filter(Boolean);
     for (const token of tokens) {
       if (isTermWord(token) && !exclusions.has(token)) terms.add(token);
     }
@@ -369,12 +379,15 @@ export function candidateTerms(story, exclusions = new Set()) {
  * Build the term themes of a matched set.
  *
  * `corpus` is the full fetched corpus, passed in by the caller; a term's
- * weight is its corpus-wide idf = ln(N / df) with N = corpus size and
- * df = corpus stories containing the term. A term is kept only when all
- * three thresholds hold: at least TERM_MIN_STORIES matched stories contain
- * it, at most TERM_MAX_SHARE of the matched stories contain it, and its idf
- * exceeds TERM_MIN_IDF. The top TERM_TOP_COUNT kept terms (weight desc,
- * ties alphabetical) are the hubs.
+ * idf is ln(N / df) with N = corpus size and df = corpus stories containing
+ * the term, and its hub score is matchedCount x idf. A term is kept only
+ * when all three thresholds hold: at least TERM_MIN_STORIES matched stories
+ * contain it, at most TERM_MAX_SHARE of the matched stories contain it, and
+ * its idf exceeds TERM_MIN_IDF. Subsumption then drops a single word whose
+ * matched story set is identical to a phrase containing it, and drops the
+ * weaker of two overlapping phrases with identical story sets (higher idf
+ * wins, ties alphabetical). The top TERM_TOP_COUNT kept terms (score desc,
+ * matchedCount desc, ties alphabetical) are the hubs.
  *
  * Pure: no clock, no fetch, no randomness, no mutation, byte-identical
  * output for identical input.
@@ -395,10 +408,13 @@ export function buildTermThemes(matched, options = {}) {
   }
 
   const matchedCount = new Map();
+  const storySets = new Map();
   const example = new Map();
   for (const story of stories) {
     for (const t of candidateTerms(story, exclusions)) {
       matchedCount.set(t, (matchedCount.get(t) || 0) + 1);
+      if (!storySets.has(t)) storySets.set(t, new Set());
+      storySets.get(t).add(story.id);
       if (!example.has(t)) example.set(t, { id: story.id, headline: story.headline || "" });
     }
   }
@@ -421,16 +437,58 @@ export function buildTermThemes(matched, options = {}) {
       corpusSize,
       idf: Math.round(idf * 1000) / 1000,
       weight: Math.round(idf * 100) / 100,
+      score: Math.round(count * idf * 100) / 100,
       exampleId: ex.id,
       exampleHeadline: ex.headline,
     });
   }
-  kept.sort((a, b) => b.weight - a.weight || a.term.localeCompare(b.term));
+
+  // Subsumption over the kept terms, using matched story sets.
+  const sameStorySet = (a, b) => {
+    const setA = storySets.get(a);
+    const setB = storySets.get(b);
+    if (!setA || !setB || setA.size !== setB.size) return false;
+    for (const id of setA) if (!setB.has(id)) return false;
+    return true;
+  };
+  const phrases = kept.filter((k) => k.term.includes(" "));
+  const dropped = new Set();
+  // Single word + phrase containing it with identical sets: keep the phrase.
+  for (const single of kept) {
+    if (single.term.includes(" ")) continue;
+    if (phrases.some((p) => p.term.split(" ").includes(single.term) && sameStorySet(p.term, single.term))) {
+      dropped.add(single.term);
+    }
+  }
+  // Overlapping phrases with identical sets: keep the higher idf
+  // (ties alphabetical); a non-overlapping phrase in the same set stays.
+  const phraseGroups = new Map();
+  for (const p of phrases) {
+    const signature = [...storySets.get(p.term)].map(String).sort().join("");
+    if (!phraseGroups.has(signature)) phraseGroups.set(signature, []);
+    phraseGroups.get(signature).push(p);
+  }
+  for (const group of phraseGroups.values()) {
+    if (group.length < 2) continue;
+    const wordsOf = (term) => term.split(" ");
+    const ranked = [...group].sort((a, b) => b.idf - a.idf || a.term.localeCompare(b.term));
+    const keptPhrases = [];
+    for (const phrase of ranked) {
+      const overlapsKept = keptPhrases.some((other) =>
+        wordsOf(phrase.term).some((w) => wordsOf(other.term).includes(w))
+      );
+      if (overlapsKept) dropped.add(phrase.term);
+      else keptPhrases.push(phrase);
+    }
+  }
+  const finalKept = kept.filter((k) => !dropped.has(k.term));
+  finalKept.sort((a, b) => b.score - a.score || b.matchedCount - a.matchedCount || a.term.localeCompare(b.term));
+  const keptFinal = finalKept;
 
   return {
     totalMatched: total,
     corpusSize,
-    terms: kept,
-    hubs: kept.slice(0, TERM_TOP_COUNT),
+    terms: keptFinal,
+    hubs: keptFinal.slice(0, TERM_TOP_COUNT),
   };
 }

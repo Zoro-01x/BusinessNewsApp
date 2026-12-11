@@ -1190,11 +1190,14 @@ ok("latestStoryLabel reports days for older stories", () => {
 const termFiller = (n, startId, headline = "Unrelated filler") =>
   Array.from({ length: n }, (_, i) => story(startId + i, { headline }));
 
+// KESTREL-53: megaspeed now sits in 3 matched stories (was 2) because a hub
+// needs TERM_MIN_STORIES = 3. Taxonomy is solo per story, isolating term links.
 const makeMegaspeedPair = () => [
   story(420, { headline: "Nvidia megaspeed surge", category_slug: "solo-a", industry_slug: "solo-a", impact_tags: [], tags: [] }),
   story(421, { headline: "Nvidia megaspeed plunge", category_slug: "solo-b", industry_slug: "solo-b", impact_tags: [], tags: [] }),
-  ...["earnings", "dividend", "buyback", "lawsuit", "factory", "software", "battery", "shipment"].map((w, i) =>
-    story(422 + i, { headline: "Nvidia " + w, category_slug: "solo-" + w, industry_slug: "solo-" + w, impact_tags: [], tags: [] })
+  story(422, { headline: "Nvidia megaspeed rally", category_slug: "solo-c", industry_slug: "solo-c", impact_tags: [], tags: [] }),
+  ...["earnings", "dividend", "buyback", "lawsuit", "factory", "software", "battery"].map((w, i) =>
+    story(423 + i, { headline: "Nvidia " + w, category_slug: "solo-" + w, industry_slug: "solo-" + w, impact_tags: [], tags: [] })
   ),
 ];
 
@@ -1209,7 +1212,7 @@ ok("a term shared by almost every matched story is dropped", () => {
   assert.equal(themes.terms.some((t) => t.term === "megaspeed"), false);
 });
 
-ok("a rare shared term links two stories with a reason and a strength", () => {
+ok("a rare shared term links stories with a reason and a strength", () => {
   const pairStories = makeMegaspeedPair();
   const corpus = [...pairStories, ...termFiller(90, 430)];
   const matched = matchStories(pairStories, { type: "company", term: "Nvidia" });
@@ -1217,10 +1220,11 @@ ok("a rare shared term links two stories with a reason and a strength", () => {
   const link = graph.storyLinks.find(
     (l) => (l.source === 420 && l.target === 421) || (l.source === 421 && l.target === 420)
   );
-  assert.ok(link, "expected a story link between the two megaspeed stories");
+  assert.ok(link, "expected a story link between two megaspeed stories");
   assert.ok(link.sharedTerms.includes("megaspeed"));
   assert.match(link.reason, /both mention 'megaspeed'/);
   assert.ok(link.strength >= MIN_LINK_STRENGTH);
+  assert.ok(link.termStrength >= MIN_LINK_STRENGTH);
   assert.ok(graph.storyLinks.every((l) => typeof l.reason === "string" && l.reason.length > 0 && typeof l.strength === "number" && l.strength > 0));
   // Without a corpus there are no term hubs, so the term link disappears.
   const plain = buildGraph(matched, { entity: { term: "Nvidia", type: "company" } });
@@ -1254,16 +1258,19 @@ ok("the entity name and its aliases are never terms", () => {
 });
 
 ok("top-8 term hubs are deterministic with alphabetical ties", () => {
-  const words = ["amber", "birch", "cedar", "delta", "ember", "fjord", "garnet", "harbor", "indigo", "jasper"];
+  // KESTREL-53: each tied word now sits in 3 stories (was 2), same score and
+  // matchedCount for all, so alphabetical order still decides the top 8.
+  const words = ["amber", "birch", "cedar", "delta", "ember", "fjord", "garnet", "harbor", "indigo", "jasper", "kelp", "lotus"];
   const pairStories = words.flatMap((w, i) => [
-    story(450 + i * 2, { headline: "Nvidia " + w }),
-    story(451 + i * 2, { headline: "Nvidia " + w }),
+    story(450 + i * 3, { headline: "Nvidia " + w }),
+    story(451 + i * 3, { headline: "Nvidia " + w }),
+    story(452 + i * 3, { headline: "Nvidia " + w }),
   ]);
-  const corpus = [...pairStories, ...termFiller(90, 480)];
+  const corpus = [...pairStories, ...termFiller(90, 490)];
   const snapshot = JSON.stringify(pairStories);
   const themes = buildTermThemes(pairStories, { corpus, term: "Nvidia" });
   assert.equal(TERM_TOP_COUNT, 8);
-  assert.equal(themes.terms.length, 10);
+  assert.equal(themes.terms.length, 12);
   assert.deepEqual(themes.hubs.map((h) => h.term), words.slice(0, 8));
   assert.equal(JSON.stringify(buildTermThemes(pairStories, { corpus, term: "Nvidia" })), JSON.stringify(themes));
   assert.equal(JSON.stringify(pairStories), snapshot);
@@ -1273,7 +1280,7 @@ ok("the corpus parameter changes term rarity", () => {
   const pairStories = makeMegaspeedPair();
   const rareCorpus = [...pairStories, ...termFiller(90, 430, "Unrelated filler")];
   const commonCorpus = [...pairStories, ...termFiller(90, 430, "Megaspeed unrelated filler")];
-  // Rare: idf = ln(100/2) = 3.91, kept. Common: idf = ln(100/92) = 0.08, dropped.
+  // Rare: idf = ln(100/3) = 3.51, kept. Common: idf = ln(100/93) = 0.07, dropped.
   const rare = buildTermThemes(pairStories, { corpus: rareCorpus, term: "Nvidia" });
   const common = buildTermThemes(pairStories, { corpus: commonCorpus, term: "Nvidia" });
   assert.equal(rare.corpusSize, 100);
@@ -1300,19 +1307,134 @@ ok("summary-only stories lose to headline matches when over the cap", () => {
 });
 
 ok("the shown order puts top term clusters first, then relevance, recency, id", () => {
+  // KESTREL-53: the hub term now needs 3 stories, so the cluster is 3 of 8.
   const clusterStories = [
     story(700, { headline: "Nvidia megaspeed alphaone", published_at: "2026-12-01 10:00:00" }),
     story(701, { headline: "Nvidia megaspeed bravotwo", published_at: "2026-12-02 10:00:00" }),
-    story(702, { headline: "Nvidia freshnews today", published_at: "2026-12-08 10:00:00" }),
-    story(703, { headline: "Nvidia latestnews today", published_at: "2026-12-07 10:00:00" }),
-    story(704, { headline: "Nvidia newestnews today", published_at: "2026-12-06 10:00:00" }),
+    story(702, { headline: "Nvidia megaspeed thirdword", published_at: "2026-12-03 10:00:00" }),
+    story(703, { headline: "Nvidia freshnews today", published_at: "2026-12-08 10:00:00" }),
+    story(704, { headline: "Nvidia latestnews today", published_at: "2026-12-07 10:00:00" }),
+    story(705, { headline: "Nvidia newestnews today", published_at: "2026-12-06 10:00:00" }),
+    story(706, { headline: "Nvidia quicknews today", published_at: "2026-12-05 10:00:00" }),
+    story(707, { headline: "Nvidia swiftnews today", published_at: "2026-12-04 10:00:00" }),
   ];
-  const corpus = [...clusterStories, ...termFiller(95, 710)];
+  const corpus = [...clusterStories, ...termFiller(92, 710)];
   const matched = matchStories(clusterStories, { type: "company", term: "Nvidia" });
   const graph = buildGraph(matched, { entity: { term: "Nvidia", type: "company" }, corpus, maxNodes: 3 });
   assert.ok(graph.termThemes.hubs.some((h) => h.term === "megaspeed"));
-  // Hub stories first (newer hub story first), then the freshest non-hub story.
-  assert.deepEqual(graph.nodes.slice(1).map((n) => n.id), [701, 700, 702]);
+  // Hub stories first (newest hub story first), ahead of every fresher non-hub story.
+  assert.deepEqual(graph.nodes.slice(1).map((n) => n.id), [702, 701, 700]);
+});
+
+/* ---------- KESTREL-53 tuning ---------- */
+ok("a hub term needs at least 3 matched stories", () => {
+  const twoStories = [
+    story(800, { headline: "Nvidia megaspeed surge" }),
+    story(801, { headline: "Nvidia megaspeed plunge" }),
+    ...["earnings", "dividend", "buyback", "lawsuit", "factory", "software", "battery", "shipment"].map((w, i) =>
+      story(802 + i, { headline: "Nvidia " + w })
+    ),
+  ];
+  const corpusTwo = [...twoStories, ...termFiller(90, 810)];
+  // idf would be ln(100/2) = 3.91, but matchedCount 2 is below the minimum of 3.
+  const themesTwo = buildTermThemes(twoStories, { corpus: corpusTwo, term: "Nvidia" });
+  assert.equal(themesTwo.terms.some((t) => t.term === "megaspeed"), false);
+  const trio = makeMegaspeedPair();
+  const themesTrio = buildTermThemes(trio, { corpus: [...trio, ...termFiller(90, 430)], term: "Nvidia" });
+  assert.ok(themesTrio.hubs.some((h) => h.term === "megaspeed"));
+});
+
+ok("hub score lets a frequent term outrank a rarer term", () => {
+  const matchedStories = [
+    ...Array.from({ length: 8 }, (_, i) => story(800 + i, { headline: "Nvidia alphaterm" })),
+    ...Array.from({ length: 3 }, (_, i) => story(808 + i, { headline: "Nvidia bravoterm" })),
+    ...["earnings", "dividend", "buyback", "lawsuit", "factory", "software", "battery", "shipment", "quarterly"].map((w, i) =>
+      story(811 + i, { headline: "Nvidia " + w })
+    ),
+  ];
+  const corpus = [
+    ...matchedStories,
+    ...termFiller(92, 820, "Alphaterm unrelated"),
+    ...termFiller(2, 912, "Bravoterm unrelated"),
+    ...termFiller(1886, 1000, "Unrelated filler"),
+  ];
+  const themes = buildTermThemes(matchedStories, { corpus, term: "Nvidia" });
+  assert.equal(themes.corpusSize, 2000);
+  const alpha = themes.hubs.find((h) => h.term === "alphaterm");
+  const bravo = themes.hubs.find((h) => h.term === "bravoterm");
+  assert.ok(alpha && bravo);
+  // alphaterm: idf ln(2000/100) = 3.00 in 8 stories, score 24.00.
+  // bravoterm: idf ln(2000/5) = 5.99 in 3 stories, score 17.97.
+  assert.ok(alpha.idf < bravo.idf);
+  assert.ok(alpha.score > bravo.score);
+  assert.deepEqual(themes.hubs.slice(0, 2).map((h) => h.term), ["alphaterm", "bravoterm"]);
+});
+
+ok("token cleaning merges quoted and bare apostrophe forms", () => {
+  const terms = candidateTerms(
+    story(830, { headline: "Nvidia 'blindness' in wilful scandal", summary_60: "Blindness deepens scandal" }),
+    entityTermExclusions({ term: "Nvidia" })
+  );
+  assert.ok(terms.has("blindness"));
+  assert.equal(terms.has("'blindness'"), false);
+  assert.equal(terms.has("blindness'"), false);
+  assert.equal(terms.has("'blindness"), false);
+});
+
+ok("subsumption keeps the phrase over identical singles and the best overlapping phrase", () => {
+  const matchedStories = [
+    ...["surge", "plunge", "rally"].map((w, i) => story(840 + i, { headline: "Nvidia open market committee " + w })),
+    ...["earnings", "dividend", "buyback", "lawsuit", "factory"].map((w, i) => story(843 + i, { headline: "Nvidia " + w })),
+  ];
+  const corpus = [
+    ...matchedStories,
+    ...termFiller(17, 848, "Open market unrelated"),
+    ...termFiller(75, 865, "Unrelated filler"),
+  ];
+  const themes = buildTermThemes(matchedStories, { corpus, term: "Nvidia" });
+  // "open market" (idf ln(100/20) = 1.61) and "market committee"
+  // (idf ln(100/3) = 3.51) share the same matched stories and overlap:
+  // only the higher-idf phrase survives, and its words do not survive alone.
+  assert.ok(themes.terms.some((t) => t.term === "market committee"));
+  assert.equal(themes.terms.some((t) => t.term === "open market"), false);
+  for (const single of ["open", "market", "committee"]) {
+    assert.equal(themes.terms.some((t) => t.term === single), false, single + " must be subsumed by its phrase");
+  }
+});
+
+ok("a term link outranks a stronger taxonomy-only link in the top 3", () => {
+  const hub = story(850, {
+    headline: "Nvidia megaspeed hubword",
+    category_slug: "hubcat",
+    industry_slug: "hubind",
+    impact_tags: ["pair-x1", "pair-x2", "pair-x3"],
+    tags: [],
+  });
+  const trioStories = [
+    hub,
+    story(851, { headline: "Nvidia megaspeed tailword", category_slug: "solo-t1", industry_slug: "solo-t1", impact_tags: [], tags: [] }),
+    story(852, { headline: "Nvidia megaspeed nextword", category_slug: "solo-t2", industry_slug: "solo-t2", impact_tags: [], tags: [] }),
+    ...["xenonword", "yellowword", "zephyrword"].map((w, i) =>
+      story(860 + i, { headline: "Nvidia " + w, category_slug: "solo-x" + (i + 1), industry_slug: "solo-x" + (i + 1), impact_tags: ["pair-x" + (i + 1)], tags: [] })
+    ),
+    ...["earnings", "dividend", "buyback"].map((w, i) =>
+      story(853 + i, { headline: "Nvidia " + w, category_slug: "solo-s" + i, industry_slug: "solo-s" + i, impact_tags: [], tags: [] })
+    ),
+  ];
+  const corpus = [...trioStories, ...termFiller(91, 880)];
+  const matched = matchStories(trioStories, { type: "company", term: "Nvidia" });
+  assert.equal(matched.length, 9);
+  const graph = buildGraph(matched, { entity: { term: "Nvidia", type: "company" }, corpus });
+  const hubLinks = graph.storyLinks.filter((l) => l.source === 850 || l.target === 850);
+  const termLinks = hubLinks.filter((l) => l.sharedTerms.includes("megaspeed"));
+  const taxonomyLinks = hubLinks.filter((l) => l.sharedTerms.length === 0);
+  assert.equal(hubLinks.length, 3);
+  assert.equal(termLinks.length, 2);
+  assert.equal(taxonomyLinks.length, 1);
+  // The dropped taxonomy links were stronger (9/2 = 4.5) than the term
+  // links (idf ln(100/3) = 3.51), yet the tier order kept the term links.
+  assert.ok(taxonomyLinks[0].taxonomyStrength > termLinks[0].termStrength);
+  assert.match(termLinks[0].reason, /both mention 'megaspeed'/);
 });
 
 /* ---------- summary ---------- */
