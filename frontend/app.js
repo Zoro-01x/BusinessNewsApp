@@ -50,6 +50,7 @@ const state = {
 };
 
 let debounceTimer = null;
+let fetchSeq = 0;
 
 /* ---------- DOM refs ---------- */
 const el = {
@@ -186,9 +187,17 @@ function cleanText(t) {
 
 /* ---------- API ---------- */
 async function api(path, opts) {
-    const r = await fetch(API + path, opts);
-    if (!r.ok) throw new Error("HTTP " + r.status);
-    return r.json();
+    // 10s timeout: a hung request must fail into the error/retry state
+    // instead of wedging loading (and every later fetch) forever.
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10000);
+    try {
+        const r = await fetch(API + path, { ...opts, signal: controller.signal });
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return await r.json();
+    } finally {
+        clearTimeout(timer);
+    }
 }
 
 async function fetchCategories() {
@@ -198,18 +207,25 @@ async function fetchCategories() {
 }
 
 async function fetchStories() {
-    if (state.loading) return;
+    // Latest-wins: an immediate fetch (topic/nav/chip/filter) supersedes any
+    // pending debounced search fetch, and a slower older response can no
+    // longer overwrite - or, via a loading guard, silently drop - the newest
+    // topic/search the user asked for. (Sam, 11 Dec: topic clicks right
+    // after removing a search appeared to do nothing.)
+    clearTimeout(debounceTimer);
+    const mySeq = ++fetchSeq;
+    const reqOffset = state.offset;
     state.loading = true;
-    if (document.getElementById("loadMoreBtn")) {
-        document.getElementById("loadMoreBtn").disabled = true;
-    }
+    const loadMoreBtn = document.getElementById("loadMoreBtn");
+    if (loadMoreBtn) loadMoreBtn.disabled = true;
 
-    let url = "/stories?limit=" + PAGE_SIZE + "&offset=" + state.offset;
+    let url = "/stories?limit=" + PAGE_SIZE + "&offset=" + reqOffset;
     if (state.topic && state.topic !== "__ALL__") url += "&categories=" + encodeURIComponent(state.topic);
     if (state.search) url += "&q=" + encodeURIComponent(state.search);
 
     try {
         const data = await api(url);
+        if (mySeq !== fetchSeq) return;
         const list = Array.isArray(data) ? data : (data.stories || data.items || data.value || []);
         const filtered = applyClientFilters(list, {
             source: state.source,
@@ -220,18 +236,21 @@ async function fetchStories() {
             readIds: state.readIds,
             bookmarks: state.bookmarks,
         });
-        if (state.offset === 0) state.stories = filtered;
+        if (reqOffset === 0) state.stories = filtered;
         else state.stories.push(...filtered);
-        state.offset += list.length;
+        state.offset = reqOffset + list.length;
         state.done = list.length < PAGE_SIZE;
         render();
     } catch (e) {
-        console.error("fetchStories failed:", e);
-        renderError("Failed to load stories — is the backend running?");
+        if (mySeq === fetchSeq) {
+            console.error("fetchStories failed:", e);
+            renderError("Failed to load stories — is the backend running?");
+        }
     } finally {
-        state.loading = false;
-        if (document.getElementById("loadMoreBtn")) {
-            document.getElementById("loadMoreBtn").disabled = false;
+        if (mySeq === fetchSeq) {
+            state.loading = false;
+            const btn = document.getElementById("loadMoreBtn");
+            if (btn) btn.disabled = false;
         }
     }
 }
