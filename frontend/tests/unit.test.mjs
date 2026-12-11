@@ -1520,6 +1520,21 @@ ok("plural merge turns chips and chip into one term; ss/us/is words stay whole",
   assert.equal(themes.terms.some((t) => t.term === "chips"), false);
 });
 
+/* ---------- KESTREL-55 COMMIT 1: height chain ---------- */
+ok("styles.css height chain constrains the feed scroller", () => {
+  const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+  const ruleBody = (selector) => {
+    const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const m = new RegExp("(^|\\n)" + esc + "\\s*\\{([^}]*)\\}").exec(css);
+    assert.ok(m, selector + " rule must exist");
+    return m[2];
+  };
+  assert.match(ruleBody("html"), /height:\s*100%/);
+  assert.match(ruleBody(".app-shell"), /height:\s*100vh/);
+  assert.match(ruleBody(".app-shell"), /height:\s*100dvh/);
+  assert.match(ruleBody(".feed"), /overflow-y:\s*auto/);
+});
+
 /* ---------- summary ---------- */
 console.log("\n" + passed + " passed, " + failed + " failed");
 process.exit(failed > 0 ? 1 : 0);
