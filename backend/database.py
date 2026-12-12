@@ -66,6 +66,7 @@ def _apply_migrations(conn: sqlite3.Connection) -> None:
         ("impact_tags", "impact_tags TEXT DEFAULT '[]'"),
         ("rss_category_slug", "rss_category_slug TEXT"),
         ("rss_subcategory_slug", "rss_subcategory_slug TEXT"),
+        ("rss_taxonomy_version", "rss_taxonomy_version INTEGER DEFAULT 0"),
     )
     for column_name, column_sql in additions:
         if column_name not in columns:
@@ -431,16 +432,15 @@ def backfill_rss_taxonomy(conn) -> None:
     summary_60/content so pre-existing stories land in the same taxonomy
     that ingestion now assigns to new stories.
     """
-    from rss_taxonomy import classify_rss
+    from rss_taxonomy import TAXONOMY_VERSION, classify_rss
 
-    # Null rows always classify. Already-Uncategorized rows are retried only
-    # when a summary has since been generated for them (their classification
-    # originally ran headline-only at ingest/backfill time).
+    # Reclassify rows stamped with an older taxonomy version (or never
+    # stamped). Each processed row is stamped with TAXONOMY_VERSION, so
+    # this only does work after a scoring/keyword revision.
     rows = conn.execute(
         "SELECT id, headline, summary_60, content FROM stories "
-        "WHERE rss_category_slug IS NULL OR rss_category_slug = '' "
-        "OR (rss_category_slug = 'uncategorized' "
-        "AND summary_60 IS NOT NULL AND summary_60 != '')"
+        "WHERE COALESCE(rss_taxonomy_version, 0) < ?",
+        (TAXONOMY_VERSION,),
     ).fetchall()
     for row in rows:
         try:
@@ -449,8 +449,9 @@ def backfill_rss_taxonomy(conn) -> None:
                 row["summary_60"] or row["content"] or "",
             )
             conn.execute(
-                "UPDATE stories SET rss_category_slug = ?, rss_subcategory_slug = ? WHERE id = ?",
-                (result["category_slug"], result["subcategory_slug"], row["id"]),
+                "UPDATE stories SET rss_category_slug = ?, rss_subcategory_slug = ?, "
+                "rss_taxonomy_version = ? WHERE id = ?",
+                (result["category_slug"], result["subcategory_slug"], TAXONOMY_VERSION, row["id"]),
             )
         except Exception:
             continue

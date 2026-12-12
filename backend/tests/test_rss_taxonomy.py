@@ -73,6 +73,24 @@ class ClassifyRssTests(unittest.TestCase):
         self.assertEqual(r["category"], "Technology")
         self.assertEqual(r["subcategory"], "AI")
 
+    def test_headline_match_beats_incidental_summary_mentions(self):
+        r = classify_rss(
+            "New smartphone launch breaks sales records",
+            "Analysts cite dollar strength and a stock market rally behind the shares",
+        )
+        self.assertEqual(r["category"], "Technology")
+        self.assertEqual(r["subcategory"], "Gadgets")
+
+    def test_border_alone_no_longer_forces_india_defence(self):
+        r = classify_rss("Border towns prepare for flood season", "Officials in the region issued warnings")
+        self.assertNotEqual(r["category"], "India / National")
+        self.assertEqual(r["category"], "Environment & Weather")
+
+    def test_genuine_defence_story_still_classifies(self):
+        r = classify_rss("Indian Army inducts new rafale jets", "")
+        self.assertEqual(r["category"], "India / National")
+        self.assertEqual(r["subcategory"], "Defence")
+
     def test_score_zero_is_uncategorized(self):
         r = classify_rss("Local council approves new library branch", "Officials voted on Tuesday")
         self.assertEqual(r["category"], "Uncategorized")

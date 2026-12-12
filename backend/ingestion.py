@@ -19,7 +19,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 
 from config import get_section
 from database import db_connection, get_connection
-from rss_taxonomy import classify_rss
+from rss_taxonomy import TAXONOMY_VERSION, classify_rss
 
 _logger = logging.getLogger("businessnewsapp.ingestion")
 
@@ -656,11 +656,12 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str) -> Dict[str, Any
                             cursor.execute(
                                 "UPDATE stories SET source_url = ?, source_name = ?, author = ?, "
                                 "published_at = ?, image_url = ?, image_source = ?, image_fetched_at = ?, "
-                                "rss_category_slug = ?, rss_subcategory_slug = ? WHERE id = ?",
+                                "rss_category_slug = ?, rss_subcategory_slug = ?, rss_taxonomy_version = ? WHERE id = ?",
                                 (
                                     link, source_name, author, published,
                                     dup_image, dup_image_source, dup_image_at,
                                     dup_class["category_slug"], dup_class["subcategory_slug"],
+                                    TAXONOMY_VERSION,
                                     dup_row["id"],
                                 ),
                             )
@@ -676,12 +677,14 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str) -> Dict[str, Any
                         """INSERT INTO stories
                            (headline, summary_60, why_it_matters, source_url, source_name, author,
                             published_at, content, image_url, image_source, image_fetched_at,
-                            moderation_status, is_breaking, rss_category_slug, rss_subcategory_slug)
-                           VALUES (?, '', '', ?, ?, ?, ?, '', ?, ?, ?, ?, 0, ?, ?)""",
+                            moderation_status, is_breaking, rss_category_slug, rss_subcategory_slug,
+                            rss_taxonomy_version)
+                           VALUES (?, '', '', ?, ?, ?, ?, '', ?, ?, ?, ?, 0, ?, ?, ?)""",
                         (
                             title, link, source_name, author, published,
                             image_url, image_source, image_fetched_at, moderation_status,
                             classification["category_slug"], classification["subcategory_slug"],
+                            TAXONOMY_VERSION,
                         ),
                     )
                     story_id = cursor.lastrowid
