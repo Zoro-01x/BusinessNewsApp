@@ -433,9 +433,14 @@ def backfill_rss_taxonomy(conn) -> None:
     """
     from rss_taxonomy import classify_rss
 
+    # Null rows always classify. Already-Uncategorized rows are retried only
+    # when a summary has since been generated for them (their classification
+    # originally ran headline-only at ingest/backfill time).
     rows = conn.execute(
         "SELECT id, headline, summary_60, content FROM stories "
-        "WHERE rss_category_slug IS NULL OR rss_category_slug = ''"
+        "WHERE rss_category_slug IS NULL OR rss_category_slug = '' "
+        "OR (rss_category_slug = 'uncategorized' "
+        "AND summary_60 IS NOT NULL AND summary_60 != '')"
     ).fetchall()
     for row in rows:
         try:

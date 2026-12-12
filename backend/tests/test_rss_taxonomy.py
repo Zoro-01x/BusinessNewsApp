@@ -15,6 +15,11 @@ from ingestion import _cross_source_duplicate  # noqa: E402
 
 
 class ClassifyRssTests(unittest.TestCase):
+    def test_shopping_deals_go_to_lifestyle(self):
+        r = classify_rss("Black Friday deals: best promo codes and coupons", "Shopping discounts up to 70% off")
+        self.assertEqual(r["category"], "Lifestyle")
+        self.assertEqual(r["subcategory"], "Fashion / Religion")
+
     def test_gold_price_beats_jewellery_fashion_by_priority(self):
         r = classify_rss("Gold price hits record amid jewellery fashion week", "")
         self.assertEqual(r["category"], "Markets & Finance")

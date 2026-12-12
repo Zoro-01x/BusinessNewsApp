@@ -65,7 +65,7 @@ TAXONOMY: List[Tuple[str, str, List[str], List[Tuple[str, str]], int]] = [
     ("Entertainment", "Cinema / OTT", ["bollywood", "hollywood", "movie release", "box office", "netflix", "ott", "web series", "trailer", "actor", "actress"], [], 1),
     ("Entertainment", "Music / Celebrity", ["song", "album", "concert", "singer", "celebrity", "bigg boss", "award show", "filmfare"], [], 2),
     ("Lifestyle", "Food / Travel", ["recipe", "food", "restaurant", "travel", "tourism", "flight", "hotel", "visa tourist", "destination"], [("food inflation", "Business")], 2),
-    ("Lifestyle", "Fashion / Religion", ["fashion", "horoscope", "astrology", "zodiac", "religion", "temple", "festival", "diwali", "eid", "wedding"], [], 2),
+    ("Lifestyle", "Fashion / Religion", ["fashion", "horoscope", "astrology", "zodiac", "religion", "temple", "festival", "diwali", "eid", "wedding", "deals", "deal", "coupon", "coupons", "promo code", "promo codes", "discount", "discounts", "shopping", "black friday", "cyber monday", "gift guide"], [], 2),
     ("Environment & Weather", "Weather / Disaster", ["weather", "monsoon", "rain", "cyclone", "flood", "earthquake", "landslide", "heatwave", "cold wave", "imd alert"], [], 1),
     ("Environment & Weather", "Climate / Pollution", ["climate change", "aqi", "pollution", "smog", "delhi air", "plastic ban", "solar", "green energy", "ev policy"], [], 1),
     ("Crime & Law", "Crime", ["murder", "robbery", "theft", "rape", "kidnapping", "police arrest", "encounter", "firing", "accident", "road accident"], [("accident movie", "Entertainment")], 1),
