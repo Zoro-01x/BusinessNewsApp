@@ -593,7 +593,7 @@ el.feed.addEventListener("click", e => {
                 return;
             }
             if (act === "share") { const s = findStory(id); if (s) shareStory(s); return; }
-            if (act === "open") { const s = findStory(id); if (s) window.open(s.source_url, "_blank", "noopener"); return; }
+            if (act === "open") { const s = findStory(id); if (s) { if (!state.readIds.has(id)) { state.readIds.add(id); saveReadIds(); renderCard(id); } window.open(s.source_url, "_blank", "noopener"); } return; }
             if (act === "more") { const s = findStory(id); if (s) openMoreMenu(s, action); return; }
         }
         if (!e.target.closest("a, button")) {
@@ -759,6 +759,12 @@ function varColor(name) { return "var(" + name + ")"; }
 async function openPreview(id) {
     const s = findStory(id);
     if (!s) return;
+    // Opening a story counts as reading it: clear its unread dot now.
+    if (!state.readIds.has(id)) {
+        state.readIds.add(id);
+        saveReadIds();
+        renderCard(id);
+    }
     el.previewBody.innerHTML = previewHTML(s);
     el.previewPane.hidden = false;
     el.previewBackdrop.hidden = false;
@@ -789,7 +795,6 @@ el.previewPane.addEventListener("click", e => {
         const wasBookmarked = state.bookmarks.has(id);
         const wasRead = state.readIds.has(id);
         toggleBookmark(id);
-        toggleRead(id);
         const nowBookmarked = state.bookmarks.has(id);
         action.querySelector(".action-label").textContent = nowBookmarked ? "Saved" : "Save";
         toast(
