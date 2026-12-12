@@ -1,7 +1,7 @@
 "use strict";
 
 import {
-    groupStoriesByDate, relativeTime, readingTime, latestStoryLabel
+    groupStoriesByDate, relativeTime, latestStoryLabel
 } from "./lib/date.mjs";
 import {
     applyClientFilters,
@@ -32,6 +32,7 @@ const state = {
     savedOnly: false,
     search: "",
     offset: 0,
+    topStoryId: null,
     loading: false,
     done: false,
     bookmarks: new Set(),
@@ -77,6 +78,7 @@ const el = {
     popoverApply: document.getElementById("popoverApply"),
     chipStrip: document.getElementById("chipStrip"),
     clearFilters: document.getElementById("clearFilters"),
+    newStoriesBtn: document.getElementById("newStoriesBtn"),
     resultCount: document.getElementById("resultCount"),
     feed: document.getElementById("feed"),
     toast: document.getElementById("toast"),
@@ -268,6 +270,10 @@ async function fetchStories() {
         else state.stories.push(...filtered);
         state.offset = reqOffset + list.length;
         state.done = list.length < PAGE_SIZE;
+        if (reqOffset === 0) {
+            state.topStoryId = list.length ? list[0].id : null;
+            if (el.newStoriesBtn) el.newStoriesBtn.hidden = true;
+        }
         applied = true;
         render();
     } catch (e) {
@@ -286,6 +292,30 @@ async function fetchStories() {
             if (applied && state.stories.length === 0) renderFeed();
         }
     }
+}
+
+/* ---------- Auto-refresh for new stories (Sam: put it automatically) ---------- */
+async function checkForNewStories() {
+    if (document.hidden || state.loading) return;
+    try {
+        let url = "/stories?limit=1&offset=0";
+        if (state.topic && state.topic !== "__ALL__") url += "&categories=" + encodeURIComponent(state.topic);
+        if (asList(state.subtopic).length) url += "&industries=" + encodeURIComponent(asList(state.subtopic).join(","));
+        if (state.search) url += "&q=" + encodeURIComponent(state.search);
+        const data = await api(url);
+        const list = Array.isArray(data) ? data : (data.stories || data.items || data.value || []);
+        const first = list[0];
+        if (!first) return;
+        if (state.topStoryId == null) { state.topStoryId = first.id; return; }
+        if (first.id === state.topStoryId) return;
+        if (el.feed && el.feed.scrollTop <= 100) {
+            state.offset = 0;
+            state.done = false;
+            fetchStories();
+        } else if (el.newStoriesBtn) {
+            el.newStoriesBtn.hidden = false;
+        }
+    } catch { /* poll failures are silent; manual refresh still works */ }
 }
 
 /* ---------- Render ---------- */
@@ -461,8 +491,6 @@ function cardHTML(s) {
     const isRead = state.readIds.has(s.id);
     const isBookmarked = state.bookmarks.has(s.id);
     const isSelected = state.selectedIds.has(s.id);
-    const words = (s.summary_60 || "").split(/\s+/).length;
-    const rt = words ? readingTime(words) : "";
     const category = s.category_name || "";
     const selectCheckbox = state.selectMode
         ? '<label class="select-wrap" style="margin-left:auto;"><input type="checkbox" class="select-cb" data-select="' + s.id + '"' + (isSelected ? " checked" : "") + ' aria-label="Select ' + esc(s.headline) + '"></label>'
@@ -475,7 +503,6 @@ function cardHTML(s) {
         '<span class="card-source">' + esc(s.source_name || "Unknown") + "</span>" +
         '<span class="card-divider">·</span>' +
         '<span class="card-time" title="' + (new Date(s.published_at || s.created_at).toLocaleString()) + '">' + esc(rel) + "</span>" +
-        (rt ? '<span class="card-divider">·</span><span class="card-reading">' + esc(rt) + "</span>" : "") +
         (category ? '<span class="card-divider">·</span><span class="card-category">' + esc(category) + "</span>" : "") +
         selectCheckbox +
         '</div>' +
@@ -698,8 +725,6 @@ function closePreview() {
 function previewHTML(s) {
     const date = new Date(s.published_at || s.created_at);
     const rel = relativeTime(s.published_at || s.created_at);
-    const words = (s.summary_60 || "").split(/\s+/).length;
-    const rt = words ? readingTime(words) : "";
     const category = s.category_name || "";
     const isSaved = state.bookmarks.has(s.id);
     const isRead = state.readIds.has(s.id);
@@ -709,7 +734,6 @@ function previewHTML(s) {
         '<span class="preview-source">' + esc(s.source_name || "Unknown") + "</span>" +
         '<span class="preview-divider">·</span>' +
         '<span class="preview-time" title="' + (date ? date.toLocaleString() : "") + '">' + esc(rel) + "</span>" +
-        (rt ? '<span class="preview-divider">·</span><span class="preview-reading">' + esc(rt) + "</span>" : "") +
         (category ? '<span class="preview-divider">·</span><span class="preview-category">' + esc(category) + "</span>" : "") +
         '</div>' +
         '<h1 class="preview-headline">' + esc(s.headline) + '</h1>' +
@@ -1364,6 +1388,15 @@ if (el.clearFilters) {
 if (el.railBackdrop) {
     el.railBackdrop.addEventListener("click", () => closeMobileRail());
 }
+if (el.newStoriesBtn) {
+    el.newStoriesBtn.addEventListener("click", () => {
+        el.newStoriesBtn.hidden = true;
+        state.offset = 0;
+        state.done = false;
+        if (el.feed) el.feed.scrollTop = 0;
+        fetchStories();
+    });
+}
 // The static All topic button never had a listener (only the dynamically
 // created topic buttons do); one delegated handler covers it. Dynamic
 // topic buttons keep their own creation-time listeners.
@@ -1482,4 +1515,5 @@ if (el.railTopics) {
     fetchCategories();
     fetchIndustries();
     fetchStories();
+    setInterval(checkForNewStories, 60000);
 })();

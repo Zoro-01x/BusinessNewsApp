@@ -284,6 +284,21 @@ button {
 .chip-clear { color: var(--color-accent); }
 .chip-clear:hover { background: var(--color-surface); border-color: var(--color-accent); }
 
+.new-stories-btn {
+  align-self: center;
+  margin: var(--space-4) 0 var(--space-8);
+  padding: var(--space-6) var(--space-16);
+  border: none;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+  color: #FFFFFF;
+  font-size: var(--scale-12);
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+}
+.new-stories-btn[hidden] { display: none; }
+
 /* Feed */
 .feed {
   flex: 1;
