@@ -91,6 +91,23 @@ class ClassifyRssTests(unittest.TestCase):
         self.assertEqual(r["category"], "India / National")
         self.assertEqual(r["subcategory"], "Defence")
 
+    def test_gta_story_is_entertainment_not_crime(self):
+        r = classify_rss(
+            "Everything looks like GTA VI now",
+            "Play too much Grand Theft Auto VI and you might experience strange symptoms in real-world traffic",
+        )
+        self.assertEqual(r["category"], "Entertainment")
+        self.assertEqual(r["subcategory"], "Gaming")
+
+    def test_lone_summary_mention_does_not_categorize(self):
+        r = classify_rss("Everything looks different now", "He described the theft of a bicycle in passing")
+        self.assertEqual(r["category"], "Uncategorized")
+
+    def test_genuine_crime_headline_still_classifies(self):
+        r = classify_rss("Robbery suspect arrested after police chase", "")
+        self.assertEqual(r["category"], "Crime & Law")
+        self.assertEqual(r["subcategory"], "Crime")
+
     def test_score_zero_is_uncategorized(self):
         r = classify_rss("Local council approves new library branch", "Officials voted on Tuesday")
         self.assertEqual(r["category"], "Uncategorized")

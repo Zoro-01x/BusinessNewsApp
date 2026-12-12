@@ -13,6 +13,13 @@ hit). Polysemous keywords "border"/"loc" (India Defence) and "flat"
 (Real Estate) were removed: audit showed finance stories winning India/
 Defence via incidental summary mentions, amplified by the +2 boost.
 
+Revision 3 (12 Dec, Sam: "categorization must not be like that"): a lone
+description mention must not categorize a story - the winning score must
+reach 3 (one headline hit, or three description hits), otherwise the story
+is Uncategorized rather than misfiled on an incidental word (e.g. "theft"
+inside "Grand Theft Auto" in a gaming article's summary). Adds the Gaming
+subcategory under Entertainment and excludes "grand theft auto" from Crime.
+
 Exclude handling: an exclude phrase that matches suppresses include keywords
 that are substrings of it in that subcategory (e.g. "war" inside the exclude
 phrase "war movie" no longer counts for War & Conflict). No blanket penalty:
@@ -70,19 +77,20 @@ TAXONOMY: List[Tuple[str, str, List[str], List[Tuple[str, str]], int]] = [
     ("Sports", "Football", ["football", "fifa", "premier league", "la liga", "messi", "ronaldo", "isl", "champions league"], [], 1),
     ("Sports", "Olympics / Others", ["olympics", "tennis", "wimbledon", "hockey", "kabaddi", "f1", "formula 1", "esports", "badminton"], [], 2),
     ("Entertainment", "Cinema / OTT", ["bollywood", "hollywood", "movie release", "box office", "netflix", "ott", "web series", "trailer", "actor", "actress"], [], 1),
+    ("Entertainment", "Gaming", ["video game", "gaming", "gta", "grand theft auto", "game", "xbox", "playstation", "nintendo", "game awards"], [], 1),
     ("Entertainment", "Music / Celebrity", ["song", "album", "concert", "singer", "celebrity", "bigg boss", "award show", "filmfare"], [], 2),
     ("Lifestyle", "Food / Travel", ["recipe", "food", "restaurant", "travel", "tourism", "flight", "hotel", "visa tourist", "destination"], [("food inflation", "Business")], 2),
     ("Lifestyle", "Fashion / Religion", ["fashion", "horoscope", "astrology", "zodiac", "religion", "temple", "festival", "diwali", "eid", "wedding"], [], 2),
     ("Environment & Weather", "Weather / Disaster", ["weather", "monsoon", "rain", "cyclone", "flood", "earthquake", "landslide", "heatwave", "cold wave", "imd alert"], [], 1),
     ("Environment & Weather", "Climate / Pollution", ["climate change", "aqi", "pollution", "smog", "delhi air", "plastic ban", "solar", "green energy", "ev policy"], [], 1),
-    ("Crime & Law", "Crime", ["murder", "robbery", "theft", "rape", "kidnapping", "police arrest", "encounter", "firing", "accident", "road accident"], [("accident movie", "Entertainment")], 1),
+    ("Crime & Law", "Crime", ["murder", "robbery", "theft", "rape", "kidnapping", "police arrest", "encounter", "firing", "accident", "road accident"], [("accident movie", "Entertainment"), ("grand theft auto", "Entertainment")], 1),
     ("Crime & Law", "Cyber Crime", ["online fraud", "upi fraud", "scam call", "phishing scam", "fake website", "otp fraud"], [], 1),
 ]
 
 UNCATEGORIZED = "Uncategorized"
 
 # Bump whenever scoring/keywords change so stored classifications refresh.
-TAXONOMY_VERSION = 2
+TAXONOMY_VERSION = 3
 
 
 def slugify(name: str) -> str:
@@ -149,13 +157,15 @@ def classify_rss(title: str, description: str = "") -> Dict[str, object]:
             best_key = key
             best_idx = idx
 
-    if best_idx is None:
+    # Revision 3: a lone incidental mention (score 1-2) must not file the
+    # story - Uncategorized is honest, a wrong category is not.
+    if best_idx is None or scores[best_idx] < 3:
         return {
             "category": UNCATEGORIZED,
             "subcategory": UNCATEGORIZED,
             "category_slug": slugify(UNCATEGORIZED),
             "subcategory_slug": slugify(UNCATEGORIZED),
-            "score": 0,
+            "score": scores[best_idx] if best_idx is not None else 0,
         }
     cat, sub, _kws, _excs, _pri = TAXONOMY[best_idx]
     return {
