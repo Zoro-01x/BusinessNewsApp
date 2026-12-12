@@ -371,10 +371,11 @@ ok("serializeURL encodes active filters", () => {
 });
 
 ok("URL round-trip preserves state", () => {
-  const state = { topic: "markets-investing", search: "ai", subtopic: ["hiring-cost-talent", "tariff-cross-border-cost"], source: ["Fortune", "Wired"], unreadOnly: true, savedOnly: false };
+  const state = { topic: "markets-investing", search: "ai", subtopic: ["hiring-cost-talent", "tariff-cross-border-cost"], source: ["Fortune", "Wired"], unreadOnly: true, savedOnly: false, dateRange: "7d" };
   const rt = roundTrip(state);
   assert.equal(rt.topic, "markets-investing");
   assert.equal(rt.search, "ai");
+  assert.equal(rt.dateRange, "7d");
   assert.deepEqual(rt.subtopic, ["hiring-cost-talent", "tariff-cross-border-cost"]);
   assert.deepEqual(rt.source, ["Fortune", "Wired"]);
   assert.equal(rt.unreadOnly, true);

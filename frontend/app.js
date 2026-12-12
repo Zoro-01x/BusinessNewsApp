@@ -1250,6 +1250,8 @@ function updateURL({ replace } = { replace: false }) {
     else params.delete("saved");
     if (state.sort && state.sort !== "newest") params.set("sort", state.sort);
     else params.delete("sort");
+    if (state.dateRange === "today" || state.dateRange === "7d" || state.dateRange === "30d") params.set("date", state.dateRange);
+    else params.delete("date");
     const url = window.location.pathname + "?" + params.toString();
     if (replace) window.history.replaceState({}, "", url);
     else window.history.pushState({}, "", url);
@@ -1264,6 +1266,7 @@ function parseURLFromString(search) {
     state.unreadOnly = !!parsed.unreadOnly;
     state.savedOnly = !!parsed.savedOnly;
     state.sort = parsed.sort || "newest";
+    state.dateRange = parsed.dateRange || null;
     if (el.searchBox) el.searchBox.value = state.search;
 }
 

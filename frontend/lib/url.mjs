@@ -8,7 +8,7 @@ function asList(value) {
 
 export function parseURL(search) {
   const params = new URLSearchParams(search || "");
-  const state = { topic: "__ALL__", search: "", subtopic: [], source: [], unreadOnly: false, savedOnly: false, sort: "newest" };
+  const state = { topic: "__ALL__", search: "", subtopic: [], source: [], unreadOnly: false, savedOnly: false, sort: "newest", dateRange: null };
   const t = params.get("topic");
   if (t) state.topic = t;
   const q = params.get("q");
@@ -21,6 +21,8 @@ export function parseURL(search) {
   if (params.get("saved")) state.savedOnly = true;
   const s = params.get("sort");
   if (s) state.sort = s;
+  const d = params.get("date");
+  if (d === "today" || d === "7d" || d === "30d") state.dateRange = d;
   return state;
 }
 
@@ -33,6 +35,7 @@ export function serializeURL(state) {
   if (state.unreadOnly) params.set("unread", "1");
   if (state.savedOnly) params.set("saved", "1");
   if (state.sort && state.sort !== "newest") params.set("sort", state.sort);
+  if (state.dateRange === "today" || state.dateRange === "7d" || state.dateRange === "30d") params.set("date", state.dateRange);
   return params.toString();
 }
 
