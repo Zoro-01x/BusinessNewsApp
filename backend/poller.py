@@ -6,7 +6,7 @@ import time
 
 from config import get_section
 from database import db_connection
-from ingestion import ensure_story_content, ingest_feed
+from ingestion import ensure_story_content, ingest_feed, prune_old_stories
 from summarization import get_configured_summarizer, upsert_story_summary, validate_summary_word_count
 
 _logger = logging.getLogger("businessnewsapp.poller")
@@ -21,8 +21,24 @@ def poll_interval_seconds() -> int:
         return 600
 
 
+def retention_days() -> int:
+    """Return the configured story retention in days (minimum 1, default 15)."""
+    try:
+        return max(1, int(get_section("ingestion").get("retention_days", 15)))
+    except (TypeError, ValueError):
+        return 15
+
+
 def poll_once() -> None:
     """Run one ingestion cycle across enabled sources, then fill missing summaries."""
+    try:
+        with db_connection() as conn:
+            removed = prune_old_stories(conn, retention_days=retention_days())
+            conn.commit()
+            if removed:
+                _logger.info("[poller] pruned %d stories older than %d days", removed, retention_days())
+    except Exception as exc:
+        _logger.warning("[poller] prune failed: %s", exc)
     with db_connection() as conn:
         sources = conn.execute("SELECT id, name, rss_url FROM sources WHERE enabled = 1").fetchall()
 

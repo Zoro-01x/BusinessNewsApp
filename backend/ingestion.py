@@ -1,6 +1,6 @@
 """RSS feed ingestion, deduplication, image resolution, and categorization."""
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 import hashlib
 from html.parser import HTMLParser
@@ -464,6 +464,50 @@ def _cross_source_duplicate(conn, title: str, source_name: str, published: str):
         if abs((new_time - old_time).total_seconds()) <= 30 * 60:
             return row
     return None
+
+
+def prune_old_stories(conn, retention_days: int = 15, now: Optional[datetime] = None) -> int:
+    """Delete stories older than retention_days (Sam: 15 days).
+
+    Age is determined by published_at (falling back to created_at), parsed
+    through _parse_date_value so legacy RFC-2822 stamps compare correctly.
+    Stories with no parsable date are always kept. Child rows in the
+    story_* link tables are removed first. Returns rows deleted.
+    """
+    current = now or datetime.now(timezone.utc)
+    if current.tzinfo is not None:
+        current = current.astimezone(timezone.utc).replace(tzinfo=None)
+    cutoff = current - timedelta(days=retention_days)
+    rows = conn.execute("SELECT id, published_at, created_at FROM stories").fetchall()
+    old_ids = []
+    for row in rows:
+        stamp = _parse_date_value(row["published_at"]) or _parse_date_value(row["created_at"])
+        if not stamp:
+            continue
+        try:
+            published_dt = datetime.strptime(stamp, ISO_DATETIME_FORMAT)
+        except (TypeError, ValueError):
+            continue
+        if published_dt < cutoff:
+            old_ids.append(row["id"])
+    if not old_ids:
+        return 0
+    tables = {
+        row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall()
+    }
+    placeholders = ",".join("?" for _ in old_ids)
+    for child_table in (
+        "story_impact_tags",
+        "story_categories",
+        "story_industries",
+        "article_summaries",
+        "analyses",
+        "story_dedup",
+    ):
+        if child_table in tables:
+            conn.execute(f"DELETE FROM {child_table} WHERE story_id IN ({placeholders})", old_ids)
+    conn.execute(f"DELETE FROM stories WHERE id IN ({placeholders})", old_ids)
+    return len(old_ids)
 
 
 def record_dedup(conn, story_id: int, url_hash: str, title_hash: str) -> None:
