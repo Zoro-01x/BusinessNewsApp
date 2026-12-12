@@ -33,6 +33,7 @@
       <button class="theme-toggle" id="themeToggle" aria-label="Theme toggle">
         <svg viewBox="0 0 24 24"><path d="M12 3c-4.97 0-9 4.03-9 9s4.03 9 9 9 9-4.03 9-9-4.03-9-9-9zm0 16c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z"/><circle cx="12" cy="12" r="3"/></svg>
       </button>
+      <button class="rail-feedback-btn" id="feedbackBtn" type="button">Report bug</button>
     </div>
   </aside>
   <div class="rail-backdrop" id="railBackdrop" hidden></div>
@@ -105,6 +106,21 @@
   <div class="popover-foot">
     <button class="btn btn-ghost" id="popoverReset">Reset</button>
     <button class="btn btn-primary" id="popoverApply">Apply</button>
+  </div>
+</div>
+
+<!-- Bug report dialog (tester feedback: copies a ready-made report) -->
+<div class="filter-backdrop" id="feedbackBackdrop" hidden></div>
+<div class="feedback-dialog" id="feedbackDialog" hidden role="dialog" aria-modal="true" aria-labelledby="feedbackTitle">
+  <div class="popover-header">
+    <h3 class="popover-title" id="feedbackTitle">Report a problem</h3>
+    <button class="icon-btn" id="feedbackClose" aria-label="Close">×</button>
+  </div>
+  <p class="popover-help">Describe what happened, then tap Copy and paste it to us on WhatsApp or email.</p>
+  <textarea class="feedback-text" id="feedbackText" rows="5" placeholder="What did you try? What went wrong?"></textarea>
+  <div class="popover-foot">
+    <button class="btn btn-ghost" id="feedbackCancel">Cancel</button>
+    <button class="btn btn-primary" id="feedbackCopy">Copy report</button>
   </div>
 </div>
 

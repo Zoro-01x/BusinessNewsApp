@@ -80,6 +80,13 @@ const el = {
     chipStrip: document.getElementById("chipStrip"),
     clearFilters: document.getElementById("clearFilters"),
     newStoriesBtn: document.getElementById("newStoriesBtn"),
+    feedbackBtn: document.getElementById("feedbackBtn"),
+    feedbackDialog: document.getElementById("feedbackDialog"),
+    feedbackBackdrop: document.getElementById("feedbackBackdrop"),
+    feedbackText: document.getElementById("feedbackText"),
+    feedbackClose: document.getElementById("feedbackClose"),
+    feedbackCancel: document.getElementById("feedbackCancel"),
+    feedbackCopy: document.getElementById("feedbackCopy"),
     resultCount: document.getElementById("resultCount"),
     feed: document.getElementById("feed"),
     toast: document.getElementById("toast"),
@@ -833,6 +840,39 @@ async function openPreview(id) {
     } catch { /* pane already shows list data; detail fetch failed silently */ }
 }
 
+function closeFeedback() {
+    el.feedbackDialog.hidden = true;
+    el.feedbackBackdrop.hidden = true;
+}
+
+if (el.feedbackBtn) {
+    el.feedbackBtn.addEventListener("click", () => {
+        el.feedbackDialog.hidden = false;
+        el.feedbackBackdrop.hidden = false;
+        el.feedbackText.focus();
+    });
+}
+if (el.feedbackClose) el.feedbackClose.addEventListener("click", closeFeedback);
+if (el.feedbackCancel) el.feedbackCancel.addEventListener("click", closeFeedback);
+if (el.feedbackBackdrop) el.feedbackBackdrop.addEventListener("click", closeFeedback);
+if (el.feedbackCopy) {
+    el.feedbackCopy.addEventListener("click", async () => {
+        const report = [
+            "Bug report - BusinessNews",
+            "Time: " + new Date().toLocaleString(),
+            "Page: " + location.href,
+            "Device: " + navigator.userAgent,
+            "Topic: " + state.topic + " | Subtopic: " + asList(state.subtopic).join(",") + " | Search: " + state.search,
+            "",
+            el.feedbackText.value.trim() || "(describe the problem)",
+        ].join("\n");
+        try { await navigator.clipboard.writeText(report); }
+        catch { el.feedbackText.select(); document.execCommand("copy"); }
+        closeFeedback();
+        toast("Report copied", "Paste it to us on WhatsApp or email");
+    });
+}
+
 el.previewClose.addEventListener("click", closePreview);
 el.previewBackdrop.addEventListener("click", closePreview);
 
@@ -1321,6 +1361,10 @@ document.addEventListener("keydown", e => {
     if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.isContentEditable) return;
 
     if (e.key === "Escape") {
+        if (el.feedbackDialog && !el.feedbackDialog.hidden) {
+            closeFeedback();
+            return;
+        }
         if (el.filterPopover && !el.filterPopover.hidden) {
             closeFilterSheet();
             return;
