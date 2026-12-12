@@ -41,6 +41,7 @@ const state = {
     categories: [],
     industries: [],
     sources: [],
+    sources: [],
     cursorIndex: null,
     selectMode: false,
     selectedIds: new Set(),
@@ -234,6 +235,25 @@ async function fetchIndustries() {
     } catch { state.industries = []; }
 }
 
+async function fetchSources() {
+    try {
+        state.sources = await api("/sources");
+        renderSources();
+    } catch { state.sources = []; }
+}
+
+function dateRangeParams(preset) {
+    const fmt = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const now = new Date();
+    if (preset === "today") return { from: fmt(now), to: fmt(now) };
+    if (preset === "7d" || preset === "30d") {
+        const from = new Date(now);
+        from.setDate(from.getDate() - (preset === "7d" ? 6 : 29));
+        return { from: fmt(from), to: fmt(now) };
+    }
+    return null;
+}
+
 async function fetchStories() {
     // Latest-wins: an immediate fetch (topic/nav/chip/filter) supersedes any
     // pending debounced search fetch, and a slower older response can no
@@ -250,6 +270,9 @@ async function fetchStories() {
     let url = "/stories?limit=" + PAGE_SIZE + "&offset=" + reqOffset;
     if (state.topic && state.topic !== "__ALL__") url += "&categories=" + encodeURIComponent(state.topic);
     if (Array.isArray(state.subtopic) ? state.subtopic.length : state.subtopic) url += "&industries=" + encodeURIComponent(asList(state.subtopic).join(","));
+    if (asList(state.source).length) url += "&sources=" + encodeURIComponent(asList(state.source).join(","));
+    const range = dateRangeParams(state.dateRange);
+    if (range) url += "&date_from=" + range.from + "&date_to=" + range.to;
     if (state.search) url += "&q=" + encodeURIComponent(state.search);
 
     let applied = false;
@@ -258,11 +281,9 @@ async function fetchStories() {
         if (mySeq !== fetchSeq) return;
         const list = Array.isArray(data) ? data : (data.stories || data.items || data.value || []);
         const filtered = applyClientFilters(list, {
-            source: state.source,
             subtopic: state.subtopic,
             unreadOnly: state.unreadOnly,
             savedOnly: state.savedOnly,
-            dateRange: state.dateRange,
             readIds: state.readIds,
             bookmarks: state.bookmarks,
         });
@@ -301,6 +322,9 @@ async function checkForNewStories() {
         let url = "/stories?limit=1&offset=0";
         if (state.topic && state.topic !== "__ALL__") url += "&categories=" + encodeURIComponent(state.topic);
         if (asList(state.subtopic).length) url += "&industries=" + encodeURIComponent(asList(state.subtopic).join(","));
+        if (asList(state.source).length) url += "&sources=" + encodeURIComponent(asList(state.source).join(","));
+        const pollRange = dateRangeParams(state.dateRange);
+        if (pollRange) url += "&date_from=" + pollRange.from + "&date_to=" + pollRange.to;
         if (state.search) url += "&q=" + encodeURIComponent(state.search);
         const data = await api(url);
         const list = Array.isArray(data) ? data : (data.stories || data.items || data.value || []);
@@ -348,7 +372,7 @@ function renderTopics() {
             state.offset = 0;
             state.done = false;
             updateURL({ replace: false });
-            if (window.innerWidth <= 767) closeMobileRail();
+            if (window.innerWidth <= 1023) closeMobileRail();
             fetchStories();
         });
         el.railTopics.appendChild(btn);
@@ -554,6 +578,9 @@ function renderError(msg) {
 }
 
 /* ---------- Interactions ---------- */
+el.feed.addEventListener("scroll", () => {
+    document.getElementById("moreMenu")?.remove();
+}, { passive: true });
 el.feed.addEventListener("click", e => {
     const card = e.target.closest(".card");
     if (card) {
@@ -594,7 +621,15 @@ el.feed.addEventListener("click", e => {
             }
             if (act === "share") { const s = findStory(id); if (s) shareStory(s); return; }
             if (act === "open") { const s = findStory(id); if (s) { if (!state.readIds.has(id)) { state.readIds.add(id); saveReadIds(); renderCard(id); } window.open(s.source_url, "_blank", "noopener"); } return; }
-            if (act === "more") { const s = findStory(id); if (s) openMoreMenu(s, action); return; }
+            if (act === "more") {
+                const s = findStory(id);
+                if (s) {
+                    const existing = document.getElementById("moreMenu");
+                    if (existing && existing.dataset.storyId === String(id)) { existing.remove(); return; }
+                    openMoreMenu(s, action);
+                }
+                return;
+            }
         }
         if (!e.target.closest("a, button")) {
             if (state.selectMode) { toggleStorySelection(id); return; }
@@ -647,6 +682,7 @@ function openMoreMenu(s, anchor) {
     // Insert at end of body, then position from the anchor button, clamped to the viewport
     document.body.insertAdjacentHTML("beforeend", html);
     const menu = document.getElementById("moreMenu");
+    menu.dataset.storyId = String(s.id);
     if (anchor) {
         const r = anchor.getBoundingClientRect();
         menu.style.left = "0px";
@@ -906,6 +942,9 @@ el.selCopy.addEventListener("click", () => {
 el.searchBox.addEventListener("input", () => {
     clearTimeout(debounceTimer);
     state.search = el.searchBox.value.trim();
+    // One character is too little to search on (the server would return
+    // near-everything); wait for the second character.
+    if (state.search.length === 1) return;
     debounceTimer = setTimeout(() => {
         state.offset = 0;
         state.done = false;
@@ -1146,7 +1185,11 @@ function renderSubtopics() {
 function renderSources() {
     if (!el.sourceList) return;
     const set = new Set();
-    for (const s of state.stories) { if (s.source_name) set.add(s.source_name); }
+    const fromConfig = (state.sources || [])
+        .filter(x => x && x.name && x.enabled !== 0 && x.enabled !== false)
+        .map(x => x.name);
+    if (fromConfig.length) fromConfig.forEach(n => set.add(n));
+    else for (const s of state.stories) { if (s.source_name) set.add(s.source_name); }
     el.sourceList.replaceChildren();
     for (const name of [...set].sort()) {
         const label = document.createElement("label");
@@ -1279,6 +1322,10 @@ document.addEventListener("keydown", e => {
             closeFilterSheet();
             return;
         }
+        if (document.getElementById("moreMenu")) {
+            document.getElementById("moreMenu").remove();
+            return;
+        }
         if (el.previewPane && !el.previewPane.hidden) {
             closePreview();
             return;
@@ -1373,7 +1420,7 @@ function applyNav(nav) {
     if (el.savedOnly) el.savedOnly.checked = state.savedOnly;
     syncRailNav(nav === "logo" ? "feed" : nav);
     updateURL({ replace: true });
-    if (window.innerWidth <= 767) closeMobileRail();
+    if (window.innerWidth <= 1023) closeMobileRail();
     fetchStories();
 }
 
@@ -1390,7 +1437,7 @@ function closeMobileRail() {
 }
 
 el.menuBtn.addEventListener("click", () => {
-    if (window.innerWidth <= 767) {
+    if (window.innerWidth <= 1023) {
         const open = el.railBackdrop ? !el.railBackdrop.hidden : el.sideRail.getBoundingClientRect().right > 0;
         setMobileRail(!open);
     } else {
@@ -1437,7 +1484,7 @@ if (el.railTopics) {
         state.offset = 0;
         state.done = false;
         updateURL({ replace: false });
-        if (window.innerWidth <= 767) closeMobileRail();
+        if (window.innerWidth <= 1023) closeMobileRail();
         fetchStories();
     });
 }
@@ -1462,7 +1509,7 @@ if (el.railTopics) {
 
     // Apply persisted rail collapse
     if (state.railCollapsed && el.sideRail) el.sideRail.classList.add("collapsed");
-    if (el.menuBtn) el.menuBtn.setAttribute("aria-expanded", window.innerWidth <= 767 ? "false" : String(!state.railCollapsed));
+    if (el.menuBtn) el.menuBtn.setAttribute("aria-expanded", window.innerWidth <= 1023 ? "false" : String(!state.railCollapsed));
 
     // Offline / online detection
     function updateOffline() {
@@ -1536,7 +1583,7 @@ if (el.railTopics) {
             closeFilterSheet();
         }
         // Crossing to desktop: drop the mobile inline rail transform/backdrop
-        if (window.innerWidth > 767 && el.sideRail && el.sideRail.style.transform) {
+        if (window.innerWidth > 1023 && el.sideRail && el.sideRail.style.transform) {
             el.sideRail.style.transform = "";
             if (el.railBackdrop) el.railBackdrop.hidden = true;
         }
@@ -1544,6 +1591,7 @@ if (el.railTopics) {
 
     fetchCategories();
     fetchIndustries();
+    fetchSources();
     fetchStories();
     setInterval(checkForNewStories, 60000);
 })();

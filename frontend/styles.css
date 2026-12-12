@@ -577,20 +577,10 @@ button {
   to { opacity: 1; transform: translateY(0); }
 }
 
-/* Tablet: rail collapses to icons */
+/* Tablet & below (<=1023px): rail is a full labelled drawer, hidden by
+   default; hamburger/backdrop toggle it. This replaces the old 64px
+   icon strip, which clipped topic labels into the feed. */
 @media (max-width: 1023px) {
-  .side-rail { width: 64px; }
-  .logo-text, .nav-item span, .topic-item span:not(.topic-count) { display: none; }
-  .nav-item, .topic-item { justify-content: center; padding-left: 0; padding-right: 0; }
-  .rail-section-title { display: none; }
-  .topic-item { width: 44px; padding: var(--space-8); }
-  .app-body { margin-left: 64px; }
-}
-
-/* Mobile: single column, rail hidden by default. The hamburger opens a
-   full labelled drawer (overriding the tablet icon-only rail above):
-   85vw max, labels visible, dim backdrop behind it. */
-@media (max-width: 767px) {
   .side-rail {
     width: min(300px, 85vw);
     transform: translateX(-105%);
@@ -601,6 +591,11 @@ button {
   .rail-section-title { display: block; }
   .nav-item { justify-content: flex-start; padding-left: var(--space-12); padding-right: var(--space-12); }
   .topic-item { width: 100%; padding: var(--space-8) var(--space-12); justify-content: space-between; }
+  .app-body { margin-left: 0; }
+}
+
+/* Mobile: single column (rail drawer rules live in the <=1023px block). */
+@media (max-width: 767px) {
   .app-body { margin-left: 0; }
   .feed { padding: var(--space-12) var(--space-12) var(--space-32); }
   /* 16px text inputs stop mobile browsers auto-zooming on focus
