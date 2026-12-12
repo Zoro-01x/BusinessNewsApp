@@ -510,6 +510,25 @@ def prune_old_stories(conn, retention_days: int = 15, now: Optional[datetime] = 
     return len(old_ids)
 
 
+_DEAL_HEADLINE_PATTERNS = [
+    re.compile(r"\b(?:promo|coupon|discount|voucher)\s+codes?\b", re.IGNORECASE),
+    re.compile(r"\bcoupons?\b", re.IGNORECASE),
+    re.compile(r"\b\d+(?:\.\d+)?\s*%\s*off\b", re.IGNORECASE),
+    re.compile(r"\$\s*\d+\s*off\b", re.IGNORECASE),
+    re.compile(r"\bblack friday\b", re.IGNORECASE),
+]
+
+
+def is_deal_story(title: str, description: str = "") -> bool:
+    """True for coupon/promo/discount shopping pages (Sam: keep these out).
+
+    Headline patterns only, so economic uses of "discount"/"deal" in the
+    body of a genuine news story are unaffected.
+    """
+    text = title or ""
+    return any(pattern.search(text) for pattern in _DEAL_HEADLINE_PATTERNS)
+
+
 def record_dedup(conn, story_id: int, url_hash: str, title_hash: str) -> None:
     """Record dedup hashes for a story."""
     conn.execute(
@@ -622,6 +641,9 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str) -> Dict[str, Any
                     title_hash = hash_text(title)
 
                     if is_duplicate(conn, url_hash, title=title, source_name=source_name, _cached_hashes=known_hashes):
+                        continue
+
+                    if is_deal_story(title, description):
                         continue
 
                     # Cross-source duplicate within 30 minutes: keep the
