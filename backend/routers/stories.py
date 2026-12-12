@@ -1,6 +1,6 @@
 """Story feed, category, industry, and impact-dimension endpoints."""
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 import json
 import re
@@ -126,6 +126,10 @@ async def get_stories(
     industry: Optional[str] = Query(None, description="Industry slug filter (legacy)"),
     industries: Optional[str] = Query(None, description="Comma-separated industry slugs"),
     impact: Optional[str] = Query(None, description="Impact dimension slug filter"),
+    sources: Optional[str] = Query(None, description="Comma-separated source names"),
+    source: Optional[str] = Query(None, description="Source name (legacy)"),
+    date_from: Optional[str] = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$", description="Published-from date YYYY-MM-DD (inclusive)"),
+    date_to: Optional[str] = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$", description="Published-to date YYYY-MM-DD (inclusive)"),
     q: Optional[str] = Query(None, description="Free-text search across headline, summary, source"),
     limit: int = Query(50, ge=1, le=500, description="Maximum number of stories"),
     offset: int = Query(0, ge=0, description="Offset for pagination"),
@@ -203,6 +207,26 @@ async def get_stories(
             )
             params.append(impact)
 
+        source_names = [s.strip() for s in (sources or source or "").split(",") if s.strip()]
+        if source_names:
+            placeholders = ",".join("?" for _ in source_names)
+            query += f" AND source_name IN ({placeholders})"
+            params.extend(source_names)
+
+        if date_from:
+            query += (
+                " AND COALESCE(NULLIF(story_sort_datetime(published_at), ''), "
+                "story_sort_datetime(created_at)) >= ?"
+            )
+            params.append(date_from + " 00:00:00")
+        if date_to:
+            end_exclusive = date.fromisoformat(date_to) + timedelta(days=1)
+            query += (
+                " AND COALESCE(NULLIF(story_sort_datetime(published_at), ''), "
+                "story_sort_datetime(created_at)) < ?"
+            )
+            params.append(end_exclusive.isoformat() + " 00:00:00")
+
         # Relevance ranking for free-text search (Sam, 11 Dec: OR + recency
         # put unrelated newest matches first, e.g. a promo page for
         # "interest rates"). Candidates still match ANY word, but ORDER BY
@@ -212,7 +236,7 @@ async def get_stories(
         relevance_params: list = []
         relevance_expr = None
         if q:
-            words = [w for w in q.strip().split() if len(w) >= 2]
+            words = [w for w in q.strip().split() if len(w) >= 1]
             if words:
                 conds = []
                 matched_exprs = []

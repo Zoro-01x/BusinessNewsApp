@@ -1,11 +1,13 @@
 """Business News App - FastAPI Backend entrypoint."""
 
 from contextlib import asynccontextmanager
+import hmac
 import os
 import sys
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 sys.path.insert(0, os.path.dirname(__file__))
@@ -48,6 +50,30 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def require_admin_token(request: Request, call_next):
+    """Write/moderation endpoints need X-Admin-Token == $ADMIN_TOKEN.
+
+    The deployed site is public: without this, anyone could add RSS
+    sources, trigger ingests, or approve/reject moderated stories.
+    Fail-closed: when ADMIN_TOKEN is unset every protected route is 401
+    (the public frontend only uses GETs, so readers are unaffected).
+    """
+    path = request.url.path
+    protected = (
+        request.method not in ("GET", "HEAD", "OPTIONS")
+        or path.startswith("/moderation")
+        or path == "/stats"
+    )
+    if not protected:
+        return await call_next(request)
+    expected = os.environ.get("ADMIN_TOKEN", "")
+    provided = request.headers.get("x-admin-token", "")
+    if not expected or not hmac.compare_digest(provided, expected):
+        return JSONResponse({"detail": "admin token required"}, status_code=401)
+    return await call_next(request)
 
 if FRONTEND_DIR.exists():
     app.mount("/assets", StaticFiles(directory=str(FRONTEND_DIR)), name="frontend-assets")
