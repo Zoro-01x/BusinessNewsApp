@@ -1635,6 +1635,21 @@ ok("applyNavSelection is immutable and idempotent", () => {
   assert.equal(JSON.stringify(start), snapshot);
 });
 
+ok("mobile interaction styles: pass-through day pill, content-visibility cards, 44px coarse targets", () => {
+  const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+  const ruleBody = (selector) => {
+    const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const m = new RegExp("(^|\\n)" + esc + " \\{([^}]*)\\}").exec(css);
+    assert.ok(m, selector + " rule must exist");
+    return m[2];
+  };
+  assert.match(ruleBody(".day-header"), /pointer-events:\s*none/);
+  assert.match(ruleBody(".card"), /content-visibility:\s*auto/);
+  assert.match(ruleBody(".feed"), /touch-action:\s*pan-y/);
+  assert.match(css, /\.action-btn \{[^}]*min-height:\s*44px/);
+  assert.match(css, /\.icon-btn \{[^}]*min-height:\s*44px/);
+});
+
 /* ---------- summary ---------- */
 console.log("\n" + passed + " passed, " + failed + " failed");
 process.exit(failed > 0 ? 1 : 0);

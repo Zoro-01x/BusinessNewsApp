@@ -495,7 +495,7 @@ function cardHTML(s) {
     const selectCheckbox = state.selectMode
         ? '<label class="select-wrap" style="margin-left:auto;"><input type="checkbox" class="select-cb" data-select="' + s.id + '"' + (isSelected ? " checked" : "") + ' aria-label="Select ' + esc(s.headline) + '"></label>'
         : "";
-    const image = s.image_url ? '<img class="card-thumb" src="' + esc(s.image_url) + '" alt="" loading="lazy" width="96" height="96">' : "";
+    const image = s.image_url ? '<img class="card-thumb" src="' + esc(s.image_url) + '" alt="" loading="lazy" decoding="async" width="96" height="96">' : "";
 
     return (
         '<article class="card' + (isSelected ? " selected" : "") + '" data-id="' + s.id + '" tabindex="0" role="article" aria-label="' + esc(s.headline) + '">' +
@@ -716,10 +716,18 @@ el.toastUndo.addEventListener("click", () => {
 });
 
 /* ---------- Preview pane / drawer ---------- */
+let previewPushed = false;
+let suppressNextPopstate = false;
+
 function closePreview() {
     el.previewPane.hidden = true;
     el.previewBackdrop.hidden = true;
     document.body.style.overflow = "";
+    if (previewPushed) {
+        previewPushed = false;
+        suppressNextPopstate = true;
+        history.back();
+    }
 }
 
 function previewHTML(s) {
@@ -759,6 +767,7 @@ function varColor(name) { return "var(" + name + ")"; }
 async function openPreview(id) {
     const s = findStory(id);
     if (!s) return;
+    const wasHidden = el.previewPane.hidden;
     // Opening a story counts as reading it: clear its unread dot now.
     if (!state.readIds.has(id)) {
         state.readIds.add(id);
@@ -769,6 +778,12 @@ async function openPreview(id) {
     el.previewPane.hidden = false;
     el.previewBackdrop.hidden = false;
     document.body.style.overflow = "hidden";
+    // One history entry per open, so Back closes the story and returns to
+    // the feed at the same scroll position instead of leaving the app.
+    if (wasHidden) {
+        history.pushState({ preview: id }, "", location.href);
+        previewPushed = true;
+    }
 
     // Lazy-fetch full story detail in the background; never block the pane
     try {
@@ -1210,6 +1225,12 @@ function parseURLFromString(search) {
 }
 
 window.addEventListener("popstate", () => {
+    if (suppressNextPopstate) { suppressNextPopstate = false; return; }
+    if (el.previewPane && !el.previewPane.hidden) {
+        previewPushed = false;
+        closePreview();
+        return;
+    }
     parseURLFromString(window.location.search);
     state.offset = 0;
     state.done = false;
@@ -1256,6 +1277,10 @@ document.addEventListener("keydown", e => {
     if (e.key === "Escape") {
         if (el.filterPopover && !el.filterPopover.hidden) {
             closeFilterSheet();
+            return;
+        }
+        if (el.previewPane && !el.previewPane.hidden) {
+            closePreview();
             return;
         }
         clearCursor();
