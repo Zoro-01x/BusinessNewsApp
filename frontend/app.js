@@ -191,17 +191,29 @@ function cleanText(t) {
 
 /* ---------- API ---------- */
 async function api(path, opts) {
-    // 10s timeout: a hung request must fail into the error/retry state
-    // instead of wedging loading (and every later fetch) forever.
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 10000);
-    try {
-        const r = await fetch(API + path, { ...opts, signal: controller.signal });
-        if (!r.ok) throw new Error("HTTP " + r.status);
-        return await r.json();
-    } finally {
-        clearTimeout(timer);
+    // 15s timeout per attempt, one automatic retry on timeouts/network
+    // errors/5xx (e.g. a cold-starting serverless function): a hung or
+    // just-waking request must not wedge loading (and every later fetch)
+    // forever, and first-load visitors should not need the manual Retry.
+    let lastError;
+    for (let attempt = 0; attempt < 2; attempt++) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 15000);
+        try {
+            const r = await fetch(API + path, { ...opts, signal: controller.signal });
+            if (!r.ok) throw new Error("HTTP " + r.status);
+            return await r.json();
+        } catch (e) {
+            lastError = e;
+            const status = e && /HTTP (\d+)/.exec(String(e.message || ""))?.[1];
+            const retryable = !status || Number(status) >= 500;
+            if (!retryable || attempt === 1) throw e;
+            await new Promise(resolve => setTimeout(resolve, 600));
+        } finally {
+            clearTimeout(timer);
+        }
     }
+    throw lastError;
 }
 
 async function fetchCategories() {
