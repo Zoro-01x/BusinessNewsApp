@@ -25,8 +25,8 @@ const PAGE_SIZE = 50;
 const state = {
     theme: "system",
     topic: "__ALL__",
-    subtopic: null,
-    source: null,
+    subtopic: [],
+    source: [],
     dateRange: null,
     unreadOnly: false,
     savedOnly: false,
@@ -235,7 +235,7 @@ async function fetchStories() {
 
     let url = "/stories?limit=" + PAGE_SIZE + "&offset=" + reqOffset;
     if (state.topic && state.topic !== "__ALL__") url += "&categories=" + encodeURIComponent(state.topic);
-    if (state.subtopic) url += "&industries=" + encodeURIComponent(state.subtopic);
+    if (Array.isArray(state.subtopic) ? state.subtopic.length : state.subtopic) url += "&industries=" + encodeURIComponent(asList(state.subtopic).join(","));
     if (state.search) url += "&q=" + encodeURIComponent(state.search);
 
     let applied = false;
@@ -333,12 +333,15 @@ function renderChips() {
         const c = state.categories.find(x => x.slug === state.topic);
         add(c ? c.name : state.topic, () => { state.topic = "__ALL__"; state.offset = 0; state.done = false; updateURL({ replace: false }); fetchStories(); });
     }
-    if (state.subtopic) {
-        const ind = (state.industries || []).find(x => x.slug === state.subtopic);
-        add(ind ? ind.name : state.subtopic, () => { state.subtopic = null; state.offset = 0; state.done = false; updateURL({ replace: false }); renderFilterOptions(); fetchStories(); });
+    if (asList(state.subtopic).length) {
+        const labelText = asList(state.subtopic).map(slug => {
+            const ind = (state.industries || []).find(x => x.slug === slug);
+            return ind ? ind.name : slug;
+        }).join(" + ");
+        add(labelText, () => { state.subtopic = []; state.offset = 0; state.done = false; updateURL({ replace: false }); renderFilterOptions(); fetchStories(); });
     }
-    if (state.source) {
-        add(state.source, () => { state.source = null; state.offset = 0; state.done = false; updateURL({ replace: false }); renderFilterOptions(); fetchStories(); });
+    if (asList(state.source).length) {
+        add(asList(state.source).join(" + "), () => { state.source = []; state.offset = 0; state.done = false; updateURL({ replace: false }); renderFilterOptions(); fetchStories(); });
     }
     if (state.dateRange) {
         const dateLabels = { today: "Today", "7d": "Last 7 days", "30d": "Last 30 days", custom: "Custom date" };
@@ -884,23 +887,28 @@ function unlockBodyScroll() {
     window.scrollTo(0, scrollY);
 }
 
+function asList(value) {
+    if (Array.isArray(value)) return [...value];
+    return value ? [value] : [];
+}
+
 function renderFilterOptions() {
     // Sync radio buttons and checkboxes to draft state (if sheet open) or applied state
     if (el.unreadOnly) el.unreadOnly.checked = state.filterSheetOpen ? state.filterDraft.unreadOnly : state.unreadOnly;
     if (el.savedOnly) el.savedOnly.checked = state.filterSheetOpen ? state.filterDraft.savedOnly : state.savedOnly;
 
-    // Sync subtopic radios
+    // Sync subtopic checkboxes (multi-select; value "" is All subtopics)
     if (el.subtopicList) {
-        const radios = el.subtopicList.querySelectorAll('input[name="subtopic"]');
-        radios.forEach(r => {
-            r.checked = r.value === (state.filterSheetOpen ? state.filterDraft.subtopic : state.subtopic);
+        const selected = asList(state.filterSheetOpen ? state.filterDraft.subtopic : state.subtopic);
+        el.subtopicList.querySelectorAll('input[name="subtopic"]').forEach(r => {
+            r.checked = r.value === "" ? selected.length === 0 : selected.includes(r.value);
         });
     }
-    // Sync source radios
+    // Sync source checkboxes (multi-select)
     if (el.sourceList) {
-        const radios = el.sourceList.querySelectorAll('input[name="source"]');
-        radios.forEach(r => {
-            r.checked = r.value === (state.filterSheetOpen ? state.filterDraft.source : state.source);
+        const selectedSources = asList(state.filterSheetOpen ? state.filterDraft.source : state.source);
+        el.sourceList.querySelectorAll('input[name="source"]').forEach(r => {
+            r.checked = selectedSources.includes(r.value);
         });
     }
     // Sync date range radios
@@ -931,8 +939,8 @@ function closeFilterSheet() {
     if (state.filterSheetOpen) {
         // Mobile: discard draft, close sheet
         state.filterDraft = createDraftFilterState();
-        state.filterDraft.source = state.source;
-        state.filterDraft.subtopic = state.subtopic;
+        state.filterDraft.source = asList(state.source);
+        state.filterDraft.subtopic = asList(state.subtopic);
         state.filterDraft.unreadOnly = state.unreadOnly;
         state.filterDraft.savedOnly = state.savedOnly;
         state.filterDraft.dateRange = state.dateRange;
@@ -949,8 +957,8 @@ function closeFilterSheet() {
 
 function applyFilterDraft() {
     if (!state.filterSheetOpen) return;
-    state.source = state.filterDraft.source;
-    state.subtopic = state.filterDraft.subtopic;
+    state.source = asList(state.filterDraft.source);
+    state.subtopic = asList(state.filterDraft.subtopic);
     state.unreadOnly = state.filterDraft.unreadOnly;
     state.savedOnly = state.filterDraft.savedOnly;
     state.dateRange = state.filterDraft.dateRange;
@@ -1039,25 +1047,41 @@ el.sortOldest.addEventListener("click", () => {
 
 function renderSubtopics() {
     if (!el.subtopicList) return;
-    // Full subcategory list from GET /industries (name + story count per
-    // slug), falling back to the loaded stories until it arrives.
+    // Multi-select checkboxes over the full subcategory list from
+    // GET /industries (name + story count per slug), falling back to the
+    // loaded stories until it arrives. "All subtopics" clears the list.
     el.subtopicList.replaceChildren();
     const allLabel = document.createElement("label");
     allLabel.className = "filter-option";
-    allLabel.innerHTML = '<input type="radio" name="subtopic" value="">All subtopics';
-    allLabel.addEventListener("click", () => {
-        if (state.filterSheetOpen) state.filterDraft.subtopic = null;
-        else state.subtopic = null;
+    allLabel.innerHTML = '<input type="checkbox" name="subtopic" value="">All subtopics';
+    const allInput = allLabel.querySelector("input");
+    allInput.addEventListener("change", () => {
+        if (!allInput.checked) return;
+        if (state.filterSheetOpen) state.filterDraft.subtopic = [];
+        else state.subtopic = [];
+        renderFilterOptions();
     });
     el.subtopicList.appendChild(allLabel);
     for (const opt of subtopicOptions(state.industries, state.stories)) {
         const label = document.createElement("label");
         label.className = "filter-option";
-        label.innerHTML = '<input type="radio" name="subtopic" value="' + esc(opt.slug) + '">' + esc(opt.name)
-            + (opt.count != null ? '<span class="filter-count">' + opt.count + "</span>" : "");
-        label.addEventListener("click", () => {
-            if (state.filterSheetOpen) state.filterDraft.subtopic = opt.slug;
-            else state.subtopic = opt.slug;
+        const input = document.createElement("input");
+        input.type = "checkbox";
+        input.name = "subtopic";
+        input.value = opt.slug;
+        label.appendChild(input);
+        label.appendChild(document.createTextNode(opt.name));
+        if (opt.count != null) {
+            const count = document.createElement("span");
+            count.className = "filter-count";
+            count.textContent = opt.count;
+            label.appendChild(count);
+        }
+        input.addEventListener("change", () => {
+            const target = state.filterSheetOpen ? state.filterDraft : state;
+            const current = asList(target.subtopic);
+            target.subtopic = input.checked ? [...current, opt.slug] : current.filter(s => s !== opt.slug);
+            renderFilterOptions();
         });
         el.subtopicList.appendChild(label);
     }
@@ -1071,10 +1095,17 @@ function renderSources() {
     for (const name of [...set].sort()) {
         const label = document.createElement("label");
         label.className = "filter-option";
-        label.innerHTML = '<input type="radio" name="source" value="' + esc(name) + '">' + esc(name);
-        label.addEventListener("click", () => {
-            if (state.filterSheetOpen) state.filterDraft.source = name;
-            else state.source = name;
+        const input = document.createElement("input");
+        input.type = "checkbox";
+        input.name = "source";
+        input.value = name;
+        label.appendChild(input);
+        label.appendChild(document.createTextNode(name));
+        input.addEventListener("change", () => {
+            const target = state.filterSheetOpen ? state.filterDraft : state;
+            const current = asList(target.source);
+            target.source = input.checked ? [...current, name] : current.filter(s => s !== name);
+            renderFilterOptions();
         });
         el.sourceList.appendChild(label);
     }
@@ -1110,9 +1141,9 @@ function updateURL({ replace } = { replace: false }) {
     else params.delete("topic");
     if (state.search) params.set("q", state.search);
     else params.delete("q");
-    if (state.subtopic) params.set("subtopic", state.subtopic);
+    if (asList(state.subtopic).length) params.set("subtopic", asList(state.subtopic).join(","));
     else params.delete("subtopic");
-    if (state.source) params.set("source", state.source);
+    if (asList(state.source).length) params.set("source", asList(state.source).join(","));
     else params.delete("source");
     if (state.unreadOnly) params.set("unread", "1");
     else params.delete("unread");
@@ -1129,8 +1160,8 @@ function parseURLFromString(search) {
     const parsed = parseURL(search);
     state.topic = parsed.topic || "__ALL__";
     state.search = parsed.search || "";
-    state.subtopic = parsed.subtopic || null;
-    state.source = parsed.source || null;
+    state.subtopic = asList(parsed.subtopic);
+    state.source = asList(parsed.source);
     state.unreadOnly = !!parsed.unreadOnly;
     state.savedOnly = !!parsed.savedOnly;
     state.sort = parsed.sort || "newest";
@@ -1347,8 +1378,8 @@ if (el.railTopics) {
 
     // Initialize filter draft state from current applied state
     state.filterDraft = createDraftFilterState();
-    state.filterDraft.source = state.source;
-    state.filterDraft.subtopic = state.subtopic;
+    state.filterDraft.source = asList(state.source);
+    state.filterDraft.subtopic = asList(state.subtopic);
     state.filterDraft.unreadOnly = state.unreadOnly;
     state.filterDraft.savedOnly = state.savedOnly;
     state.filterDraft.dateRange = state.dateRange;

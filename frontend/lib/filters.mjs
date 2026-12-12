@@ -18,13 +18,20 @@ export function matchSearch(story, query) {
   return words.every((w) => wordMatch(haystack, w.toLowerCase()));
 }
 
+function asList(value) {
+  if (Array.isArray(value)) return value.filter(Boolean);
+  return value ? [value] : [];
+}
+
 export function applyClientFilters(list, { source, subtopic, unreadOnly, savedOnly, dateRange, readIds, bookmarks, now = new Date() }) {
+  const sources = asList(source);
+  const subtopics = asList(subtopic);
   return list.filter((s) => {
-    if (source && s.source_name !== source) return false;
-    if (subtopic) {
+    if (sources.length && !sources.includes(s.source_name)) return false;
+    if (subtopics.length) {
       const indSlugs = Array.isArray(s.industry_slug) ? s.industry_slug : (s.industry_slug ? [s.industry_slug] : []);
       const indNames = Array.isArray(s.industry_name) ? s.industry_name : (s.industry_name ? [s.industry_name] : []);
-      if (!indSlugs.includes(subtopic) && !indNames.includes(subtopic)) return false;
+      if (!subtopics.some((v) => indSlugs.includes(v) || indNames.includes(v))) return false;
     }
     if (unreadOnly && readIds.has(s.id)) return false;
     if (savedOnly && !bookmarks.has(s.id)) return false;
@@ -41,11 +48,12 @@ export function applyClientFilters(list, { source, subtopic, unreadOnly, savedOn
   });
 }
 
-// Pure draft filter state — used by the mobile bottom sheet.
+// Pure draft filter state — used by the filter sheet/popover on all form
+// factors. source/subtopic are multi-select lists.
 export function createDraftFilterState() {
   return {
-    source: null,
-    subtopic: null,
+    source: [],
+    subtopic: [],
     unreadOnly: false,
     savedOnly: false,
     dateRange: null,
@@ -54,12 +62,18 @@ export function createDraftFilterState() {
 
 export function applyDraftFilterToState(draft) {
   return {
-    source: draft.source,
-    subtopic: draft.subtopic,
+    source: [...asList(draft.source)],
+    subtopic: [...asList(draft.subtopic)],
     unreadOnly: draft.unreadOnly,
     savedOnly: draft.savedOnly,
     dateRange: draft.dateRange,
   };
+}
+
+function sameList(a, b) {
+  const listA = asList(a);
+  const listB = asList(b);
+  return listA.length === listB.length && listA.every((v) => listB.includes(v));
 }
 
 export function resetDraftFilter() {
@@ -68,8 +82,8 @@ export function resetDraftFilter() {
 
 export function isDraftDifferent(state, draft) {
   return (
-    state.source !== draft.source ||
-    state.subtopic !== draft.subtopic ||
+    !sameList(state.source, draft.source) ||
+    !sameList(state.subtopic, draft.subtopic) ||
     state.unreadOnly !== draft.unreadOnly ||
     state.savedOnly !== draft.savedOnly ||
     state.dateRange !== draft.dateRange
@@ -82,7 +96,7 @@ export function isDraftDifferent(state, draft) {
 // "saved" -> savedOnly true, topic All (search cleared, same as g-s)
 // "search"-> no filter change (the caller only focuses the search box)
 // "logo"  -> full reset, the same reset the Clear-all chip performs:
-//            topic All, search "", subtopic/source/dateRange null,
+//            topic All, search "", subtopic/source lists empty, dateRange null,
 //            unreadOnly and savedOnly false. Unknown navs change nothing.
 export function applyNavSelection(state, nav) {
   const base = state || {};
@@ -96,8 +110,8 @@ export function applyNavSelection(state, nav) {
         ...base,
         topic: "__ALL__",
         search: "",
-        subtopic: null,
-        source: null,
+        subtopic: [],
+        source: [],
         dateRange: null,
         unreadOnly: false,
         savedOnly: false,

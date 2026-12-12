@@ -371,12 +371,12 @@ ok("serializeURL encodes active filters", () => {
 });
 
 ok("URL round-trip preserves state", () => {
-  const state = { topic: "markets-investing", search: "ai", subtopic: "hiring-cost-talent", source: "Fortune", unreadOnly: true, savedOnly: false };
+  const state = { topic: "markets-investing", search: "ai", subtopic: ["hiring-cost-talent", "tariff-cross-border-cost"], source: ["Fortune", "Wired"], unreadOnly: true, savedOnly: false };
   const rt = roundTrip(state);
   assert.equal(rt.topic, "markets-investing");
   assert.equal(rt.search, "ai");
-  assert.equal(rt.subtopic, "hiring-cost-talent");
-  assert.equal(rt.source, "Fortune");
+  assert.deepEqual(rt.subtopic, ["hiring-cost-talent", "tariff-cross-border-cost"]);
+  assert.deepEqual(rt.source, ["Fortune", "Wired"]);
   assert.equal(rt.unreadOnly, true);
   assert.equal(rt.savedOnly, false);
 });
@@ -387,8 +387,8 @@ ok("URL round-trip preserves sort=oldest", () => {
   assert.equal(rt.sort, "oldest");
   assert.equal(rt.topic, "__ALL__");
   assert.equal(rt.search, "");
-  assert.equal(rt.subtopic, null);
-  assert.equal(rt.source, null);
+  assert.deepEqual(rt.subtopic, []);
+  assert.deepEqual(rt.source, []);
   assert.equal(rt.unreadOnly, false);
   assert.equal(rt.savedOnly, false);
 });
@@ -410,18 +410,19 @@ ok("app.js is syntactically valid ES module", () => {
 /* ---------- Draft filter state ---------- */
 ok("createDraftFilterState returns empty draft", () => {
   const d = createDraftFilterState();
-  assert.equal(d.source, null);
-  assert.equal(d.subtopic, null);
+  assert.deepEqual(d.source, []);
+  assert.deepEqual(d.subtopic, []);
   assert.equal(d.unreadOnly, false);
   assert.equal(d.savedOnly, false);
   assert.equal(d.dateRange, null);
 });
 
 ok("applyDraftFilterToState copies draft to state", () => {
-  const draft = { source: "Fortune", subtopic: "hiring-cost-talent", unreadOnly: true, savedOnly: false, dateRange: "7d" };
+  const draft = { source: ["Fortune", "Wired"], subtopic: ["hiring-cost-talent"], unreadOnly: true, savedOnly: false, dateRange: "7d" };
   const s = applyDraftFilterToState(draft);
-  assert.equal(s.source, "Fortune");
-  assert.equal(s.subtopic, "hiring-cost-talent");
+  assert.deepEqual(s.source, ["Fortune", "Wired"]);
+  assert.deepEqual(s.subtopic, ["hiring-cost-talent"]);
+  assert.notEqual(s.source, draft.source);
   assert.equal(s.unreadOnly, true);
   assert.equal(s.savedOnly, false);
   assert.equal(s.dateRange, "7d");
@@ -429,11 +430,32 @@ ok("applyDraftFilterToState copies draft to state", () => {
 
 ok("resetDraftFilter returns empty draft", () => {
   const d = resetDraftFilter();
-  assert.equal(d.source, null);
-  assert.equal(d.subtopic, null);
+  assert.deepEqual(d.source, []);
+  assert.deepEqual(d.subtopic, []);
   assert.equal(d.unreadOnly, false);
   assert.equal(d.savedOnly, false);
   assert.equal(d.dateRange, null);
+});
+
+ok("applyClientFilters matches any of multiple subtopics and sources", () => {
+  const list = [
+    { id: 1, source_name: "Fortune", industry_slug: "hiring-cost-talent", industry_name: "Hiring Cost & Talent Availability" },
+    { id: 2, source_name: "Wired", industry_slug: "tariff-cross-border-cost", industry_name: "Tariff & Cross-Border Cost" },
+    { id: 3, source_name: "CNBC", industry_slug: "input-cost-margin-squeeze", industry_name: "Input Cost & Margin Squeeze" },
+  ];
+  const base = { unreadOnly: false, savedOnly: false, dateRange: null, readIds: new Set(), bookmarks: new Set(), now: NOW };
+  assert.deepEqual(
+    applyClientFilters(list, { ...base, source: [], subtopic: ["hiring-cost-talent", "tariff-cross-border-cost"] }).map((s) => s.id),
+    [1, 2]
+  );
+  assert.deepEqual(
+    applyClientFilters(list, { ...base, source: ["CNBC", "Fortune"], subtopic: [] }).map((s) => s.id),
+    [1, 3]
+  );
+  assert.deepEqual(
+    applyClientFilters(list, { ...base, source: [], subtopic: "input-cost-margin-squeeze" }).map((s) => s.id),
+    [3]
+  );
 });
 
 ok("isDraftDifferent detects changes", () => {
@@ -538,8 +560,8 @@ ok("resetDraftFilter does not mutate applied state", () => {
   draft.source = "Wired";
   draft.unreadOnly = true;
   const reset = resetDraftFilter();
-  assert.equal(reset.source, null);
-  assert.equal(reset.subtopic, null);
+  assert.deepEqual(reset.source, []);
+  assert.deepEqual(reset.subtopic, []);
   assert.equal(reset.unreadOnly, false);
   assert.equal(reset.savedOnly, false);
   assert.equal(reset.dateRange, null);
@@ -1568,8 +1590,8 @@ ok("applyNavSelection search changes nothing and logo resets all filters", () =>
   const logo = applyNavSelection(start, "logo");
   assert.equal(logo.topic, "__ALL__");
   assert.equal(logo.search, "");
-  assert.equal(logo.subtopic, null);
-  assert.equal(logo.source, null);
+  assert.deepEqual(logo.subtopic, []);
+  assert.deepEqual(logo.source, []);
   assert.equal(logo.dateRange, null);
   assert.equal(logo.unreadOnly, false);
   assert.equal(logo.savedOnly, false);

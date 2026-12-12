@@ -587,6 +587,9 @@ button {
   .topic-item { width: 100%; padding: var(--space-8) var(--space-12); justify-content: space-between; }
   .app-body { margin-left: 0; }
   .feed { padding: var(--space-12) var(--space-12) var(--space-32); }
+  /* 16px text inputs stop mobile browsers auto-zooming on focus
+     (they zoom back out unreliably, leaving the layout scaled). */
+  .search-box { font-size: 16px; }
 }
 
 /* Desktop: feed offset by the rail width; a collapsed rail removes the offset */
