@@ -1079,3 +1079,83 @@ html, body { overscroll-behavior-y: contain; }
 .chip-more[open] .chip-row { margin-top: var(--space-sm); }
 
 .filter-group + .filter-group { border-top: 1px solid var(--color-border); padding-top: var(--space-md); }
+
+/* ============================================================
+   Round 4 (Sam, 2026-12-16): HNI-minimal filters, no blue on
+   install, quiet rail links, reading-state toggles separated.
+   ============================================================ */
+
+/* --- Install button: brand red, never blue --- */
+.get-app-btn { background: var(--color-primary); color: var(--color-on-primary); }
+.get-app-btn:hover { filter: brightness(1.06); }
+
+/* --- Rail: reading states are buttons; everything else is a quiet link --- */
+.rail-links {
+  display: flex; flex-direction: column; gap: 2px;
+  margin-top: var(--space-md); padding-top: var(--space-md);
+  border-top: 1px solid var(--color-border);
+}
+.rail-link {
+  display: block; width: 100%; text-align: left;
+  min-height: 36px; padding: 6px 10px;
+  font: inherit; font-size: var(--scale-12); letter-spacing: 0.02em;
+  color: var(--color-muted-foreground);
+  background: none; border: 0; border-radius: 6px; cursor: pointer;
+}
+.rail-link:hover { color: var(--color-foreground); background: var(--color-muted); }
+.rail-link[aria-pressed="true"] { color: var(--color-foreground); font-weight: 500; }
+
+/* --- Filters: minimal premium. Ink-on-paper, hairlines, whitespace --- */
+.filters-toggle {
+  border: 1px solid var(--color-border);
+  background: transparent;
+  color: var(--color-foreground);
+  font-weight: 500;
+  border-radius: 999px;
+  padding: 8px 18px;
+}
+.filters-toggle:hover { border-color: var(--color-foreground); background: transparent; }
+.filters[open] .filters-toggle { background: var(--color-foreground); color: var(--color-background); border-color: var(--color-foreground); }
+
+.filters-body { background: var(--color-card); }
+.filter-group { margin: 0; padding: var(--space-md) 0; }
+.filter-group + .filter-group { border-top: 1px solid var(--color-border); }
+.filter-group legend {
+  padding: 0; margin-bottom: var(--space-sm);
+  font-size: 10px; font-weight: 600; letter-spacing: 0.16em;
+  text-transform: uppercase; color: var(--color-muted-foreground);
+}
+.chip-row { gap: 6px; }
+.chip {
+  min-height: 32px; padding: 4px 12px;
+  font-size: var(--scale-12); font-weight: 400; letter-spacing: 0.01em;
+  color: var(--color-muted-foreground);
+  background: transparent; border: 1px solid transparent; border-radius: 999px;
+}
+.chip:hover { color: var(--color-foreground); background: var(--color-muted); }
+.chip[aria-pressed="true"] {
+  color: var(--color-background);
+  background: var(--color-foreground);   /* ink, not blue */
+  border-color: var(--color-foreground);
+  font-weight: 500;
+}
+.chip-more summary { color: var(--color-muted-foreground); }
+.chip-more summary:hover { color: var(--color-foreground); }
+.filter-actions { padding-top: var(--space-sm); border-top: 1px solid var(--color-border); }
+.filter-actions .btn {
+  border: 1px solid var(--color-border); background: transparent;
+  color: var(--color-muted-foreground); border-radius: 999px;
+}
+.filter-actions .btn:hover { color: var(--color-foreground); border-color: var(--color-foreground); background: transparent; }
+
+/* Date range reads as a segmented control, not chips */
+#dateRangeList { display: inline-flex; border: 1px solid var(--color-border); border-radius: 999px; padding: 2px; gap: 2px; }
+#dateRangeList .chip { border: 0; border-radius: 999px; min-height: 30px; }
+#dateRangeList .chip[aria-pressed="true"] { background: var(--color-foreground); color: var(--color-background); }
+
+@media (max-width: 767px) {
+  .chip { min-height: 38px; padding: 8px 14px; font-size: var(--scale-14); }
+  #dateRangeList .chip { min-height: 36px; }
+  .rail-links { flex-direction: row; flex-wrap: wrap; gap: var(--space-sm); }
+  .rail-link { width: auto; }
+}

@@ -221,12 +221,29 @@ async function fetchStories(reset) {
   } finally { state.loading = false; }
 }
 
+function storyHaystack(s) {
+  return ((s.headline || "") + " " + (s.summary_60 || "") + " " + (s.source_name || "")).toLowerCase();
+}
+
 function visibleStories() {
-  return sortStories(state.stories.filter((s) => {
+  let rows = state.stories.filter((s) => {
     if (state.unreadOnly && state.read.has(s.id)) return false;
     if (state.savedOnly && !state.saved.has(s.id)) return false;
     return true;
-  }));
+  });
+  /* Multi-word search: the API matches ANY word (OR) but ranks all-words
+     first. Show only stories containing EVERY word when any exist on this
+     page, so "india economy" never shows economy-only stories. Falls back
+     to the OR list when the page has no full match. */
+  const tokens = state.query.trim().split(/\s+/).filter(Boolean);
+  if (tokens.length > 1) {
+    const full = rows.filter((s) => {
+      const hay = storyHaystack(s);
+      return tokens.every((t) => hay.includes(t.toLowerCase()));
+    });
+    if (full.length) rows = full;
+  }
+  return sortStories(rows);
 }
 
 /* ---------- render ---------- */

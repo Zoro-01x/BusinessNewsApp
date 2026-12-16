@@ -46,17 +46,17 @@ TAXONOMY: List[Tuple[str, str, List[str], List[Tuple[str, str]], int]] = [
     ("India / National", "National Politics", ["modi", "parliament", "lok sabha", "rajya sabha", "bjp", "congress", "aap", "election commission", "cm", "chief minister"], [], 1),
     ("India / National", "States", ["gujarat", "maharashtra", "delhi", "uttar pradesh", "kerala", "karnataka", "tamil nadu", "rajasthan", "surat", "ahmedabad", "mumbai"], [], 1),
     ("India / National", "Govt Schemes", ["pm awas", "jan dhan", "ayushman", "mnrega", "pm kisan", "subsidy", "ration card", "aadhaar", "upi"], [], 2),
-    ("India / National", "Defence", ["indian army", "navy", "air force", "drdo", "rafale", "tejas", "agni missile"], [], 1),
+    ("India / National", "Defence", ["indian army", "navy", "air force", "drdo", "rafale", "tejas", "agni missile", "army", "bsf", "crpf", "jawan", "soldier", "personnel"], [], 1),
     ("Politics & Governance", "Elections", ["election", "voting", "polling", "exit poll", "voter", "constituency", "campaign", "manifesto"], [("election of board", "Business")], 2),
-    ("Politics & Governance", "Judiciary / Law", ["supreme court", "high court", "verdict", "judgement", "pil", "bail", "arrest warrant", "cbi", "ed", "income tax raid"], [], 1),
+    ("Politics & Governance", "Judiciary / Law", ["supreme court", "high court", "verdict", "judgement", "pil", "bail", "arrest warrant", "cbi", "ed", "income tax raid", "defamation", "complaint", "protest", "questioned", "summons", "bail plea", "chargesheet"], [], 1),
     ("Politics & Governance", "Corruption / Scam", ["scam", "corruption", "bribe", "fraud case", "ed raid", "money laundering"], [("crypto scam", "Finance")], 2),
     ("Business & Economy", "Economy / GDP", ["gdp", "economy", "recession", "inflation", "cpi", "wpi", "fiscal deficit", "current account deficit", "cad", "trade deficit"], [], 1),
     ("Business & Economy", "RBI / Banking", ["rbi", "repo rate", "mpc", "reserve bank", "interest rate", "bank", "npa", "sbi", "hdfc bank", "icici", "loan", "emi", "fd rate"], [], 1),
     ("Business & Economy", "Startups", ["startup", "unicorn", "funding", "series a", "series b", "venture capital", "angel investor", "ipo-bound startup"], [], 2),
     ("Business & Economy", "Jobs", ["jobs", "unemployment", "hiring", "layoff", "layoffs", "retrenchment", "payroll", "epfo", "jobless"], [("job vacancy ad", "Education")], 2),
-    ("Business & Economy", "Real Estate", ["real estate", "property prices", "housing", "builder", "rera", "rent", "commercial property"], [], 2),
+    ("Business & Economy", "Real Estate", ["real estate", "property prices", "housing", "builder", "rera", "rent", "commercial property", "office", "coworking", "flex office", "workplace", "land", "plot", "flat price"], [], 2),
     ("Business & Economy", "Agriculture Business", ["msp", "crop", "farmer", "mandi", "wheat", "rice", "sugar", "cotton", "onion price", "monsoon crop"], [("recipe with wheat", "Lifestyle")], 2),
-    ("Markets & Finance", "Stocks", ["sensex", "nifty", "stock market", "share price", "bse", "nse", "fii", "dii", "bull market", "bear market", "market crash"], [], 1),
+    ("Markets & Finance", "Stocks", ["sensex", "nifty", "stock market", "share price", "bse", "nse", "fii", "dii", "bull market", "bear market", "market crash", "dow", "dow jones", "nasdaq", "wall street", "equity", "billionaire", "wealth", "net worth", "epf", "epfo", "pension corpus", "dividend", "brokerage"], [], 1),
     ("Markets & Finance", "Crypto", ["bitcoin", "crypto", "ethereum", "btc", "dogecoin", "binance", "blockchain coin price", "web3 token"], [("blockchain technology", "Technology")], 1),
     ("Markets & Finance", "Mutual Funds / SIP", ["mutual fund", "sip", "nav", "etf", "index fund", "nfo", "amc", "portfolio"], [], 1),
     ("Markets & Finance", "Bonds / G-Sec", ["bond yield", "g-sec", "treasury bill", "t-bill", "government bond", "10-year yield", "omo", "debt auction"], [("james bond", "Entertainment")], 1),
@@ -73,7 +73,7 @@ TAXONOMY: List[Tuple[str, str, List[str], List[Tuple[str, str]], int]] = [
     ("Health", "Medicine", ["vaccine", "medicine", "drug", "fda approval", "clinical trial", "hospital", "doctor", "surgery"], [("drug smuggling", "Crime")], 1),
     ("Education & Career", "Exams", ["upsc", "jee", "neet", "ssc", "board exam", "cbse", "result declared", "admit card", "cut off", "answer key"], [], 1),
     ("Education & Career", "College / Abroad", ["university", "college admission", "study abroad", "iit", "iim", "scholarship", "visa student"], [], 2),
-    ("Sports", "Cricket", ["cricket", "ipl", "t20", "test match", "odi", "kohli", "rohit", "bcci", "world cup cricket", "wicket"], [], 1),
+    ("Sports", "Cricket", ["cricket", "ipl", "t20", "test match", "odi", "kohli", "rohit", "bcci", "world cup cricket", "wicket", "captain", "captaincy", "kkr", "csk", "rcb", "srh", "pbks", "lsq", "kxip", "lsg", "stokes", "bumrah", "psl", "ranji", "duli", "auction", "retention", "purse", "lsq", "pbks", "kxip", "rcb", "srh", "lsg"], [], 1),
     ("Sports", "Football", ["football", "fifa", "premier league", "la liga", "messi", "ronaldo", "isl", "champions league"], [], 1),
     ("Sports", "Olympics / Others", ["olympics", "tennis", "wimbledon", "hockey", "kabaddi", "f1", "formula 1", "esports", "badminton"], [], 2),
     ("Entertainment", "Cinema / OTT", ["bollywood", "hollywood", "movie release", "box office", "netflix", "ott", "web series", "trailer", "actor", "actress"], [], 1),
@@ -90,7 +90,7 @@ TAXONOMY: List[Tuple[str, str, List[str], List[Tuple[str, str]], int]] = [
 UNCATEGORIZED = "Uncategorized"
 
 # Bump whenever scoring/keywords change so stored classifications refresh.
-TAXONOMY_VERSION = 3
+TAXONOMY_VERSION = 4
 
 
 def slugify(name: str) -> str:
