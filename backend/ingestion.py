@@ -336,13 +336,13 @@ def _rss_description_is_truncated(description: str) -> bool:
     """Identify obvious RSS teaser truncation before choosing the summary source."""
     plain = re.sub(r"<[^>]+>", " ", description or "")
     plain = html.unescape(plain)
-    plain = re.sub(r"\\s+", " ", plain).strip()
+    plain = re.sub(r"\s+", " ", plain).strip()
     if not plain:
         return False
     return bool(
-        re.search(r"(?:\\.\\.\\.|…|\\[[^\\]]*$|\\([^)]*$|\\{[^}]*$|[,;:]\\s*[.!?]?$)", plain)
+        re.search(r"(?:\.\.\.|…|\[[^\]]*$|\([^)]*$|\{[^}]*$|[,;:]\s*[.!?]?$)", plain)
         or re.search(
-            r"\\b(?:and|or|as|with|to|for|of|in|on|at|by|from|that|which|while|because|but)\\s*[.!?]?$",
+            r"\b(?:and|or|as|with|to|for|of|in|on|at|by|from|that|which|while|because|but)\s*[.!?]?$",
             plain,
             re.IGNORECASE,
         )

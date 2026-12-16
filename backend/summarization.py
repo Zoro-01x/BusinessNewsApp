@@ -280,7 +280,7 @@ def upsert_story_summary(conn, story_id: int, summary: str, summarizer) -> None:
 
 def validate_summary_word_count(summary: str, max_words: int = SUMMARY_MAX_WORDS) -> str:
     """Reject visibly incomplete output and keep only complete sentences within the word limit."""
-    text = re.sub(r"\\s+", " ", str(summary or "")).strip()
+    text = re.sub(r"\s+", " ", str(summary or "")).strip()
     if not text:
         return ""
 
@@ -291,10 +291,10 @@ def validate_summary_word_count(summary: str, max_words: int = SUMMARY_MAX_WORDS
     for opening, closing in (("[", "]"), ("(", ")"), ("{", "}")):
         if text.count(opening) > text.count(closing):
             return ""
-    if re.search(r"(?:\\.\\.\\.|…|[,;:]|[-–—])\\s*[.!?]?$", text):
+    if re.search(r"(?:\.\.\.|…|[,;:]|[-–—])\s*[.!?]?$", text):
         return ""
     if re.search(
-        r"\\b(?:and|or|as|with|to|for|of|in|on|at|by|from|that|which|while|because|but)\\s*[.!?]?$",
+        r"\b(?:and|or|as|with|to|for|of|in|on|at|by|from|that|which|while|because|but)\s*[.!?]?$",
         text,
         re.IGNORECASE,
     ):
