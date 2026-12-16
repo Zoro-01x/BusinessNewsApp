@@ -26,6 +26,10 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
       - name: Poll financial sources once
+        env:
+          BUSINESSNEWS_DB: turso
+          TURSO_URL: ${{ secrets.TURSO_URL }}
+          TURSO_TOKEN: ${{ secrets.TURSO_TOKEN }}
         run: python scripts/cloud_financial.py
       - name: Commit updated database if changed
         run: |
