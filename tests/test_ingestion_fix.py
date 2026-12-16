@@ -249,7 +249,7 @@ def check_1_new_ingest(server):
         assert row["image_source"] in {"rss", "og:image", "none"}, dict(row)
         assert row["image_url"] or row["image_source"] == "none", dict(row)
         assert row["image_fetched_at"], dict(row)
-        assert row["summary_60"] == "", dict(row)
+        assert row["summary_60"].strip() and len(row["summary_60"].split()) <= 60, dict(row)
         assert row["why_it_matters"] == "", dict(row)
         assert row["content"] == "", "full text must not block or pollute ingest"
         assert category_slug(row["id"]) == expected_categories[row["headline"]], dict(row)
@@ -477,6 +477,55 @@ def check_6_connect_dots():
     print("  versions:", [1, 2])
 
 
+def check_7_root_redirects_to_app(server):
+    from fastapi.testclient import TestClient
+
+    from main import app
+
+    with TestClient(app, raise_server_exceptions=False) as client:
+        resp = client.get("/", follow_redirects=False)
+        assert resp.status_code == 307, resp.status_code
+        assert resp.headers.get("location") == "/app", resp.headers.get("location")
+        assert client.get("/app").status_code == 200
+
+
+def check_8_content_backfill_reclassifies(server):
+    import poller
+
+    conn = connect_test_db()
+    try:
+        cursor = conn.execute(
+            "INSERT INTO stories (headline, source_url, source_name, published_at, content, "
+            "summary_60, rss_category_slug, rss_subcategory_slug, moderation_status) "
+            "VALUES (?, ?, ?, ?, '', '', 'uncategorized', 'uncategorized', 'approved')",
+            (
+                "RBI cuts repo rate by 25 basis points",
+                f"{server.base_url}/check8-story",
+                "Ingestion proof feed",
+                "2026-12-15 09:00:00",
+            ),
+        )
+        conn.commit()
+        story_id = cursor.lastrowid
+    finally:
+        conn.close()
+
+    fake_text = "Reserve Bank of India cut the repo rate as inflation cooled, lifting banking and market sentiment."
+    with patch.object(poller, "ensure_story_content", return_value=fake_text):
+        filled = poller.backfill_missing_content(limit=1000)
+    assert filled >= 1, filled
+
+    conn = connect_test_db()
+    try:
+        row = conn.execute(
+            "SELECT content, rss_category_slug FROM stories WHERE id = ?", (story_id,)
+        ).fetchone()
+    finally:
+        conn.close()
+    assert row["content"] == fake_text, dict(row)
+    assert row["rss_category_slug"] == "business-economy", dict(row)
+
+
 CHECKS = (
     (1, "New ingest: tech, markets, policy", check_1_new_ingest),
     (2, "Re-ingest: no duplicates, summaries preserved", check_2_no_duplicates_or_overwrite),
@@ -484,6 +533,8 @@ CHECKS = (
     (4, "Word-boundary categories reject substrings", check_4_word_boundary_categories),
     (5, "Trailing slash and UTM variants deduplicate", check_5_normalized_link_dedup),
     (6, "Connect the dots: 5 layers and versions", check_6_connect_dots),
+    (7, "Root redirects to /app frontend", check_7_root_redirects_to_app),
+    (8, "Content backfill fills text and reclassifies", check_8_content_backfill_reclassifies),
 )
 
 
@@ -500,6 +551,7 @@ def main():
     original_db_path = database.DB_PATH
     temp_dir = tempfile.TemporaryDirectory(
         prefix="businessnews_ingestion_proof_",
+        ignore_cleanup_errors=True,
     )
     try:
         test_db_path = Path(temp_dir.name) / "businessnews-proof.db"
@@ -524,12 +576,12 @@ def main():
                 print(f"CHECK {number} - FAIL")
                 traceback.print_exc()
                 print()
-                print("ALL 6 CHECKS PASSED: NO")
+                print(f"ALL {len(CHECKS)} CHECKS PASSED: NO")
                 return 1
             print(f"CHECK {number} - PASS")
             print()
 
-        print("ALL 6 CHECKS PASSED")
+        print(f"ALL {len(CHECKS)} CHECKS PASSED")
         return 0
     finally:
         database.DB_PATH = original_db_path

@@ -20,6 +20,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from config import get_section
 from database import db_connection, get_connection
 from rss_taxonomy import TAXONOMY_VERSION, classify_rss
+from summarization import get_configured_summarizer, validate_summary_word_count
 
 _logger = logging.getLogger("businessnewsapp.ingestion")
 
@@ -623,6 +624,10 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str) -> Dict[str, Any
                 return {"articles_found": 0, "articles_processed": 0, "errors": errors}
 
             articles_found = len(feed.entries)
+            try:
+                summarizer = get_configured_summarizer()
+            except Exception:
+                summarizer = None
             known_hashes = _known_normalized_hashes(conn)
             moderation_status = "approved" if _auto_approve() else "pending"
 
@@ -673,15 +678,25 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str) -> Dict[str, Any
                     classification = classify_rss(title, description)
                     image_url, image_source, image_fetched_at = resolve_story_image(entry, link)
 
+                    try:
+                        summary_text = (
+                            validate_summary_word_count(summarizer.summarize(title, description, source_name))
+                            if summarizer is not None else ""
+                        )
+                    except Exception:
+                        summary_text = ""
+                    if not summary_text.strip():
+                        summary_text = title.rstrip(".") + "."
+
                     cursor.execute(
                         """INSERT INTO stories
                            (headline, summary_60, why_it_matters, source_url, source_name, author,
                             published_at, content, image_url, image_source, image_fetched_at,
                             moderation_status, is_breaking, rss_category_slug, rss_subcategory_slug,
                             rss_taxonomy_version)
-                           VALUES (?, '', '', ?, ?, ?, ?, '', ?, ?, ?, ?, 0, ?, ?, ?)""",
+                           VALUES (?, ?, '', ?, ?, ?, ?, '', ?, ?, ?, ?, 0, ?, ?, ?)""",
                         (
-                            title, link, source_name, author, published,
+                            title, summary_text, link, source_name, author, published,
                             image_url, image_source, image_fetched_at, moderation_status,
                             classification["category_slug"], classification["subcategory_slug"],
                             TAXONOMY_VERSION,

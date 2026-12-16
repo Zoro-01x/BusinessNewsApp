@@ -49,6 +49,8 @@
         </div>
         <button class="btn btn-outline" id="filtersBtn">Filters</button>
         <button class="btn btn-outline" id="selectBtn" hidden>Select</button>
+        <button class="btn btn-outline" id="myNotesBtn" aria-pressed="false">My Notes</button>
+        <button class="btn btn-outline" id="opsBtn" aria-pressed="false">Status</button>
       </div>
       <div class="top-bar-right">
         <span class="result-count" id="resultCount">0 stories</span>
@@ -64,10 +66,30 @@
       <button class="chip chip-clear" id="clearFilters" hidden>Clear all</button>
     </div>
 
+    <div class="financial-alerts" id="financialAlerts" hidden></div>
+
     <button class="new-stories-btn" id="newStoriesBtn" hidden>↑ New stories</button>
 
     <!-- Feed (date-grouped) -->
     <main class="feed" id="feed"></main>
+
+    <!-- My Notes (all stories, newest first) -->
+    <section class="notes-view" id="notesView" hidden aria-label="My Notes">
+      <div class="notes-view-head">
+        <h2>My Notes</h2>
+        <button class="btn btn-outline" id="notesBackBtn" type="button">Back</button>
+      </div>
+      <div id="notesList"></div>
+    </section>
+
+    <!-- Operations status (scheduler, financial monitor, DB health) -->
+    <section class="notes-view" id="opsView" hidden aria-label="System status">
+      <div class="notes-view-head">
+        <h2>Status</h2>
+        <button class="btn btn-outline" id="opsBackBtn" type="button">Back</button>
+      </div>
+      <div id="opsList"></div>
+    </section>
   </div>
 </div>
 

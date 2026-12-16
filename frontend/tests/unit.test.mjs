@@ -22,6 +22,17 @@ import {
 import { parseURL, serializeURL, roundTrip } from "../lib/url.mjs";
 import { MAX_READ_IDS, applyReadIdCap, markGroupRead } from "../lib/storage.mjs";
 import {
+  formatNoteDate,
+  createNote,
+  sanitizeNotes,
+  sortNotesDesc,
+  addNote,
+  notesForStory,
+  hasNote,
+  toggleNoteStatus,
+  deleteNote,
+} from "../lib/notes.mjs";
+import {
   matchStory,
   matchStories,
   suggestSurnameAlias,
@@ -1649,6 +1660,59 @@ ok("mobile interaction styles: pass-through day pill, content-visibility cards, 
   assert.match(ruleBody(".feed"), /touch-action:\s*pan-y/);
   assert.match(css, /\.action-btn \{[^}]*min-height:\s*44px/);
   assert.match(css, /\.icon-btn \{[^}]*min-height:\s*44px/);
+});
+
+ok("notes: formatNoteDate pads YYYY-MM-DD HH:MM:SS", () => {
+  assert.equal(formatNoteDate(new Date(2026, 0, 5, 9, 7, 3)), "2026-01-05 09:07:03");
+});
+
+ok("notes: createNote trims, whitelists tag, rejects empty/bad story", () => {
+  const now = new Date(2026, 11, 15, 14, 30, 5);
+  const n = createNote({ storyId: 42, text: "  check RBI circular  ", tag: "investigate", now, id: "n1" });
+  assert.deepEqual(n, {
+    id: "n1", story_id: 42, note_text: "check RBI circular",
+    created_date: "2026-12-15 14:30:05", tag: "investigate", status: "open",
+  });
+  assert.equal(createNote({ storyId: 42, text: "   " }), null);
+  assert.equal(createNote({ storyId: "x", text: "hi" }), null);
+  assert.equal(createNote({ storyId: 1, text: "hi", tag: "bogus", now, id: "n2" }).tag, "");
+});
+
+ok("notes: add/sort newest-first, per-story filter, hasNote", () => {
+  const a = createNote({ storyId: 1, text: "older", now: new Date(2026, 0, 1, 10, 0, 0), id: "a" });
+  const b = createNote({ storyId: 2, text: "newer other", now: new Date(2026, 0, 2, 10, 0, 0), id: "b" });
+  const c = createNote({ storyId: 1, text: "newest same story", now: new Date(2026, 0, 3, 10, 0, 0), id: "c" });
+  const list = addNote(addNote(addNote([], a), b), c);
+  assert.deepEqual(list.map((n) => n.id), ["c", "b", "a"]);
+  assert.deepEqual(notesForStory(list, 1).map((n) => n.id), ["c", "a"]);
+  assert.equal(hasNote(list, 2), true);
+  assert.equal(hasNote(list, 99), false);
+  assert.deepEqual(sortNotesDesc([...list].reverse()).map((n) => n.id), ["c", "b", "a"]);
+});
+
+ok("notes: toggle done/open is immutable; delete removes only that id", () => {
+  const a = createNote({ storyId: 1, text: "x", now: new Date(2026, 0, 1), id: "a" });
+  const done = toggleNoteStatus([a], "a");
+  assert.equal(done[0].status, "done");
+  assert.equal(a.status, "open");
+  assert.equal(toggleNoteStatus(done, "a")[0].status, "open");
+  assert.deepEqual(deleteNote([a, { ...a, id: "b" }], "a").map((n) => n.id), ["b"]);
+});
+
+ok("notes: sanitizeNotes drops invalid rows and coerces fields", () => {
+  const clean = sanitizeNotes([
+    { id: 7, story_id: "5", note_text: " keep ", created_date: "2026-01-02 03:04:05", tag: "idea", status: "done" },
+    { story_id: "bad", note_text: "drop" },
+    { story_id: 6, note_text: "   " },
+    null,
+    "junk",
+  ]);
+  assert.equal(clean.length, 1);
+  assert.deepEqual(clean[0], {
+    id: "7", story_id: 5, note_text: "keep",
+    created_date: "2026-01-02 03:04:05", tag: "idea", status: "done",
+  });
+  assert.deepEqual(sanitizeNotes("nope"), []);
 });
 
 /* ---------- summary ---------- */

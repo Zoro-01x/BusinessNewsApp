@@ -7,6 +7,7 @@ import time
 from config import get_section
 from database import db_connection
 from ingestion import ensure_story_content, ingest_feed, prune_old_stories
+from rss_taxonomy import TAXONOMY_VERSION, classify_rss
 from summarization import get_configured_summarizer, upsert_story_summary, validate_summary_word_count
 
 _logger = logging.getLogger("businessnewsapp.poller")
@@ -27,6 +28,46 @@ def retention_days() -> int:
         return max(1, int(get_section("ingestion").get("retention_days", 15)))
     except (TypeError, ValueError):
         return 15
+
+
+def backfill_missing_content(limit: int = 50) -> int:
+    """Fetch full text for stories missing content, newest first.
+
+    Also upgrades an Uncategorized story when the fetched text classifies
+    clearly (same taxonomy threshold; never downgrades a categorized story).
+    Returns the number of stories whose content was filled.
+    """
+    with db_connection() as conn:
+        rows = conn.execute(
+            "SELECT id, headline, rss_category_slug FROM stories "
+            "WHERE content IS NULL OR content = '' "
+            "ORDER BY published_at DESC, id DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+    filled = 0
+    for row in rows:
+        text = ensure_story_content(row["id"])
+        if not text:
+            continue
+        filled += 1
+        with db_connection() as conn:
+            conn.execute("UPDATE stories SET content = ? WHERE id = ?", (text, row["id"]))
+            conn.commit()
+        if str(row["rss_category_slug"] or "") == "uncategorized":
+            try:
+                result = classify_rss(row["headline"] or "", text[:4000])
+            except Exception:
+                result = {}
+            new_slug = str(result.get("category_slug") or "")
+            if new_slug and new_slug != "uncategorized":
+                with db_connection() as conn:
+                    conn.execute(
+                        "UPDATE stories SET rss_category_slug = ?, rss_subcategory_slug = ?, "
+                        "rss_taxonomy_version = ? WHERE id = ?",
+                        (new_slug, result.get("subcategory_slug", ""), TAXONOMY_VERSION, row["id"]),
+                    )
+                    conn.commit()
+    return filled
 
 
 def poll_once() -> None:
@@ -54,6 +95,13 @@ def poll_once() -> None:
             )
         except Exception as exc:
             _logger.warning("[poller] %s failed: %s", source["name"], exc)
+
+    try:
+        filled = backfill_missing_content()
+        if filled:
+            _logger.info("[poller] content backfill filled %d stories", filled)
+    except Exception as exc:
+        _logger.warning("[poller] content backfill failed: %s", exc)
 
     try:
         with db_connection() as conn:

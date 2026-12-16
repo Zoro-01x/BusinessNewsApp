@@ -1,7 +1,7 @@
 "use strict";
 
 import {
-    groupStoriesByDate, relativeTime, latestStoryLabel
+    groupStoriesByDate, relativeTime, latestStoryLabel, fmtIST
 } from "./lib/date.mjs";
 import {
     applyClientFilters,
@@ -15,6 +15,10 @@ import {
 } from "./lib/filters.mjs";
 import { parseURL, serializeURL } from "./lib/url.mjs";
 import { MAX_READ_IDS, applyReadIdCap } from "./lib/storage.mjs";
+import {
+    createNote, addNote, notesForStory, hasNote,
+    toggleNoteStatus, deleteNote, sanitizeNotes, sortNotesDesc, NOTE_TAGS,
+} from "./lib/notes.mjs";
 
 /* ---------- Config & state ---------- */
 const API = (window.location.protocol === "http:" || window.location.protocol === "https:")
@@ -36,6 +40,9 @@ const state = {
     loading: false,
     done: false,
     bookmarks: new Set(),
+    notes: [],
+    notesViewOpen: false,
+    opsViewOpen: false,
     readIds: new Set(),
     stories: [],
     categories: [],
@@ -89,6 +96,15 @@ const el = {
     feedbackCopy: document.getElementById("feedbackCopy"),
     resultCount: document.getElementById("resultCount"),
     feed: document.getElementById("feed"),
+    myNotesBtn: document.getElementById("myNotesBtn"),
+    notesView: document.getElementById("notesView"),
+    notesList: document.getElementById("notesList"),
+    notesBackBtn: document.getElementById("notesBackBtn"),
+    financialAlerts: document.getElementById("financialAlerts"),
+    opsBtn: document.getElementById("opsBtn"),
+    opsView: document.getElementById("opsView"),
+    opsList: document.getElementById("opsList"),
+    opsBackBtn: document.getElementById("opsBackBtn"),
     toast: document.getElementById("toast"),
     toastTitle: document.getElementById("toastTitle"),
     toastMsg: document.getElementById("toastMsg"),
@@ -160,6 +176,10 @@ function loadPersistence() {
         }
     } catch { /* ignore */ }
     try {
+        const raw = localStorage.getItem("bn_notes");
+        if (raw) state.notes = sanitizeNotes(JSON.parse(raw));
+    } catch { /* ignore */ }
+    try {
         const raw = localStorage.getItem("bn_rail");
         if (raw !== null) state.railCollapsed = raw === "1";
     } catch { /* ignore */ }
@@ -186,6 +206,74 @@ function toggleBookmark(id) {
     if (state.bookmarks.has(id)) state.bookmarks.delete(id);
     else state.bookmarks.add(id);
     try { localStorage.setItem("bn_bookmarks", JSON.stringify([...state.bookmarks])); } catch { /* ignore */ }
+}
+
+/* ---------- Notes (private, localStorage bn_notes) ---------- */
+function saveNotes() {
+    try { localStorage.setItem("bn_notes", JSON.stringify(state.notes)); } catch { /* ignore */ }
+}
+
+function storyNotesHTML(s) {
+    const notes = notesForStory(state.notes, s.id);
+    let h = '<div class="story-notes" data-story-id="' + s.id + '">';
+    h += '<div class="note-input-row">' +
+        '<input class="note-input" type="text" maxlength="500" placeholder="Add a note..." aria-label="Add a note">' +
+        '<select class="note-tag-select" aria-label="Note tag (optional)"><option value="">Tag</option>' +
+        NOTE_TAGS.map(t => '<option value="' + t + '">' + t + "</option>").join("") +
+        '</select>' +
+        '<button class="btn btn-outline note-add-btn" type="button" data-action="note-add" data-id="' + s.id + '">Add</button>' +
+        "</div>";
+    for (const n of notes) {
+        h += '<div class="note-row' + (n.status === "done" ? " done" : "") + '" data-note-id="' + esc(n.id) + '">' +
+            '<p class="note-text">' + esc(n.note_text) + "</p>" +
+            '<div class="note-meta"><span class="note-date">' + esc(n.created_date) + "</span>" +
+            (n.tag ? '<span class="note-chip">' + esc(n.tag) + "</span>" : "") +
+            (n.status === "done" ? '<span class="note-chip">done</span>' : "") +
+            "</div>" +
+            '<div class="note-actions">' +
+            '<button class="note-action-btn" type="button" data-action="note-toggle" data-id="' + s.id + '" data-note-id="' + esc(n.id) + '">' + (n.status === "done" ? "Reopen" : "Done") + "</button>" +
+            '<button class="note-action-btn" type="button" data-action="note-delete" data-id="' + s.id + '" data-note-id="' + esc(n.id) + '">Delete</button>' +
+            "</div></div>";
+    }
+    return h + "</div>";
+}
+
+function refreshPreviewNotes(storyId, focusInput) {
+    const s = findStory(storyId);
+    if (!s || !el.previewBody) return;
+    el.previewBody.innerHTML = previewHTML(s);
+    if (focusInput) {
+        const inp = el.previewBody.querySelector(".note-input");
+        if (inp) inp.focus();
+    }
+}
+
+function addNoteFromPreview(storyId, container) {
+    const input = container.querySelector(".note-input");
+    const text = input ? input.value.trim() : "";
+    if (!text) { if (input) input.focus(); return; }
+    const tagEl = container.querySelector(".note-tag-select");
+    const note = createNote({ storyId, text, tag: tagEl ? tagEl.value : "" });
+    if (!note) return;
+    state.notes = addNote(state.notes, note);
+    saveNotes();
+    refreshPreviewNotes(storyId, true);
+    renderCard(storyId);
+    if (state.notesViewOpen) renderMyNotes(false);
+    toast("Note added", "");
+}
+
+function handleNoteToggleDelete(act, action) {
+    const storyId = Number(action.dataset.id);
+    const noteId = action.dataset.noteId;
+    if (act === "note-toggle") state.notes = toggleNoteStatus(state.notes, noteId);
+    else if (act === "note-delete") state.notes = deleteNote(state.notes, noteId);
+    else return false;
+    saveNotes();
+    renderCard(storyId);
+    if (el.previewPane && !el.previewPane.hidden) refreshPreviewNotes(storyId, false);
+    if (state.notesViewOpen) renderMyNotes(false);
+    return true;
 }
 
 /* ---------- Helpers ---------- */
@@ -527,6 +615,7 @@ function cardHTML(s) {
         ? '<label class="select-wrap" style="margin-left:auto;"><input type="checkbox" class="select-cb" data-select="' + s.id + '"' + (isSelected ? " checked" : "") + ' aria-label="Select ' + esc(s.headline) + '"></label>'
         : "";
     const image = s.image_url ? '<img class="card-thumb" src="' + esc(s.image_url) + '" alt="" loading="lazy" decoding="async" width="96" height="96">' : "";
+    const noteDot = '<span class="note-dot-slot" data-note-dot-for="' + s.id + '">' + (hasNote(state.notes, s.id) ? '<span class="note-dot" title="Has a note" aria-label="Has a note"></span>' : "") + "</span>";
 
     return (
         '<article class="card' + (isSelected ? " selected" : "") + '" data-id="' + s.id + '" tabindex="0" role="article" aria-label="' + esc(s.headline) + '">' +
@@ -535,6 +624,7 @@ function cardHTML(s) {
         '<span class="card-divider">·</span>' +
         '<span class="card-time" title="' + (new Date(s.published_at || s.created_at).toLocaleString()) + '">' + esc(rel) + "</span>" +
         (category ? '<span class="card-divider">·</span><span class="card-category">' + esc(category) + "</span>" : "") +
+        noteDot +
         selectCheckbox +
         '</div>' +
         '<div class="card-body"><div class="card-text">' +
@@ -800,7 +890,8 @@ function previewHTML(s) {
         '</div>' +
         '<div class="preview-read-state" style="font-size:' + varScale(12) + '; color:' + varColor("secondary") + '; margin-top:var(--space-8);">' +
         (isRead ? "Marked as read" : "Unread") +
-        '</div>'
+        '</div>' +
+        storyNotesHTML(s)
     );
 }
 
@@ -881,6 +972,12 @@ el.previewPane.addEventListener("click", e => {
     if (!action) return;
     const act = action.dataset.action;
     const id = Number(action.dataset.id);
+    if (act === "note-add") {
+        const box = action.closest(".story-notes");
+        if (box) addNoteFromPreview(id, box);
+        return;
+    }
+    if (act === "note-toggle" || act === "note-delete") { handleNoteToggleDelete(act, action); return; }
     if (act === "preview-save") {
         const s = findStory(id);
         const wasBookmarked = state.bookmarks.has(id);
@@ -908,6 +1005,183 @@ el.previewPane.addEventListener("click", e => {
     if (act === "preview-share") { const s = findStory(id); if (s) shareStory(s); return; }
     if (act === "preview-open") { const s = findStory(id); if (s) window.open(s.source_url, "_blank", "noopener"); return; }
 });
+
+el.previewPane.addEventListener("keydown", e => {
+    if (e.key !== "Enter" || !e.target.classList || !e.target.classList.contains("note-input")) return;
+    const box = e.target.closest(".story-notes");
+    if (!box) return;
+    const storyId = Number(box.dataset.storyId);
+    if (storyId) addNoteFromPreview(storyId, box);
+});
+
+/* ---------- My Notes view ---------- */
+const noteTitleCache = new Map();
+
+async function hydrateNoteTitles() {
+    const missing = [...new Set(state.notes.map(n => n.story_id))].filter(id => !findStory(id) && !noteTitleCache.has(id));
+    if (!missing.length) return;
+    await Promise.allSettled(missing.map(async id => {
+        try {
+            const d = await api("/stories/" + id);
+            if (d && d.headline) noteTitleCache.set(id, d.headline);
+        } catch { /* row keeps Story #id fallback */ }
+    }));
+}
+
+function myNoteRowHTML(n) {
+    const story = findStory(n.story_id);
+    const title = story ? story.headline : (noteTitleCache.get(n.story_id) || ("Story #" + n.story_id));
+    return '<article class="my-note-row' + (n.status === "done" ? " done" : "") + '" data-action="note-open" data-id="' + n.story_id + '" data-note-id="' + esc(n.id) + '" tabindex="0" role="button" aria-label="Open story: ' + esc(title) + '">' +
+        '<p class="my-note-title">' + esc(title) + "</p>" +
+        '<p class="note-text">' + esc(n.note_text) + "</p>" +
+        '<div class="note-meta"><span class="note-date">' + esc(n.created_date) + "</span>" +
+        (n.tag ? '<span class="note-chip">' + esc(n.tag) + "</span>" : "") +
+        (n.status === "done" ? '<span class="note-chip">done</span>' : "") +
+        "</div>" +
+        '<div class="note-actions">' +
+        '<button class="note-action-btn" type="button" data-action="note-toggle" data-id="' + n.story_id + '" data-note-id="' + esc(n.id) + '">' + (n.status === "done" ? "Reopen" : "Done") + "</button>" +
+        '<button class="note-action-btn" type="button" data-action="note-delete" data-id="' + n.story_id + '" data-note-id="' + esc(n.id) + '">Delete</button>' +
+        "</div></article>";
+}
+
+async function renderMyNotes(hydrate = true) {
+    if (!el.notesList) return;
+    const list = sortNotesDesc(state.notes);
+    el.notesList.innerHTML = list.length
+        ? list.map(myNoteRowHTML).join("")
+        : '<div class="empty"><h2>No notes yet</h2><p>Open a story and add a note. It will appear here.</p></div>';
+    if (hydrate) {
+        await hydrateNoteTitles();
+        if (state.notesViewOpen) renderMyNotes(false);
+    }
+}
+
+function setNotesView(open) {
+    state.notesViewOpen = open;
+    if (el.notesView) el.notesView.hidden = !open;
+    if (el.feed) el.feed.hidden = open;
+    if (el.chipStrip) el.chipStrip.hidden = open;
+    if (el.myNotesBtn) el.myNotesBtn.setAttribute("aria-pressed", open ? "true" : "false");
+    if (open) renderMyNotes(true);
+}
+
+async function openStoryById(id) {
+    let s = findStory(id);
+    if (!s) {
+        try {
+            const d = await api("/stories/" + id);
+            if (d) { state.stories.push(d); s = d; }
+        } catch { toast("Could not open story", "Story unavailable"); return; }
+    }
+    if (!s) return;
+    setNotesView(false);
+    openPreview(id);
+}
+
+if (el.myNotesBtn) el.myNotesBtn.addEventListener("click", () => setNotesView(!state.notesViewOpen));
+if (el.notesBackBtn) el.notesBackBtn.addEventListener("click", () => setNotesView(false));
+if (el.notesList) {
+    el.notesList.addEventListener("click", e => {
+        const action = e.target.closest("[data-action]");
+        if (!action) return;
+        const act = action.dataset.action;
+        if (act === "note-toggle" || act === "note-delete") { handleNoteToggleDelete(act, action); return; }
+        if (act === "note-open") openStoryById(Number(action.dataset.id));
+    });
+    el.notesList.addEventListener("keydown", e => {
+        if (e.key !== "Enter") return;
+        const row = e.target.closest ? e.target.closest(".my-note-row") : null;
+        if (row && e.target === row) openStoryById(Number(row.dataset.id));
+    });
+}
+
+/* ---------- Financial alerts + ops status ---------- */
+let lastFinSeenId = 0;
+try { lastFinSeenId = Number(localStorage.getItem("bn_fin_seen") || 0) || 0; } catch { /* ignore */ }
+
+async function refreshFinancialAlerts() {
+    if (!el.financialAlerts) return;
+    try {
+        const data = await api("/financial-events?limit=20");
+        const list = Array.isArray(data) ? data : [];
+        const urgent = list.filter(e => e.urgency === "CRITICAL" || e.urgency === "HIGH");
+        if (!urgent.length) { el.financialAlerts.hidden = true; return; }
+        const maxId = Math.max(...urgent.map(e => Number(e.id) || 0));
+        if (lastFinSeenId === 0) {
+            lastFinSeenId = maxId;
+            try { localStorage.setItem("bn_fin_seen", String(lastFinSeenId)); } catch { /* ignore */ }
+        } else if (maxId > lastFinSeenId && "Notification" in window && Notification.permission === "granted") {
+            for (const e of urgent) {
+                if (Number(e.id) > lastFinSeenId && e.urgency === "CRITICAL") {
+                    new Notification(e.headline || "Financial alert", { body: [e.ticker, e.company_name].filter(Boolean).join(" · ") });
+                }
+            }
+            lastFinSeenId = maxId;
+            try { localStorage.setItem("bn_fin_seen", String(lastFinSeenId)); } catch { /* ignore */ }
+        }
+        const notifyBtn = ("Notification" in window && Notification.permission === "default")
+            ? '<button class="btn btn-outline" type="button" id="finNotifyBtn">Enable notifications</button>' : "";
+        el.financialAlerts.innerHTML =
+            '<div class="financial-alerts-head"><h3>Financial alerts</h3>' + notifyBtn + "</div>" +
+            urgent.slice(0, 5).map(e =>
+                '<a class="financial-alert-item" href="' + esc(e.source_url || "#") + '" target="_blank" rel="noopener">' +
+                '<span class="financial-alert-text">' + esc(e.headline || "") + "</span>" +
+                '<span class="financial-alert-meta">' + esc(e.urgency || "") +
+                (e.ticker ? " · " + esc(e.ticker) : "") +
+                " · " + esc(e.source || "") +
+                " · " + esc(fmtIST(e.detected_at || e.published_at)) +
+                "</span></a>"
+            ).join("");
+        el.financialAlerts.hidden = false;
+    } catch { /* alerts are best-effort; feed still works */ }
+}
+
+function setOpsView(open) {
+    state.opsViewOpen = open;
+    if (open && state.notesViewOpen) setNotesView(false);
+    if (el.opsView) el.opsView.hidden = !open;
+    if (el.feed) el.feed.hidden = open;
+    if (el.chipStrip) el.chipStrip.hidden = open;
+    if (el.financialAlerts && open) el.financialAlerts.hidden = true;
+    if (el.myNotesBtn && open) el.myNotesBtn.setAttribute("aria-pressed", "false");
+    if (el.opsBtn) el.opsBtn.setAttribute("aria-pressed", open ? "true" : "false");
+    if (open) renderOps();
+}
+
+async function renderOps() {
+    if (!el.opsList) return;
+    try {
+        const s = await api("/ops/status");
+        const g = s.general || {};
+        const f = s.financial || {};
+        const lr = g.last_run || {};
+        const row = (label, value) =>
+            '<div class="my-note-row"><p class="my-note-title">' + esc(label) + '</p><p class="note-text">' + esc(String(value == null ? "—" : value)) + "</p></div>";
+        el.opsList.innerHTML =
+            row("Database", s.database && s.database.ok ? "OK · " + s.database.stories_total + " stories" : "Unavailable") +
+            row("General news schedule", g.schedule || "—") +
+            row("Last general run (IST)", fmtIST(lr.completed_at || lr.started_at) || "—") +
+            row("Last run status", (lr.status || "—") + " · processed " + (lr.articles_processed == null ? "—" : lr.articles_processed)) +
+            row("Planned executions today (UTC)", g.runs_today_utc == null ? "—" : g.runs_today_utc) +
+            row("Next expected (IST)", fmtIST(g.next_expected_utc) || "—") +
+            row("Financial events stored", f.total_events == null ? "—" : f.total_events) +
+            row("Financial by priority", Object.entries(f.by_urgency || {}).map(([k, v]) => k + ": " + v).join(", ") || "none yet") +
+            row("Latest financial detection (IST)", fmtIST(f.latest_detected_at) || "none yet") +
+            row("Financial sources configured", (f.configured_sources || []).join(", ") || "—");
+    } catch {
+        el.opsList.innerHTML = '<div class="empty"><h2>Status unavailable</h2><p>Could not load system status.</p></div>';
+    }
+}
+
+if (el.opsBtn) el.opsBtn.addEventListener("click", () => setOpsView(!state.opsViewOpen));
+if (el.opsBackBtn) el.opsBackBtn.addEventListener("click", () => setOpsView(false));
+if (el.financialAlerts) {
+    el.financialAlerts.addEventListener("click", e => {
+        if (e.target && e.target.id === "finNotifyBtn" && "Notification" in window) {
+            Notification.requestPermission().then(() => refreshFinancialAlerts());
+        }
+    });
+}
 
 /* ---------- Selection mode ---------- */
 function enterSelectMode() {
@@ -1641,4 +1915,6 @@ if (el.railTopics) {
     fetchSources();
     fetchStories();
     setInterval(checkForNewStories, 60000);
+    refreshFinancialAlerts();
+    setInterval(refreshFinancialAlerts, 60000);
 })();

@@ -195,6 +195,31 @@ def init_db() -> None:
 
         cursor.execute(
             """
+            CREATE TABLE IF NOT EXISTS financial_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                dedupe_key TEXT UNIQUE NOT NULL,
+                source TEXT,
+                headline TEXT,
+                company_name TEXT,
+                ticker TEXT,
+                sector TEXT,
+                event_category TEXT,
+                description TEXT,
+                source_url TEXT,
+                published_at TEXT,
+                published_local TEXT,
+                detected_at TEXT,
+                processed_at TEXT,
+                relevance_score INTEGER DEFAULT 0,
+                urgency TEXT DEFAULT 'NORMAL',
+                latency_seconds INTEGER,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
+
+        cursor.execute(
+            """
             CREATE TABLE IF NOT EXISTS impact_dimensions (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 name TEXT UNIQUE NOT NULL,

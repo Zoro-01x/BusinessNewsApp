@@ -10,3 +10,5 @@ backups/
 .env.*
 node_modules/
 tools/cdp_debug/node_modules/
+
+.vercel

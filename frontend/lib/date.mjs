@@ -27,7 +27,18 @@ export function fmtDateLocal(iso) {
 
 export function dateKey(d) {
   if (!d) return null;
-  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit",
+  }).format(d);
+}
+
+export function fmtIST(value) {
+  const d = parseStoryDate(value);
+  if (!d) return "";
+  return d.toLocaleString("en-IN", {
+    timeZone: "Asia/Kolkata", day: "2-digit", month: "short", year: "numeric",
+    hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false,
+  }) + " IST";
 }
 
 export function relativeTime(iso, now = new Date()) {
@@ -42,7 +53,7 @@ export function relativeTime(iso, now = new Date()) {
   if (diffHour < 24) return diffHour === 1 ? "1h ago" : diffHour + "h ago";
   const diffDay = Math.floor(diffHour / 24);
   if (diffDay < 7) return diffDay === 1 ? "1d ago" : diffDay + "d ago";
-  return d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+  return d.toLocaleDateString("en-IN", { month: "short", day: "numeric", year: "numeric", timeZone: "Asia/Kolkata" });
 }
 
 export function latestStoryLabel(stories, now = new Date()) {
@@ -64,7 +75,7 @@ export function readingTime(words) {
 export function groupStoriesByDate(stories, order, now = new Date()) {
   const today = dateKey(now);
   // Yesterday from calendar fields of `now` (not now - 86400000, which breaks on DST shifts).
-  const yesterday = dateKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
+  const yesterday = dateKey(new Date(now.getTime() - 86400000));
   const groups = [];
   const undated = [];
 
@@ -77,7 +88,7 @@ export function groupStoriesByDate(stories, order, now = new Date()) {
       let label;
       if (key === today) label = "Today";
       else if (key === yesterday) label = "Yesterday";
-      else label = d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+      else label = d.toLocaleDateString("en-IN", { weekday: "short", month: "short", day: "numeric", timeZone: "Asia/Kolkata" });
       group = { key, label, date: d, stories: [] };
       groups.push(group);
     }

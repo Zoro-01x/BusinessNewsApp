@@ -1,7 +1,9 @@
 """System, frontend entry, and statistics endpoints."""
 
+from datetime import datetime, timedelta
+
 from fastapi import APIRouter, HTTPException
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 
 from config import FRONTEND_DIR, get_section
 from database import db_connection
@@ -12,21 +14,7 @@ router = APIRouter()
 
 @router.get("/")
 async def root():
-    app_cfg = get_section("app")
-    return {
-        "app": "BusinessNewsApp",
-        "version": app_cfg.get("version", "0.1.0"),
-        "description": app_cfg.get("description", "60-word news for entrepreneurs and businessmen"),
-        "endpoints": {
-            "stories": "/stories",
-            "categories": "/categories",
-            "industries": "/industries",
-            "ingest": "/ingest",
-            "summarize": "/summarize/{story_id}",
-            "frontend": "/app",
-            "health": "/health",
-        },
-    }
+    return RedirectResponse(url="/app", status_code=307)
 
 
 @router.get("/health")
@@ -49,6 +37,89 @@ async def frontend():
         )
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail="Frontend not found") from exc
+
+
+@router.get("/financial-events")
+async def financial_events(limit: int = 20, priority: str | None = None, source: str | None = None):
+    """Latest financial events (newest detection first). Empty if table/table data absent."""
+    lim = max(1, min(100, int(limit or 20)))
+    with db_connection() as conn:
+        exists = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='financial_events'"
+        ).fetchone()
+        if not exists:
+            return []
+        rows = conn.execute(
+            "SELECT id, source, headline, company_name, ticker, sector, event_category, "
+            "description, source_url, published_at, published_local, detected_at, "
+            "relevance_score, urgency, latency_seconds FROM financial_events "
+            "WHERE (? IS NULL OR urgency = ?) AND (? IS NULL OR source = ?) "
+            "ORDER BY detected_at DESC, id DESC LIMIT ?",
+            (priority, priority, source, source, lim),
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+@router.get("/ops/status")
+async def ops_status():
+    """Operational snapshot: general scheduler, financial monitor, DB health (UTC storage)."""
+    with db_connection() as conn:
+        db_ok = conn.execute("SELECT 1").fetchone() is not None
+        stories_total = conn.execute(
+            "SELECT COUNT(*) FROM stories WHERE moderation_status = 'approved'"
+        ).fetchone()[0]
+        last_row = conn.execute(
+            "SELECT started_at, completed_at, status, articles_found, "
+            "articles_processed, errors_count FROM ingestion_runs "
+            "ORDER BY started_at DESC, id DESC LIMIT 1"
+        ).fetchone()
+        runs_today = conn.execute(
+            "SELECT COUNT(*) FROM ingestion_runs WHERE substr(started_at, 1, 10) = date('now')"
+        ).fetchone()[0]
+        fin_total = 0
+        fin_by_urgency = {}
+        fin_latest = None
+        exists = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='financial_events'"
+        ).fetchone()
+        if exists:
+            fin_total = conn.execute("SELECT COUNT(*) FROM financial_events").fetchone()[0]
+            fin_by_urgency = {
+                r["urgency"]: r["n"]
+                for r in conn.execute(
+                    "SELECT urgency, COUNT(*) AS n FROM financial_events GROUP BY urgency"
+                ).fetchall()
+            }
+            top = conn.execute(
+                "SELECT MAX(detected_at) FROM financial_events"
+            ).fetchone()
+            fin_latest = top[0] if top else None
+
+    last_run = dict(last_row) if last_row else None
+    next_expected = None
+    if last_run and last_run.get("started_at"):
+        try:
+            started = datetime.strptime(last_run["started_at"], "%Y-%m-%d %H:%M:%S")
+            next_expected = (started + timedelta(minutes=15)).strftime("%Y-%m-%d %H:%M:%S")
+        except ValueError:
+            next_expected = None
+
+    return {
+        "database": {"ok": db_ok, "stories_total": stories_total},
+        "general": {
+            "schedule": "every 15 minutes (GitHub Actions cron, UTC)",
+            "timezone_display": "Asia/Kolkata",
+            "last_run": last_run,
+            "runs_today_utc": runs_today,
+            "next_expected_utc": next_expected,
+        },
+        "financial": {
+            "configured_sources": ["NSE", "BSE", "RBI"],
+            "total_events": fin_total,
+            "by_urgency": fin_by_urgency,
+            "latest_detected_at": fin_latest,
+        },
+    }
 
 
 @router.get("/stats", response_model=dict)
