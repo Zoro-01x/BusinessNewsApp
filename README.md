@@ -1,6 +1,6 @@
 # BusinessNewsApp
 
-InShorts-style business news aggregator for entrepreneurs and executives. Delivers concise 60-word news summaries, impact-dimension filtering, single-story 9-dot analysis, and multi-story Connect-the-Dots synthesis.
+InShorts-style business news aggregator for entrepreneurs and executives. Delivers concise 60-word news summaries, category and industry discovery, source filtering, saved stories, and concise summaries.
 
 ## Project Structure
 
@@ -12,10 +12,9 @@ BusinessNewsApp/
 │   ├── database.py          # SQLite connection, WAL setup, schema & seeding
 │   ├── ingestion.py         # RSS ingestion, dedup, image resolution, tagging
 │   ├── summarization.py     # Extractive & llama.cpp 60-word summarization
-│   ├── analyse.py           # 9-dot single-story analysis
 │   ├── connect_dots.py      # Multi-story Connect-the-Dots analysis
 │   ├── poller.py            # Background RSS poller & summary backfill
-│   └── routers/             # Modular FastAPI routers (system, stories, analysis, ingestion, moderation)
+│   └── routers/             # Modular FastAPI routers (system, stories, Connect-the-Dots, ingestion, moderation)
 ├── frontend/
 │   ├── index.html           # Single-page UI markup
 │   ├── styles.css           # Application styles
@@ -26,7 +25,6 @@ BusinessNewsApp/
 │   ├── rss_feeds.txt        # Default RSS feed URLs
 │   └── businessnews.db      # SQLite database (auto-initialized)
 ├── prompts/
-│   ├── nine_dot.md          # 9-dot analysis prompt template
 │   └── connect_dots.md      # Connect-the-Dots prompt template
 ├── scripts/                 # Maintenance and diagnostic CLI scripts
 ├── tests/                   # Automated verification & API test suite
@@ -60,11 +58,8 @@ python -m unittest discover -s tests -p "test_*.py"
 | GET | `/app` | Frontend web UI |
 | GET | `/categories` | Active categories with approved-story counts |
 | GET | `/industries` | Active impact subcategories with counts |
-| GET | `/impact-dimensions` | Impact dimension pills with counts |
-| GET | `/stories` | Filtered, deduplicated story feed (`category`, `categories`, `industry`, `industries`, `impact`, `q`, `limit`, `offset`) |
+| GET | `/stories` | Filtered, deduplicated story feed (`category`, `categories`, `industry`, `industries`, `q`, `limit`, `offset`, `snapshot_max_id`) |
 | GET | `/stories/{id}` | Single story detail |
-| GET | `/api/stories/{id}/analysis` | Saved 9-dot analysis for a story |
-| POST | `/api/stories/{id}/analyse-9dot` | Generate & save 9-dot analysis |
 | POST | `/api/stories/connect-dots` | Generate multi-story Connect-the-Dots analysis |
 | POST | `/ingest` | Ingest enabled RSS feeds |
 | GET/POST | `/sources` | List or add RSS sources |
