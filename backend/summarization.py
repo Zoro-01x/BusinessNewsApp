@@ -279,14 +279,39 @@ def upsert_story_summary(conn, story_id: int, summary: str, summarizer) -> None:
 
 
 def validate_summary_word_count(summary: str, max_words: int = SUMMARY_MAX_WORDS) -> str:
-    """Trim summary to max_words if it exceeds the limit."""
-    words = summary.split()
+    """Reject visibly incomplete output and keep only complete sentences within the word limit."""
+    text = re.sub(r"\\s+", " ", str(summary or "")).strip()
+    if not text:
+        return ""
+
+    # Do not publish provider errors, dangling markup, or RSS fragments that
+    # were turned into apparent sentences by blindly appending a full stop.
+    if text.lower().startswith(("summarization error:", "error:", "unable to summarize")):
+        return ""
+    for opening, closing in (("[", "]"), ("(", ")"), ("{", "}")):
+        if text.count(opening) > text.count(closing):
+            return ""
+    if re.search(r"(?:\\.\\.\\.|…|[,;:]|[-–—])\\s*[.!?]?$", text):
+        return ""
+    if re.search(
+        r"\\b(?:and|or|as|with|to|for|of|in|on|at|by|from|that|which|while|because|but)\\s*[.!?]?$",
+        text,
+        re.IGNORECASE,
+    ):
+        return ""
+    if not text.endswith((".", "!", "?")):
+        return ""
+
+    words = text.split()
     if len(words) <= max_words:
-        return summary
+        return text
+
     trimmed = " ".join(words[:max_words])
-    if not trimmed.endswith("."):
-        trimmed += "."
-    return trimmed
+    # Never cut a sentence in half just to hit the nominal word count.
+    boundary = max(trimmed.rfind(". "), trimmed.rfind("! "), trimmed.rfind("? "))
+    if boundary < 0:
+        return ""
+    return trimmed[: boundary + 1]
 
 
 if __name__ == "__main__":

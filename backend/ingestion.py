@@ -331,6 +331,24 @@ def extract_article_text(url: str) -> Optional[str]:
     return None
 
 
+
+def _rss_description_is_truncated(description: str) -> bool:
+    """Identify obvious RSS teaser truncation before choosing the summary source."""
+    plain = re.sub(r"<[^>]+>", " ", description or "")
+    plain = html.unescape(plain)
+    plain = re.sub(r"\\s+", " ", plain).strip()
+    if not plain:
+        return False
+    return bool(
+        re.search(r"(?:\\.\\.\\.|…|\\[[^\\]]*$|\\([^)]*$|\\{[^}]*$|[,;:]\\s*[.!?]?$)", plain)
+        or re.search(
+            r"\\b(?:and|or|as|with|to|for|of|in|on|at|by|from|that|which|while|because|but)\\s*[.!?]?$",
+            plain,
+            re.IGNORECASE,
+        )
+    )
+
+
 def ensure_story_content(story_id: int) -> str:
     """Lazily fetch and store full text when a consumer needs it."""
     with db_connection() as conn:
@@ -717,8 +735,16 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str) -> Dict[str, Any
                     image_url, image_source, image_fetched_at = resolve_story_image(entry, link)
 
                     try:
+                        summary_source = description
+                        # Only pay the extra article-fetch cost when the RSS
+                        # description is visibly cut off; otherwise ingestion
+                        # keeps its existing fast, non-blocking behaviour.
+                        if summarizer is not None and _rss_description_is_truncated(description):
+                            full_article_text = extract_article_text(link)
+                            if full_article_text:
+                                summary_source = full_article_text
                         summary_text = (
-                            validate_summary_word_count(summarizer.summarize(title, description, source_name))
+                            validate_summary_word_count(summarizer.summarize(title, summary_source, source_name))
                             if summarizer is not None else ""
                         )
                     except Exception:
