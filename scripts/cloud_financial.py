@@ -12,12 +12,14 @@ from pathlib import Path
 BACKEND_DIR = Path(__file__).resolve().parent.parent / "backend"
 sys.path.insert(0, str(BACKEND_DIR))
 
-from database import db_connection, init_app_db  # noqa: E402
+from database import USE_TURSO, db_connection, init_app_db  # noqa: E402
 from financial import poll_all  # noqa: E402
 
 
 def main() -> int:
-    init_app_db()
+    # Hosted Turso DB is already seeded; skip schema init there.
+    if not USE_TURSO:
+        init_app_db()
     with db_connection() as conn:
         results = poll_all(conn)
     try:

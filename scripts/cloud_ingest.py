@@ -11,13 +11,25 @@ from pathlib import Path
 BACKEND_DIR = Path(__file__).resolve().parent.parent / "backend"
 sys.path.insert(0, str(BACKEND_DIR))
 
-from database import db_connection, init_app_db  # noqa: E402
+from database import USE_TURSO, backfill_rss_taxonomy, db_connection, init_app_db  # noqa: E402
 from poller import poll_once  # noqa: E402
 
 
 def main() -> int:
-    init_app_db()
+    # The hosted Turso DB is already migrated and seeded; re-running schema
+    # init there trips "duplicate column" migrations.
+    if not USE_TURSO:
+        init_app_db()
     poll_once()
+    # Self-heal older rows whose taxonomy is stale or missing (Sam, 16 Dec:
+    # "majority of news is still uncategorized"). Idempotent; only touches
+    # rows below the current TAXONOMY_VERSION.
+    try:
+        with db_connection() as conn:
+            backfill_rss_taxonomy(conn)
+            conn.commit()
+    except Exception as exc:
+        print(f"taxonomy backfill skipped: {exc}")
     try:
         with db_connection() as conn:
             conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
