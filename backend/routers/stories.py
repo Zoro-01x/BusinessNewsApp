@@ -39,6 +39,31 @@ def word_match(text: Any, word: str) -> int:
     return 1 if re.search(rf"\b{re.escape(word)}\b", str(text), re.IGNORECASE) else 0
 
 
+# SQL equivalents of the two UDFs above, so the same queries run on local
+# SQLite and on Turso (whose HTTP protocol has no user-defined functions).
+# Verified equivalent by backend/tests/test_story_sql_equivalence.py.
+
+_SORT_GLOB = "*[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9]*"
+
+
+def sort_key_sql(col: str) -> str:
+    """UTC sort key for a date column; invalid/empty values become '' (as the UDF)."""
+    return f"CASE WHEN {col} GLOB '{_SORT_GLOB}' THEN {col} ELSE '' END"
+
+
+def word_match_pattern(word: str) -> str:
+    """Regex emulating Python's \\b word boundaries (case-insensitive via lower())."""
+    return r"(^|[^A-Za-z0-9_])" + re.escape(word.lower()) + r"($|[^A-Za-z0-9_])"
+
+
+def word_match_sql(col: str) -> str:
+    """SQL word-boundary match; consumes two params: the word, then the pattern."""
+    return (
+        f"CASE WHEN {col} IS NULL OR ? = '' THEN 0 "
+        f"WHEN lower({col}) REGEXP ? THEN 1 ELSE 0 END"
+    )
+
+
 def _parse_json_list(raw: Any) -> list:
     if isinstance(raw, list):
         return raw
@@ -136,10 +161,52 @@ async def get_stories(
 ):
     """Get stories with optional category, industry, impact, and search filters."""
     with db_connection() as conn:
-        conn.create_function("story_sort_datetime", 1, story_sort_datetime, deterministic=True)
-        conn.create_function("word_match", 2, word_match, deterministic=True)
+        # Push row filters into the CTE so dedupe windowing only runs over
+        # matching stories (outer filters below are kept as a harmless
+        # re-check; search ranking stays outer by design).
+        inner_clauses: list = []
+        inner_params: list = []
+        _cat_slugs = [s.strip() for s in (categories or category or "").split(",") if s.strip()] if (categories or category) else []
+        # categories param wins over legacy category; split handles both (single value -> one slug)
+        if categories and _cat_slugs:
+            inner_clauses.append("s.rss_category_slug IN (" + ",".join("?" for _ in _cat_slugs) + ")")
+            inner_params.extend(_cat_slugs)
+        elif category:
+            inner_clauses.append("s.rss_category_slug = ?")
+            inner_params.append(category)
+        _ind_slugs = [s.strip() for s in (industries or industry or "").split(",") if s.strip()] if (industries or industry) else []
+        if industries and _ind_slugs:
+            inner_clauses.append("s.rss_subcategory_slug IN (" + ",".join("?" for _ in _ind_slugs) + ")")
+            inner_params.extend(_ind_slugs)
+        elif industry:
+            inner_clauses.append("s.rss_subcategory_slug = ?")
+            inner_params.append(industry)
+        if impact:
+            inner_clauses.append(
+                "s.id IN (SELECT sit2.story_id FROM story_impact_tags sit2 "
+                "JOIN impact_dimensions d2 ON d2.id = sit2.dimension_id WHERE d2.slug = ?)"
+            )
+            inner_params.append(impact)
+        _src_names_inner = [s.strip() for s in (sources or source or "").split(",") if s.strip()]
+        if _src_names_inner:
+            inner_clauses.append("s.source_name IN (" + ",".join("?" for _ in _src_names_inner) + ")")
+            inner_params.extend(_src_names_inner)
+        if date_from:
+            inner_clauses.append(
+                f"COALESCE(NULLIF({sort_key_sql('s.published_at')}, ''), "
+                f"{sort_key_sql('s.created_at')}) >= ?"
+            )
+            inner_params.append(date_from + " 00:00:00")
+        if date_to:
+            _end_excl_inner = date.fromisoformat(date_to) + timedelta(days=1)
+            inner_clauses.append(
+                f"COALESCE(NULLIF({sort_key_sql('s.published_at')}, ''), "
+                f"{sort_key_sql('s.created_at')}) < ?"
+            )
+            inner_params.append(_end_excl_inner.isoformat() + " 00:00:00")
+        inner_where = (" AND " + " AND ".join(inner_clauses)) if inner_clauses else ""
 
-        query = """
+        query = f"""
             WITH story_rows AS (
                 SELECT s.id, s.headline, s.summary_60, s.source_url, s.source_name,
                        s.author, s.published_at, s.category_id, s.industry_id, s.tags,
@@ -152,8 +219,8 @@ async def get_stories(
                        ROW_NUMBER() OVER (
                            PARTITION BY s.source_name,
                                         CASE WHEN trim(s.headline) = '' THEN s.id ELSE lower(trim(s.headline)) END
-                           ORDER BY COALESCE(NULLIF(story_sort_datetime(s.published_at), ''),
-                                              story_sort_datetime(s.created_at)) DESC,
+                           ORDER BY COALESCE(NULLIF({sort_key_sql('s.published_at')}, ''),
+                                              {sort_key_sql('s.created_at')}) DESC,
                                     s.id DESC
                        ) AS duplicate_rank
                 FROM stories s
@@ -176,7 +243,12 @@ async def get_stories(
             FROM story_rows
             WHERE duplicate_rank = 1
         """
-        params: list = []
+        query = query.replace(
+            "WHERE s.moderation_status = 'approved'",
+            "WHERE s.moderation_status = 'approved'" + inner_where,
+            1,
+        )
+        params: list = list(inner_params)
 
         # Category/subcategory filters now run on the RSS taxonomy columns
         # assigned at ingest (Sam's map), not the legacy join tables.
@@ -215,15 +287,15 @@ async def get_stories(
 
         if date_from:
             query += (
-                " AND COALESCE(NULLIF(story_sort_datetime(published_at), ''), "
-                "story_sort_datetime(created_at)) >= ?"
+                f" AND COALESCE(NULLIF({sort_key_sql('published_at')}, ''), "
+                f"{sort_key_sql('created_at')}) >= ?"
             )
             params.append(date_from + " 00:00:00")
         if date_to:
             end_exclusive = date.fromisoformat(date_to) + timedelta(days=1)
             query += (
-                " AND COALESCE(NULLIF(story_sort_datetime(published_at), ''), "
-                "story_sort_datetime(created_at)) < ?"
+                f" AND COALESCE(NULLIF({sort_key_sql('published_at')}, ''), "
+                f"{sort_key_sql('created_at')}) < ?"
             )
             params.append(end_exclusive.isoformat() + " 00:00:00")
 
@@ -242,20 +314,23 @@ async def get_stories(
                 matched_exprs = []
                 weighted_exprs = []
                 for w in words:
-                    conds.append(
-                        "(word_match(headline, ?) OR word_match(summary_60, ?) OR word_match(source_name, ?))"
-                    )
-                    params.extend([w, w, w])
+                    pattern = word_match_pattern(w)
+                    cols = ("headline", "summary_60", "source_name")
+                    conds.append("(" + " OR ".join(word_match_sql(c) for c in cols) + ")")
+                    for c in cols:
+                        params.extend([w, pattern])
                     matched_exprs.append(
-                        "(CASE WHEN word_match(headline, ?) OR word_match(summary_60, ?) "
-                        "OR word_match(source_name, ?) THEN 1 ELSE 0 END)"
+                        "(CASE WHEN " + " OR ".join(word_match_sql(c) for c in cols) + " THEN 1 ELSE 0 END)"
                     )
+                    for c in cols:
+                        relevance_params.extend([w, pattern])
                     weighted_exprs.append(
-                        "(CASE WHEN word_match(headline, ?) THEN 2 ELSE 0 END "
-                        "+ CASE WHEN word_match(summary_60, ?) THEN 1 ELSE 0 END "
-                        "+ CASE WHEN word_match(source_name, ?) THEN 1 ELSE 0 END)"
+                        "(CASE WHEN " + word_match_sql("headline") + " THEN 2 ELSE 0 END "
+                        "+ CASE WHEN " + word_match_sql("summary_60") + " THEN 1 ELSE 0 END "
+                        "+ CASE WHEN " + word_match_sql("source_name") + " THEN 1 ELSE 0 END)"
                     )
-                    relevance_params.extend([w, w, w, w, w, w])
+                    for c in cols:
+                        relevance_params.extend([w, pattern])
                 query += " AND (" + " OR ".join(conds) + ")"
                 relevance_expr = (
                     "(" + " + ".join(matched_exprs) + ") * 10 + (" + " + ".join(weighted_exprs) + ")"
@@ -265,8 +340,8 @@ async def get_stories(
         if relevance_expr:
             order_sql += f"({relevance_expr}) DESC, "
         order_sql += (
-            " COALESCE(NULLIF(story_sort_datetime(published_at), ''), "
-            "story_sort_datetime(created_at)) DESC, id DESC LIMIT ? OFFSET ?"
+            f" COALESCE(NULLIF({sort_key_sql('published_at')}, ''), "
+            f"{sort_key_sql('created_at')}) DESC, id DESC LIMIT ? OFFSET ?"
         )
         query += order_sql
         params.extend(relevance_params)

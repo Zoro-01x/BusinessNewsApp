@@ -54,19 +54,124 @@ class TursoStore:
         return cls(url=url, token=token)
 
     def _get_client(self):
-        if self._client is not None:
-            return self._client
-        try:
-            import libsql_client
-        except ImportError as exc:
-            raise TursoNotConfigured(
-                "libsql_client is not installed. Install with: pip install libsql-client"
-            ) from exc
-        self._client = libsql_client.create_client(url=self.url, auth_token=self.token)
+        # Injected clients (tests) are used as-is; the default transport is
+        # Turso's HTTP pipeline API over httpx (no event loop required).
         return self._client
 
+    @staticmethod
+    def _arg_value(value: Any) -> Dict[str, Any]:
+        if value is None:
+            return {"type": "null"}
+        if isinstance(value, bool):
+            return {"type": "integer", "value": str(int(value))}
+        if isinstance(value, int):
+            return {"type": "integer", "value": str(value)}
+        if isinstance(value, float):
+            return {"type": "float", "value": value}
+        return {"type": "text", "value": str(value)}
+
+    @staticmethod
+    def _cell_value(cell: Dict[str, Any]) -> Any:
+        ctype = cell.get("type")
+        raw = cell.get("value")
+        if ctype == "null" or raw is None:
+            return None
+        if ctype == "integer":
+            return int(raw)
+        if ctype == "float":
+            return float(raw)
+        return raw
+
+    def _http_execute(self, sql: str, args: List[Any]):
+        import httpx
+
+        host = self.url.split("://", 1)[-1].strip().strip("/")
+        endpoint = f"https://{host}/v2/pipeline"
+        payload = {
+            "requests": [
+                {
+                    "type": "execute",
+                    "stmt": {
+                        "sql": sql,
+                        "args": [self._arg_value(a) for a in args],
+                        "want_rows": True,
+                    },
+                },
+                {"type": "close"},
+            ]
+        }
+        resp = httpx.post(
+            endpoint,
+            json=payload,
+            headers={"Authorization": f"Bearer {self.token}", "Content-Type": "application/json"},
+            timeout=60,
+        )
+        resp.raise_for_status()
+        body = resp.json()
+        first = (body.get("results") or [{}])[0]
+        if first.get("type") == "error":
+            msg = ((first.get("error") or {}).get("message") or "Turso pipeline error")
+            raise RuntimeError(f"Turso execute failed: {msg[:300]}")
+        result = ((first.get("response") or {}).get("result") or {})
+        rows = [
+            tuple(self._cell_value(cell) for cell in row)
+            for row in (result.get("rows") or [])
+        ]
+        from types import SimpleNamespace
+
+        return SimpleNamespace(rows=rows)
+
     def _execute(self, sql: str, args: Iterable[Any] = ()):
-        return self._get_client().execute(sql, list(args))
+        args = list(args)
+        if self._client is not None:
+            return self._client.execute(sql, args)
+        return self._http_execute(sql, args)
+
+    def execute(self, sql: str, args: Iterable[Any] = ()):
+        """Run one statement against Turso (migration/verification helper)."""
+        return self._execute(sql, args)
+
+    def execute_many(self, statements: List[tuple]) -> int:
+        """Run many statements; HTTP path batches them in one pipeline call."""
+        statements = [(sql, list(args)) for sql, args in statements]
+        if not statements:
+            return 0
+        if self._client is not None:
+            for sql, args in statements:
+                self._client.execute(sql, args)
+            return len(statements)
+        import httpx
+
+        host = self.url.split("://", 1)[-1].strip().strip("/")
+        requests = [
+            {
+                "type": "execute",
+                "stmt": {
+                    "sql": sql,
+                    "args": [self._arg_value(a) for a in args],
+                    "want_rows": False,
+                },
+            }
+            for sql, args in statements
+        ]
+        requests.append({"type": "close"})
+        resp = httpx.post(
+            f"https://{host}/v2/pipeline",
+            json={"requests": requests},
+            headers={"Authorization": f"Bearer {self.token}", "Content-Type": "application/json"},
+            timeout=120,
+        )
+        resp.raise_for_status()
+        for result in resp.json().get("results", []):
+            if result.get("type") == "error":
+                msg = ((result.get("error") or {}).get("message") or "Turso pipeline error")
+                raise RuntimeError(f"Turso batch failed: {msg[:300]}")
+        return len(statements)
+
+    def ping(self) -> bool:
+        """True if Turso answers a trivial query."""
+        result = self._execute("SELECT 1")
+        return len(_rows_of(result)) > 0
 
     def exists(self, dedupe_key: str, guid: str = "") -> bool:
         """True if a story with this normalized-link hash is already stored."""
@@ -158,8 +263,9 @@ class TursoStore:
                 col_sql = ", ".join(cols)
                 placeholders = ", ".join("?" for _ in cols)
                 rows = con.execute(f"SELECT {col_sql} FROM {table}").fetchall()
-                for row in rows:
-                    self._execute(f"INSERT INTO {table} ({col_sql}) VALUES ({placeholders})", list(row))
+                stmts = [(f"INSERT OR IGNORE INTO {table} ({col_sql}) VALUES ({placeholders})", list(row)) for row in rows]
+                for start in range(0, len(stmts), 100):
+                    self.execute_many(stmts[start:start + 100])
                 counts[table] = len(rows)
         finally:
             con.close()

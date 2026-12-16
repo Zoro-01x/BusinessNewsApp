@@ -314,27 +314,50 @@ async function api(path, opts) {
     throw lastError;
 }
 
+function getJsonCache(key, maxAgeMs) {
+    try {
+        const raw = sessionStorage.getItem(key);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || parsed.data == null || (Date.now() - parsed.ts) > maxAgeMs) return null;
+        return parsed.data;
+    } catch { return null; }
+}
+
+function setJsonCache(key, data) {
+    try { sessionStorage.setItem(key, JSON.stringify({ ts: Date.now(), data })); } catch { /* ignore */ }
+}
+
 async function fetchCategories() {
+    const cached = getJsonCache("bn_cache_categories", 300000);
+    if (cached) { state.categories = cached; renderTopics(); }
     try {
         state.categories = await api("/categories");
+        setJsonCache("bn_cache_categories", state.categories);
         // Stories may have rendered first with an empty category list
         // (topics stuck at just "All"); repaint topics once they arrive.
         renderTopics();
-    } catch { state.categories = []; }
+    } catch { if (!cached) state.categories = []; }
 }
 
 async function fetchIndustries() {
+    const cached = getJsonCache("bn_cache_industries", 300000);
+    if (cached) { state.industries = cached; renderSubtopics(); }
     try {
         state.industries = await api("/industries");
+        setJsonCache("bn_cache_industries", state.industries);
         renderSubtopics();
-    } catch { state.industries = []; }
+    } catch { if (!cached) state.industries = []; }
 }
 
 async function fetchSources() {
+    const cached = getJsonCache("bn_cache_sources", 300000);
+    if (cached) { state.sources = cached; renderSources(); }
     try {
         state.sources = await api("/sources");
+        setJsonCache("bn_cache_sources", state.sources);
         renderSources();
-    } catch { state.sources = []; }
+    } catch { if (!cached) state.sources = []; }
 }
 
 function dateRangeParams(preset) {
@@ -371,10 +394,7 @@ async function fetchStories() {
     if (state.search) url += "&q=" + encodeURIComponent(state.search);
 
     let applied = false;
-    try {
-        const data = await api(url);
-        if (mySeq !== fetchSeq) return;
-        const list = Array.isArray(data) ? data : (data.stories || data.items || data.value || []);
+    const applyList = (list) => {
         const filtered = applyClientFilters(list, {
             subtopic: state.subtopic,
             unreadOnly: state.unreadOnly,
@@ -392,8 +412,19 @@ async function fetchStories() {
         }
         applied = true;
         render();
+    };
+    if (reqOffset === 0) {
+        const cached = getJsonCache("bn_cache_stories_first", 60000);
+        if (cached && cached.url === url && Array.isArray(cached.list)) applyList(cached.list);
+    }
+    try {
+        const data = await api(url);
+        if (mySeq !== fetchSeq) return;
+        const list = Array.isArray(data) ? data : (data.stories || data.items || data.value || []);
+        if (reqOffset === 0) setJsonCache("bn_cache_stories_first", { url, list });
+        applyList(list);
     } catch (e) {
-        if (mySeq === fetchSeq) {
+        if (mySeq === fetchSeq && !applied) {
             console.error("fetchStories failed:", e);
             renderError("Failed to load stories — is the backend running?");
         }
@@ -522,7 +553,7 @@ function renderChips() {
 
 function renderResultCount() {
     if (!el.resultCount) return;
-    el.resultCount.textContent = state.stories.length + " stories";
+    el.resultCount.textContent = state.stories.length + (state.stories.length === 1 ? " story" : " stories");
     // Show sort control only in Saved view
     if (el.sortControl) {
         el.sortControl.hidden = !state.savedOnly;
@@ -614,11 +645,11 @@ function cardHTML(s) {
     const selectCheckbox = state.selectMode
         ? '<label class="select-wrap" style="margin-left:auto;"><input type="checkbox" class="select-cb" data-select="' + s.id + '"' + (isSelected ? " checked" : "") + ' aria-label="Select ' + esc(s.headline) + '"></label>'
         : "";
-    const image = s.image_url ? '<img class="card-thumb" src="' + esc(s.image_url) + '" alt="" loading="lazy" decoding="async" width="96" height="96">' : "";
+    const image = s.image_url ? '<img class="card-thumb" src="' + esc(s.image_url) + '" alt="" loading="lazy" decoding="async" width="96" height="96" onerror="this.style.display=&#39;none&#39;">' : "";
     const noteDot = '<span class="note-dot-slot" data-note-dot-for="' + s.id + '">' + (hasNote(state.notes, s.id) ? '<span class="note-dot" title="Has a note" aria-label="Has a note"></span>' : "") + "</span>";
 
     return (
-        '<article class="card' + (isSelected ? " selected" : "") + '" data-id="' + s.id + '" tabindex="0" role="article" aria-label="' + esc(s.headline) + '">' +
+        '<article class="card' + (isSelected ? " selected" : "") + '" data-id="' + s.id + '" role="article">' +
         '<div class="card-meta">' +
         '<span class="card-source">' + esc(s.source_name || "Unknown") + "</span>" +
         '<span class="card-divider">·</span>' +
@@ -931,9 +962,30 @@ async function openPreview(id) {
     } catch { /* pane already shows list data; detail fetch failed silently */ }
 }
 
+/* Keep Tab inside an open aria-modal dialog and restore focus on close. */
+const DIALOG_FOCUSABLE = 'a[href], button:not([disabled]), textarea, input:not([type="hidden"]), select, [tabindex]:not([tabindex="-1"])';
+function activeDialog() {
+    if (el.feedbackDialog && !el.feedbackDialog.hidden) return el.feedbackDialog;
+    if (el.filterPopover && !el.filterPopover.hidden) return el.filterPopover;
+    return null;
+}
+document.addEventListener("keydown", (e) => {
+    if (e.key !== "Tab") return;
+    const box = activeDialog();
+    if (!box) return;
+    const nodes = [...box.querySelectorAll(DIALOG_FOCUSABLE)].filter((n) => n.getClientRects().length);
+    if (!nodes.length) return;
+    const first = nodes[0];
+    const last = nodes[nodes.length - 1];
+    if (!box.contains(document.activeElement)) { e.preventDefault(); first.focus(); return; }
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+});
+
 function closeFeedback() {
     el.feedbackDialog.hidden = true;
     el.feedbackBackdrop.hidden = true;
+    if (el.feedbackBtn) el.feedbackBtn.focus();
 }
 
 if (el.feedbackBtn) {

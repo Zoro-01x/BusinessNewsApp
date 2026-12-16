@@ -12,14 +12,16 @@
 </head>
 <body>
 
+<h1 class="visually-hidden">BusinessNews — 60-word business news for entrepreneurs</h1>
+
 <div class="app-shell">
   <!-- Left rail (240px, collapsible) -->
   <aside class="side-rail" id="sideRail">
     <div class="rail-header">
-      <a class="logo" id="logo" title="Reset all filters">
+      <button class="logo" id="logo" type="button" title="Reset all filters">
         <span class="logo-mark">B</span>
         <span class="logo-text">BusinessNews</span>
-      </a>
+      </button>
     </div>
     <nav class="rail-nav">
       <button class="nav-item active" data-nav="feed" aria-pressed="true">Feed</button>
@@ -43,7 +45,7 @@
     <!-- Sticky slim top bar -->
     <header class="top-bar" id="topBar">
       <div class="top-bar-left">
-        <button class="icon-btn" id="menuBtn" aria-label="Toggle navigation">☰</button>
+        <button class="icon-btn" id="menuBtn" aria-label="Toggle navigation" aria-controls="sideRail" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
         <div class="search-wrap">
           <input type="search" id="searchBox" class="search-box" placeholder="Search news, topics, industries…" aria-label="Search" autocomplete="off" />
         </div>
@@ -53,7 +55,7 @@
         <button class="btn btn-outline" id="opsBtn" aria-pressed="false">Status</button>
       </div>
       <div class="top-bar-right">
-        <span class="result-count" id="resultCount">0 stories</span>
+        <span class="result-count" id="resultCount" role="status" aria-live="polite">0 stories</span>
         <div class="sort-control" id="sortControl" hidden>
           <button class="sort-btn sort-btn-active" id="sortNewest" data-sort="newest" aria-pressed="true">Newest first</button>
           <button class="sort-btn" id="sortOldest" data-sort="oldest" aria-pressed="false">Oldest first</button>
@@ -102,22 +104,22 @@
   </div>
   <p class="popover-help">Choose filters, then tap Apply. Closing discards changes.</p>
   <div class="popover-body">
-    <div class="filter-group">
-      <label class="filter-group-title">Subtopic</label>
+    <fieldset class="filter-group">
+      <legend class="filter-group-title">Subtopic</legend>
       <div class="filter-list" id="subtopicList"></div>
-    </div>
-    <div class="filter-group">
-      <label class="filter-group-title">Source</label>
+    </fieldset>
+    <fieldset class="filter-group">
+      <legend class="filter-group-title">Source</legend>
       <div class="filter-list" id="sourceList"></div>
-    </div>
-    <div class="filter-group">
-      <label class="filter-group-title">Date range</label>
+    </fieldset>
+    <fieldset class="filter-group">
+      <legend class="filter-group-title">Date range</legend>
       <div class="filter-list">
         <label class="filter-option"><input type="radio" name="dateRange" value="today"> Today</label>
         <label class="filter-option"><input type="radio" name="dateRange" value="7d"> Last 7 days</label>
         <label class="filter-option"><input type="radio" name="dateRange" value="30d"> Last 30 days</label>
       </div>
-    </div>
+    </fieldset>
     <div class="filter-group">
       <label class="filter-option"><input type="checkbox" id="unreadOnly"> Unread only</label>
     </div>
@@ -139,7 +141,7 @@
     <button class="icon-btn" id="feedbackClose" aria-label="Close">×</button>
   </div>
   <p class="popover-help">Describe what happened, then tap Copy and paste it to us on WhatsApp or email.</p>
-  <textarea class="feedback-text" id="feedbackText" rows="5" placeholder="What did you try? What went wrong?"></textarea>
+  <textarea class="feedback-text" id="feedbackText" rows="5" aria-label="Describe what happened" placeholder="What did you try? What went wrong?"></textarea>
   <div class="popover-foot">
     <button class="btn btn-ghost" id="feedbackCancel">Cancel</button>
     <button class="btn btn-primary" id="feedbackCopy">Copy report</button>
