@@ -28,7 +28,6 @@ const state = {
   facetsLoaded: false,
 };
 
-let controller = null;
 let searchTimer = null;
 let previewId = null;
 
@@ -48,6 +47,10 @@ const el = {};
   "financialDialog", "financialClose", "financialList",
   "opsDialog", "opsClose", "opsList",
   "feedbackDialog", "feedbackClose", "feedbackCancel", "feedbackCopy", "feedbackText",
+].forEach((id) => { el[id] = document.getElementById(id); });
+[
+  "logoReset", "chipStrip", "financialBanner", "newStoriesBtn",
+  "toast", "toastMsg", "toastUndo", "offlineBanner", "offlineRetry", "bottomTabs",
 ].forEach((id) => { el[id] = document.getElementById(id); });
 
 /* ---------- storage ---------- */
@@ -102,11 +105,17 @@ function dateRangeParams(range) {
 
 async function api(path) {
   const url = API + path;
-  if (controller) controller.abort();
-  controller = new AbortController();
-  const r = await fetch(url, { signal: controller.signal, headers: { Accept: "application/json" } });
-  if (!r.ok) throw new Error("API " + r.status + " for " + path);
-  return r.json();
+  /* Per-request controller: a shared one would abort an in-flight feed
+     request whenever loadFacets() fires its own requests. */
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(new Error("request timed out (8s)")), 8000);
+  try {
+    const r = await fetch(url, { signal: ctrl.signal, headers: { Accept: "application/json" } });
+    if (!r.ok) throw new Error("API " + r.status + " for " + path);
+    return await r.json();
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /* ---------- URL state ---------- */
@@ -188,11 +197,18 @@ async function fetchStories(reset) {
     const list = await api(storyQuery());
     const rows = Array.isArray(list) ? list : (list.stories || []);
     state.stories = reset ? rows : state.stories.concat(rows);
+    if (reset && rows.length) { newestSeen = rows[0].id; el.newStoriesBtn.hidden = true; }
     state.offset += rows.length;
     state.done = rows.length < PAGE_SIZE;
+    state._retried = false;
     render(); writeUrl();
   } catch (e) {
     if (e.name === "AbortError") return;
+    if (reset && !state._retried) {
+      state._retried = true;
+      setTimeout(() => fetchStories(true), 1200);
+      return;
+    }
     state.error = e.message || "Could not reach the API"; render();
   } finally { state.loading = false; }
 }
@@ -223,6 +239,14 @@ function activeFilterLabel() {
 }
 
 function render() {
+  try { renderInner(); }
+  catch (err) {
+    const msg = err && err.message ? err.message : String(err);
+    el.status.textContent = "Render error: " + msg;
+    el.feed.innerHTML = '<div class="state"><h3>Render error</h3><p>' + esc(msg) + "</p></div>";
+  }
+}
+function renderInner() {
   if (!state.facetsLoaded) loadFacets().catch(() => {});
   el.notesView.hidden = state.view !== "notes";
   if (state.view === "notes") { renderNotes(); return; }
@@ -240,7 +264,8 @@ function render() {
       <button class="btn btn-ghost" type="button" data-action="clear">Clear filters</button></div>`;
     setStatus("No stories match your filters"); el.loadMore.hidden = true; el.feedEnd.hidden = true; return;
   }
-  el.feed.innerHTML = rows.map(cardHTML).join("");
+  el.feed.innerHTML = renderGrouped(rows);
+  renderChips();
   setStatus(rows.length + " " + plural(rows.length, "story", "stories") + (state.done ? "" : " loaded") + " · " + activeFilterLabel());
   el.loadMore.hidden = state.done;
   el.feedEnd.hidden = !state.done;
@@ -257,6 +282,7 @@ function cardHTML(s) {
     `<span>${esc(relativeTime(s.published_at || s.created_at))}</span>`,
     s.category_name ? `<span class="badge badge-topic">${esc(s.category_name)}</span>` : "",
     s.is_breaking ? '<span class="badge">Breaking</span>' : "",
+    notesFor(s.id).length ? '<span class="note-dot" title="Has notes">●</span>' : "",
   ].join("");
   const image = s.image_url
     ? `<img class="card-thumb" src="${esc(s.image_url)}" alt="" width="320" height="180" loading="lazy" decoding="async" onerror="this.dataset.broken='true'">`
@@ -349,10 +375,17 @@ async function shareStories(list) {
 async function copyText(t) {
   try { await navigator.clipboard.writeText(t); } catch { /* ignore */ }
 }
-function toast(msg) {
-  setStatus(msg);
-  setTimeout(() => render(), 1600);
+let toastTimer = null;
+let toastUndoFn = null;
+function toast(msg, undoFn) {
+  el.toastMsg.textContent = msg;
+  toastUndoFn = undoFn || null;
+  el.toastUndo.hidden = !undoFn;
+  el.toast.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(hideToast, 4000);
 }
+function hideToast() { el.toast.hidden = true; toastUndoFn = null; }
 
 /* ---------- preview ---------- */
 
@@ -599,6 +632,123 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "/") { e.preventDefault(); el.searchInput.focus(); }
 });
 
+/* ---------- grouped feed, chips, reset, offline, tabs, banner, poll, shortcuts ---------- */
+
+function dayKey(s) {
+  const d = new Date(String(s.published_at || s.created_at || "").replace(" ", "T") + "Z");
+  return Number.isNaN(d.getTime()) ? "" :
+    d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+}
+function renderGrouped(rows) {
+  const groups = new Map();
+  rows.forEach((s) => { const k = dayKey(s); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(s); });
+  return [...groups.entries()].map(([k, list]) =>
+    `<section class="day-group"><p class="day-header">${esc(k)}</p>` + list.map(cardHTML).join("") + `</section>`).join("");
+}
+
+function renderChips() {
+  const chips = [];
+  if (state.topic) chips.push({ label: state.topic, clear: () => { state.topic = null; } });
+  state.industries.forEach((v) => chips.push({ label: v, clear: () => state.industries.delete(v) }));
+  state.sources.forEach((v) => chips.push({ label: v, clear: () => state.sources.delete(v) }));
+  if (state.dateRange) chips.push({ label: state.dateRange, clear: () => { state.dateRange = null; } });
+  if (state.query) chips.push({ label: '"' + state.query + '"', clear: () => { state.query = ""; el.searchInput.value = ""; el.searchClear.hidden = true; } });
+  el.chipStrip._chips = chips;
+  el.chipStrip.hidden = chips.length === 0;
+  el.chipStrip.innerHTML = chips.map((c, i) =>
+    `<button class="chip chip-active" type="button" data-chip="${i}">${esc(c.label)} ×</button>`).join("") +
+    (chips.length ? '<button class="chip chip-clear" type="button" data-chip="clear">Clear all</button>' : "");
+}
+el.chipStrip.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-chip]");
+  if (!b) return;
+  if (b.dataset.chip === "clear") { el.filtersClear.click(); state.topic = null; loadFacets().catch(() => {}); fetchStories(true); return; }
+  const c = (el.chipStrip._chips || [])[+b.dataset.chip];
+  if (c) { c.clear(); loadFacets().catch(() => {}); fetchStories(true); }
+});
+
+function resetAll() {
+  state.topic = null; state.query = ""; el.searchInput.value = ""; el.searchClear.hidden = true;
+  state.dateRange = null; state.industries.clear(); state.sources.clear();
+  el.feedHeading.textContent = "Latest stories";
+  loadFacets().catch(() => {});
+  fetchStories(true);
+}
+el.logoReset.addEventListener("click", resetAll);
+
+function updateOffline() { el.offlineBanner.hidden = navigator.onLine; }
+window.addEventListener("offline", updateOffline);
+window.addEventListener("online", () => { updateOffline(); fetchStories(true); });
+el.offlineRetry.addEventListener("click", () => fetchStories(true));
+updateOffline();
+
+el.bottomTabs.addEventListener("click", (e) => {
+  const b = e.target.closest(".tab-btn");
+  if (!b) return;
+  const t = b.dataset.tab;
+  if (t === "feed") { state.view = "feed"; el.notesToggle.setAttribute("aria-pressed", "false"); render(); }
+  else if (t === "saved") { state.savedOnly = true; el.savedToggle.setAttribute("aria-pressed", "true"); writeUrl(); render(); }
+  else if (t === "search") { el.searchInput.focus(); }
+  else if (t === "menu") { setNav(el.navToggle.getAttribute("aria-expanded") !== "true"); }
+});
+
+async function loadFinancialBanner() {
+  try {
+    const d = await api("/financial-events?limit=5");
+    const rows = Array.isArray(d) ? d : (d.events || []);
+    const high = rows.filter((r) => r.urgency === "HIGH");
+    const show = high.length ? high : rows.slice(0, 1);
+    if (show.length) {
+      el.financialBanner.hidden = false;
+      el.financialBanner.innerHTML = "<strong>Financial:</strong> " +
+        show.map((r) => esc(r.headline || r.title || "Event")).join(" · ");
+    }
+  } catch { /* banner is optional */ }
+}
+
+let newestSeen = null;
+async function pollNew() {
+  try {
+    const d = await api("/stories?limit=1&offset=0");
+    const list = Array.isArray(d) ? d : (d.stories || []);
+    const id = list[0] && list[0].id;
+    if (id && newestSeen && id !== newestSeen) el.newStoriesBtn.hidden = false;
+    if (id) newestSeen = id;
+  } catch { /* ignore */ }
+}
+el.newStoriesBtn.addEventListener("click", () => { el.newStoriesBtn.hidden = true; fetchStories(true); });
+setInterval(pollNew, 60000);
+
+let cursor = -1;
+let ggMode = false;
+function cards() { return [...el.feed.querySelectorAll(".card")]; }
+function moveCursor(step) {
+  const list = cards();
+  if (!list.length) return;
+  cursor = Math.max(0, Math.min(list.length - 1, cursor + step));
+  list[cursor].scrollIntoView({ block: "nearest" });
+  list[cursor].querySelector(".card-headline a").focus();
+}
+function focusCard() {
+  const a = document.activeElement && document.activeElement.closest ? document.activeElement.closest(".card") : null;
+  return a || cards()[Math.max(0, cursor)] || null;
+}
+document.addEventListener("keydown", (e) => {
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
+  if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === "j") { e.preventDefault(); moveCursor(1); }
+  else if (e.key === "k") { e.preventDefault(); moveCursor(-1); }
+  else if (e.key === "Enter") { const c = focusCard(); if (c) openPreview(c.dataset.id); }
+  else if (e.key === "o") { const c = focusCard(); const s = c && findStory(c.dataset.id); if (s && s.source_url) window.open(s.source_url, "_blank", "noopener"); }
+  else if (e.key === "s") { const c = focusCard(); if (c) toggleSave(c.dataset.id); }
+  else if (e.key === "u") { el.unreadToggle.click(); }
+  else if (ggMode) {
+    ggMode = false;
+    if (e.key === "f") { state.view = "feed"; render(); }
+    else if (e.key === "s") { state.savedOnly = true; el.savedToggle.setAttribute("aria-pressed", "true"); writeUrl(); render(); }
+  } else if (e.key === "g") { ggMode = true; setTimeout(() => { ggMode = false; }, 800); }
+});
+
 /* ---------- boot ---------- */
 
 applyTheme(localStorage.getItem("bn.theme") ||
@@ -611,3 +761,4 @@ el.unreadToggle.setAttribute("aria-pressed", String(state.unreadOnly));
 el.savedToggle.setAttribute("aria-pressed", String(state.savedOnly));
 if (window.innerWidth < 1024) el.sidenav.dataset.open = "false";
 fetchStories(true);
+loadFinancialBanner();

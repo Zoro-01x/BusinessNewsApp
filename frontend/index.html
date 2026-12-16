@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:wght@400;500;600;700&family=Roboto:wght@300;400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/styles.css">
+<link rel="stylesheet" href="/assets/styles.css?v=6">
 <script>
 /* Runs before first paint so the saved theme never flashes. */
 (function () {
@@ -43,7 +43,7 @@
       </svg>
     </button>
 
-    <h1 class="wordmark">Business<span>News</span></h1>
+    <h1 class="wordmark"><button class="wordmark-btn" id="logoReset" type="button" title="Reset all filters">Business<span>News</span></button></h1>
 
     <form class="search" id="searchForm" role="search" action="#main">
       <label class="visually-hidden" for="searchInput">Search headlines and summaries</label>
@@ -143,6 +143,9 @@
       </div>
     </div>
 
+    <div class="chip-strip" id="chipStrip" hidden></div>
+    <div class="financial-banner" id="financialBanner" hidden></div>
+    <button class="new-stories" id="newStoriesBtn" type="button" hidden>↑ New stories</button>
     <div class="feed" id="feed" aria-labelledby="feedHeading"></div>
     <section class="notes-view" id="notesView" hidden aria-labelledby="notesHeading">
       <h2 id="notesHeading">My notes</h2>
@@ -241,6 +244,38 @@
   </footer>
 </dialog>
 
-<script type="module" src="/assets/app.js"></script>
+<!-- Toast with Undo -->
+<div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true" hidden>
+  <span id="toastMsg"></span>
+  <button class="toast-undo" id="toastUndo" type="button" hidden>Undo</button>
+</div>
+
+<!-- Offline banner -->
+<div class="offline-banner" id="offlineBanner" hidden>
+  <span>You appear to be offline</span>
+  <button id="offlineRetry" type="button">Retry</button>
+</div>
+
+<!-- Mobile bottom tabs -->
+<nav class="bottom-tabs" id="bottomTabs" aria-label="Primary">
+  <button class="tab-btn" data-tab="feed" aria-label="Feed">
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+    <span>Feed</span>
+  </button>
+  <button class="tab-btn" data-tab="saved" aria-label="Saved">
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4z" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+    <span>Saved</span>
+  </button>
+  <button class="tab-btn" data-tab="search" aria-label="Search">
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16.5 16.5 21 21" stroke="currentColor" stroke-width="2"/></svg>
+    <span>Search</span>
+  </button>
+  <button class="tab-btn" data-tab="menu" aria-label="Menu">
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <span>Menu</span>
+  </button>
+</nav>
+
+<script type="module" src="/assets/app.js?v=6"></script>
 </body>
 </html>
