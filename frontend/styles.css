@@ -841,3 +841,131 @@ a { color: var(--color-accent); }
   .tab-btn[aria-pressed="true"], .tab-btn:active { color: var(--color-primary-text); }
   body { padding-bottom: 64px; }
 }
+
+/* ============================================================
+   Mobile UX overhaul (Sam, 2026-12-16): cleaner toolbar, elegant
+   filter sheet, minimal scrollbars, safe areas, bottom-sheet
+   preview. Tokens still come from MASTER.md / pages/feed.md.
+   ============================================================ */
+
+/* --- Get the app button (was a bare icon) --- */
+.get-app-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  min-height: 36px; padding: 6px 14px;
+  font: inherit; font-size: var(--scale-12); font-weight: 500;
+  color: var(--color-on-accent); background: var(--color-accent);
+  border: 0; border-radius: 999px; cursor: pointer; white-space: nowrap;
+}
+.get-app-btn[hidden] { display: none; }
+.get-app-btn:hover { filter: brightness(1.08); }
+
+/* --- Feed tools row: sort + select live under the toolbar --- */
+.feed-tools {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: var(--space-sm); margin-bottom: var(--space-md);
+}
+.select-btn { min-height: 36px; padding: 6px 12px; font-size: var(--scale-12); }
+.select-btn[aria-pressed="true"] { background: var(--color-muted); color: var(--color-primary-text); border-color: var(--color-primary); }
+
+/* --- Drawer: header with close button, wrapping actions --- */
+.rail-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); }
+.rail-close { display: none; }
+.rail-actions { flex-wrap: wrap; }
+.rail-btn { flex: 1 1 calc(50% - var(--space-sm)); justify-content: center; }
+
+/* --- Minimal scrollbars everywhere (Swiss-minimal: thin, quiet) --- */
+* { scrollbar-width: thin; scrollbar-color: var(--color-border) transparent; }
+*::-webkit-scrollbar { width: 6px; height: 6px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb { background: var(--color-border); border-radius: 999px; }
+*::-webkit-scrollbar-thumb:hover { background: var(--color-muted-foreground); }
+
+/* --- Safe areas (viewport-fit=cover is set in the meta tag) --- */
+.topbar { padding-top: max(var(--space-sm), env(safe-area-inset-top)); }
+.bottom-tabs { padding-bottom: max(env(safe-area-inset-bottom), 0px); }
+body { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+
+/* --- Toast clears the bottom tabs --- */
+.toast { bottom: calc(72px + env(safe-area-inset-bottom)); }
+
+/* --- Selection bar clears the bottom tabs --- */
+.selection-bar { bottom: calc(57px + env(safe-area-inset-bottom)); }
+body:has(.selection-bar:not([hidden])) { padding-bottom: calc(128px + env(safe-area-inset-bottom)); }
+
+/* --- Elegant filters: a real sheet on mobile, refined popover on desktop --- */
+.filters-body {
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+}
+.filter-group legend { margin-bottom: 2px; }
+.chip { border-radius: 999px; transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease, transform 120ms ease; }
+.chip:active { transform: scale(0.97); }
+
+@media (max-width: 767px) {
+  /* Filters become a bottom sheet instead of pushing the feed down */
+  .filters-body {
+    position: fixed;
+    left: 0; right: 0; bottom: 0;
+    width: auto; max-height: 78vh;
+    margin: 0;
+    border-radius: var(--radius-md) var(--radius-md) 0 0;
+    border-left: 0; border-right: 0; border-bottom: 0;
+    padding-bottom: calc(var(--space-md) + env(safe-area-inset-bottom));
+    z-index: 55;
+    animation: sheet-up 200ms ease;
+  }
+  .filters[open] .filters-body { display: block; }
+  .filters:not([open]) .filters-body { display: none; }
+
+  /* Preview becomes a bottom sheet too */
+  .preview {
+    width: 100vw; max-width: 100vw;
+    max-height: 92vh;
+    margin: auto auto 0 auto;
+    border-radius: var(--radius-md) var(--radius-md) 0 0;
+    border-left: 0; border-right: 0; border-bottom: 0;
+  }
+  .preview-inner {
+    max-height: 92vh;
+    padding-bottom: calc(var(--space-lg) + env(safe-area-inset-bottom));
+  }
+  .preview-foot {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-sm);
+  }
+  .preview-foot .btn { width: 100%; }
+
+  /* Panel dialogs (financial/status/report/install) become sheets */
+  .panel-dialog {
+    width: 100vw; max-width: 100vw;
+    max-height: 88vh;
+    margin: auto auto 0 auto;
+    border-radius: var(--radius-md) var(--radius-md) 0 0;
+    border-left: 0; border-right: 0; border-bottom: 0;
+  }
+  .panel-body { padding-bottom: calc(var(--space-md) + env(safe-area-inset-bottom)); }
+
+  /* Drawer gets its close button on mobile */
+  .rail-close { display: inline-flex; }
+}
+
+@keyframes sheet-up {
+  from { transform: translateY(24px); opacity: 0.6; }
+  to { transform: translateY(0); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .filters-body { animation: none; }
+}
+
+/* --- Top bar breathing room on small phones --- */
+@media (max-width: 599px) {
+  .topbar { gap: 6px; padding-inline: var(--space-sm); }
+  /* Wordmark text yields to search on phones; the B mark stays. */
+  .wordmark-btn span { display: none; }
+  .wordmark { font-size: var(--scale-18); }
+  .search input { padding-left: 36px; padding-right: 36px; }
+  /* Get-the-app collapses to its icon on phones. */
+  .get-app-btn { padding: 6px 10px; font-size: 0; gap: 0; }
+  .get-app-btn svg { width: 18px; height: 18px; }
+}

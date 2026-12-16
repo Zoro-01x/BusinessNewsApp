@@ -51,7 +51,7 @@ const el = {};
 [
   "installBtn", "installDialog", "installClose", "installDismiss", "installIntro", "installSteps",
   "logoReset", "chipStrip", "financialBanner", "newStoriesBtn",
-  "toast", "toastMsg", "toastUndo", "offlineBanner", "offlineRetry", "bottomTabs",
+  "toast", "toastMsg", "toastUndo", "offlineBanner", "offlineRetry", "bottomTabs", "railClose",
 ].forEach((id) => { el[id] = document.getElementById(id); });
 
 /* ---------- storage ---------- */
@@ -267,7 +267,8 @@ function renderInner() {
   }
   el.feed.innerHTML = renderGrouped(rows);
   renderChips();
-  setStatus(rows.length + " " + plural(rows.length, "story", "stories") + (state.done ? "" : " loaded") + " · " + activeFilterLabel());
+  /* Count is announced for screen readers but not painted — cleaner view. */
+  setStatus(rows.length + " " + plural(rows.length, "story", "stories") + " loaded" + (activeFilterLabel() === "all topics" ? "" : " · " + activeFilterLabel()));
   el.loadMore.hidden = state.done;
   el.feedEnd.hidden = !state.done;
   if (state.done) el.feedEnd.textContent = "You're up to date.";
@@ -499,6 +500,7 @@ function setNav(open) {
 
 el.navToggle.addEventListener("click", () => setNav(el.navToggle.getAttribute("aria-expanded") !== "true"));
 el.navBackdrop.addEventListener("click", () => setNav(false));
+if (el.railClose) el.railClose.addEventListener("click", () => { setNav(false); el.navToggle.focus(); });
 el.themeToggle.addEventListener("click", () =>
   applyTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark"));
 
@@ -737,6 +739,9 @@ el.installBtn.addEventListener("click", () => {
 el.installClose.addEventListener("click", () => el.installDialog.close());
 el.installDismiss.addEventListener("click", () => { markInstallDismissed(); el.installDialog.close(); });
 
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/assets/sw.js", { scope: "/assets/" }).catch(() => { /* SW optional */ });
+}
 showInstallButton();
 window.matchMedia("(display-mode: standalone)").addEventListener("change", showInstallButton);
 

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>BusinessNews — 60-word business news for entrepreneurs</title>
 <meta name="description" content="Business and startup news condensed to 60 words per story. Filter by topic, industry and source. Built for entrepreneurs who read fast.">
 <meta name="theme-color" content="#DC2626" media="(prefers-color-scheme: light)">
@@ -61,11 +61,12 @@
       </button>
     </form>
 
-    <button class="icon-btn" id="installBtn" type="button" hidden aria-label="Install this app on your device">
-      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+    <button class="get-app-btn" id="installBtn" type="button" hidden>
+      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
         <path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"
               fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>
+      Get the app
     </button>
 
     <button class="icon-btn" id="themeToggle" type="button" aria-pressed="false" aria-label="Switch to dark theme">
@@ -81,7 +82,14 @@
   </header>
 
   <nav class="sidenav" id="sidenav" aria-labelledby="navHeading">
-    <h2 class="rail-heading" id="navHeading">Topics</h2>
+    <div class="rail-head">
+      <h2 class="rail-heading" id="navHeading">Topics</h2>
+      <button class="icon-btn rail-close" id="railClose" type="button" aria-label="Close topics menu">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+          <path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+      </button>
+    </div>
     <ul class="topic-list" id="topicList" role="list">
       <li class="topic-skeleton" aria-hidden="true"></li>
       <li class="topic-skeleton" aria-hidden="true"></li>
@@ -104,16 +112,10 @@
     <div class="toolbar">
       <div class="toolbar-title">
         <h2 id="feedHeading">Latest stories</h2>
-        <p class="status" id="status" role="status" aria-live="polite">Loading stories…</p>
+        <p class="status visually-hidden" id="status" role="status" aria-live="polite">Loading stories…</p>
       </div>
 
       <div class="toolbar-controls">
-        <div class="sort-group" role="group" aria-label="Sort order">
-          <button class="sort-btn" id="sortNewest" type="button" data-sort="newest" aria-pressed="true">Newest</button>
-          <button class="sort-btn" id="sortOldest" type="button" data-sort="oldest" aria-pressed="false">Oldest</button>
-        </div>
-        <button class="btn btn-ghost" id="selectToggle" type="button" aria-pressed="false">Select</button>
-
         <details class="filters" id="filters">
           <summary class="btn btn-ghost filters-toggle" id="filtersToggle">
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
@@ -153,6 +155,21 @@
     <div class="chip-strip" id="chipStrip" hidden></div>
     <div class="financial-banner" id="financialBanner" hidden></div>
     <button class="new-stories" id="newStoriesBtn" type="button" hidden>↑ New stories</button>
+
+    <!-- Sort + selection live with the feed, not the top bar -->
+    <div class="feed-tools">
+      <div class="sort-group" role="group" aria-label="Sort order">
+        <button class="sort-btn" id="sortNewest" type="button" data-sort="newest" aria-pressed="true">Newest</button>
+        <button class="sort-btn" id="sortOldest" type="button" data-sort="oldest" aria-pressed="false">Oldest</button>
+      </div>
+      <button class="btn btn-ghost select-btn" id="selectToggle" type="button" aria-pressed="false">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
+          <path d="M4 12l5 5L20 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        Select
+      </button>
+    </div>
+
     <div class="feed" id="feed" aria-labelledby="feedHeading"></div>
     <section class="notes-view" id="notesView" hidden aria-labelledby="notesHeading">
       <h2 id="notesHeading">My notes</h2>
