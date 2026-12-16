@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from config import FRONTEND_DIR, get_section
 from database import init_app_db
 from poller import start_poller_thread
-from routers import analysis, ingestion, moderation, stories, system
+from routers import connect_dots, ingestion, moderation, stories, system
 from routers.stories import story_sort_datetime  # re-exported for callers/tests
 
 
@@ -124,7 +124,7 @@ if FRONTEND_DIR.exists():
 
 app.include_router(system.router)
 app.include_router(stories.router)
-app.include_router(analysis.router)
+app.include_router(connect_dots.router)
 app.include_router(ingestion.router)
 app.include_router(moderation.router)
 
