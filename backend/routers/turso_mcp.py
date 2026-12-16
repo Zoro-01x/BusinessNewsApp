@@ -68,10 +68,18 @@ def _run_tool(name: str, arguments: dict):
         )
         if forbidden.search(normalized):
             raise ValueError("The query contains a prohibited SQL operation.")
+        # Wrap the user's SELECT so the database itself caps work returned
+        # to this endpoint. This is safer than fetching an unbounded result
+        # and truncating only after it has crossed the network.
+        bounded_sql = f"SELECT * FROM ({normalized}) AS readonly_result LIMIT 101"
         with db_connection() as conn:
-            cur = conn.execute(normalized)
+            cur = conn.execute(bounded_sql)
             result = _rows(cur)
-        return {"row_count": len(result), "rows": result[:100]}
+        return {
+            "row_count": min(len(result), 100),
+            "truncated": len(result) > 100,
+            "rows": result[:100],
+        }
 
     raise ValueError("Unknown tool.")
 
