@@ -1,16 +1,28 @@
-"""SQLite connection management, schema initialization, migrations, and seeding."""
+"""SQLite/Turso connection management, schema initialization, migrations, and seeding."""
 
 from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
+import re
 import sqlite3
 from typing import Iterator
 from urllib.parse import urlsplit
 
 DB_PATH = os.environ.get("BUSINESSNEWS_DB_PATH") or str(Path(__file__).resolve().parent.parent / "data" / "businessnews.db")
 READ_ONLY = os.environ.get("BUSINESSNEWS_READ_ONLY", "0") == "1"
+USE_TURSO = os.environ.get("BUSINESSNEWS_DB", "").strip().lower() == "turso"
 DEFAULT_FEEDS_PATH = Path(__file__).resolve().parent.parent / "data" / "rss_feeds.txt"
+
+
+def _sqlite_regexp(pattern, text):
+    """REGEXP implementation so the same queries run on local SQLite and Turso."""
+    if text is None:
+        return None
+    try:
+        return 1 if re.search(pattern, text) else 0
+    except re.error:
+        return None
 
 _KNOWN_SOURCE_NAMES = {
     "feeds.reuters.com": "Reuters",
@@ -26,8 +38,12 @@ _KNOWN_SOURCE_NAMES = {
 }
 
 
-def get_connection() -> sqlite3.Connection:
-    """Open a configured SQLite connection with busy timeout and foreign keys."""
+def get_connection():
+    """Open a Turso or SQLite connection with the app's standard settings."""
+    if USE_TURSO:
+        from turso_conn import TursoConnection
+
+        return TursoConnection.from_env()
     if READ_ONLY:
         uri = "file:" + DB_PATH + "?mode=ro"
         conn = sqlite3.connect(uri, uri=True, timeout=30.0)
@@ -35,6 +51,7 @@ def get_connection() -> sqlite3.Connection:
         os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
         conn = sqlite3.connect(DB_PATH, timeout=30.0)
     conn.row_factory = sqlite3.Row
+    conn.create_function("regexp", 2, _sqlite_regexp)
     conn.execute("PRAGMA busy_timeout = 30000")
     conn.execute("PRAGMA foreign_keys = ON")
     return conn
@@ -193,6 +210,20 @@ def init_db() -> None:
             """
         )
 
+        for _idx_sql in (
+            "CREATE INDEX IF NOT EXISTS idx_stories_mod_published ON stories(moderation_status, published_at DESC, id DESC)",
+            "CREATE INDEX IF NOT EXISTS idx_stories_mod_created ON stories(moderation_status, created_at DESC, id DESC)",
+            "CREATE INDEX IF NOT EXISTS idx_stories_rss_category ON stories(rss_category_slug)",
+            "CREATE INDEX IF NOT EXISTS idx_stories_rss_subcategory ON stories(rss_subcategory_slug)",
+            "CREATE INDEX IF NOT EXISTS idx_stories_source_name ON stories(source_name)",
+            "CREATE INDEX IF NOT EXISTS idx_stories_taxonomy_version ON stories(rss_taxonomy_version)",
+            "CREATE INDEX IF NOT EXISTS idx_stories_mod_category ON stories(moderation_status, rss_category_slug)",
+            "CREATE INDEX IF NOT EXISTS idx_stories_mod_subcategory ON stories(moderation_status, rss_subcategory_slug)",
+            "CREATE INDEX IF NOT EXISTS idx_stories_mod_source ON stories(moderation_status, source_name)",
+            "CREATE INDEX IF NOT EXISTS idx_stories_sortkey ON stories(moderation_status, (COALESCE(NULLIF(published_at, ''), created_at)) DESC, id DESC)",
+        ):
+            cursor.execute(_idx_sql)
+
         cursor.execute(
             """
             CREATE TABLE IF NOT EXISTS financial_events (
@@ -217,6 +248,12 @@ def init_db() -> None:
             )
             """
         )
+
+        for _idx_sql in (
+            "CREATE INDEX IF NOT EXISTS idx_financial_detected ON financial_events(detected_at DESC, id DESC)",
+            "CREATE INDEX IF NOT EXISTS idx_financial_urgency_detected ON financial_events(urgency, detected_at DESC, id DESC)",
+        ):
+            cursor.execute(_idx_sql)
 
         cursor.execute(
             """

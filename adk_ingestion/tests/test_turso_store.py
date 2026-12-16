@@ -110,7 +110,7 @@ class TestTursoStore(unittest.TestCase):
             client = FakeClient()
             counts = TursoStore(client=client).import_seed(path, tables=("stories", "sources"))
             self.assertEqual(counts, {"stories": 2, "sources": 1})
-            inserts = [c for c in client.calls if c[0].startswith("INSERT INTO")]
+            inserts = [c for c in client.calls if c[0].startswith("INSERT")]
             self.assertEqual(len(inserts), 3)
 
     def test_from_env_missing_raises(self):

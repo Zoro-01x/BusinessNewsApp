@@ -1,13 +1,14 @@
 """Business News App - FastAPI Backend entrypoint."""
 
 from contextlib import asynccontextmanager
+import hashlib
 import hmac
 import os
 import sys
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 sys.path.insert(0, os.path.dirname(__file__))
@@ -22,7 +23,11 @@ from routers.stories import story_sort_datetime  # re-exported for callers/tests
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Initialize database on startup and manage background news polling."""
-    init_app_db()
+    # Vercel: api/index.py copies a pre-initialized DB to /tmp and sets
+    # BUSINESSNEWS_SKIP_INIT=1 — skipping seed/backfill keeps cold starts lean.
+    # Turso mode also skips init: the hosted DB is already seeded/migrated.
+    if os.environ.get("BUSINESSNEWS_SKIP_INIT") != "1" and not os.environ.get("BUSINESSNEWS_DB", "").strip().lower() == "turso":
+        init_app_db()
     # Skip background poller on serverless (data is ephemeral per cold start;
     # the pre-populated DB is copied to /tmp on each start by api/index.py).
     stop_event = None
@@ -74,6 +79,45 @@ async def require_admin_token(request: Request, call_next):
     if not expected or not hmac.compare_digest(provided, expected):
         return JSONResponse({"detail": "admin token required"}, status_code=401)
     return await call_next(request)
+
+@app.middleware("http")
+async def cache_get_responses(request: Request, call_next):
+    """Cache headers + ETag conditional GETs for public read endpoints.
+
+    Financial alerts are explicitly no-store so critical alerts never wait
+    behind a general-news cache.
+    """
+    response = await call_next(request)
+    if request.method != "GET":
+        return response
+    path = request.url.path
+    if path.startswith("/financial-events") or path == "/health":
+        response.headers["Cache-Control"] = "no-store"
+        return response
+    if path in ("/categories", "/industries", "/sources"):
+        cache_control = "public, max-age=300, s-maxage=300, stale-while-revalidate=120"
+    elif path == "/stories" or path.startswith("/stories/"):
+        cache_control = "public, max-age=10, s-maxage=10, stale-while-revalidate=30"
+    elif path == "/ops/status":
+        cache_control = "public, max-age=5, s-maxage=5, stale-while-revalidate=10"
+    else:
+        return response
+    response.headers["Cache-Control"] = cache_control
+    try:
+        body = b""
+        async for chunk in response.body_iterator:
+            body += chunk
+    except Exception:
+        return response
+    rebuilt = Response(content=body, status_code=response.status_code, headers=dict(response.headers))
+    if not body or response.status_code != 200:
+        return rebuilt
+    etag = '"' + hashlib.sha256(body).hexdigest()[:32] + '"'
+    rebuilt.headers["ETag"] = etag
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers={"ETag": etag, "Cache-Control": cache_control})
+    return rebuilt
+
 
 if FRONTEND_DIR.exists():
     app.mount("/assets", StaticFiles(directory=str(FRONTEND_DIR)), name="frontend-assets")

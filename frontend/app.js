@@ -263,6 +263,195 @@ function activeFilterLabel() {
   return parts.length ? parts.join(" · ") : "all topics";
 }
 
+<<<<<<< HEAD
+=======
+function cleanText(t) {
+    return t ? String(t).replace(/Â£/g, "£") : "";
+}
+
+/* ---------- API ---------- */
+async function api(path, opts) {
+    // 15s timeout per attempt, one automatic retry on timeouts/network
+    // errors/5xx (e.g. a cold-starting serverless function): a hung or
+    // just-waking request must not wedge loading (and every later fetch)
+    // forever, and first-load visitors should not need the manual Retry.
+    let lastError;
+    for (let attempt = 0; attempt < 2; attempt++) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 15000);
+        try {
+            const r = await fetch(API + path, { ...opts, signal: controller.signal });
+            if (!r.ok) throw new Error("HTTP " + r.status);
+            return await r.json();
+        } catch (e) {
+            lastError = e;
+            const status = e && /HTTP (\d+)/.exec(String(e.message || ""))?.[1];
+            const retryable = !status || Number(status) >= 500;
+            if (!retryable || attempt === 1) throw e;
+            await new Promise(resolve => setTimeout(resolve, 600));
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+    throw lastError;
+}
+
+function getJsonCache(key, maxAgeMs) {
+    try {
+        const raw = sessionStorage.getItem(key);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || parsed.data == null || (Date.now() - parsed.ts) > maxAgeMs) return null;
+        return parsed.data;
+    } catch { return null; }
+}
+
+function setJsonCache(key, data) {
+    try { sessionStorage.setItem(key, JSON.stringify({ ts: Date.now(), data })); } catch { /* ignore */ }
+}
+
+async function fetchCategories() {
+    const cached = getJsonCache("bn_cache_categories", 300000);
+    if (cached) { state.categories = cached; renderTopics(); }
+    try {
+        state.categories = await api("/categories");
+        setJsonCache("bn_cache_categories", state.categories);
+        // Stories may have rendered first with an empty category list
+        // (topics stuck at just "All"); repaint topics once they arrive.
+        renderTopics();
+    } catch { if (!cached) state.categories = []; }
+}
+
+async function fetchIndustries() {
+    const cached = getJsonCache("bn_cache_industries", 300000);
+    if (cached) { state.industries = cached; renderSubtopics(); }
+    try {
+        state.industries = await api("/industries");
+        setJsonCache("bn_cache_industries", state.industries);
+        renderSubtopics();
+    } catch { if (!cached) state.industries = []; }
+}
+
+async function fetchSources() {
+    const cached = getJsonCache("bn_cache_sources", 300000);
+    if (cached) { state.sources = cached; renderSources(); }
+    try {
+        state.sources = await api("/sources");
+        setJsonCache("bn_cache_sources", state.sources);
+        renderSources();
+    } catch { if (!cached) state.sources = []; }
+}
+
+function dateRangeParams(preset) {
+    const fmt = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const now = new Date();
+    if (preset === "today") return { from: fmt(now), to: fmt(now) };
+    if (preset === "7d" || preset === "30d") {
+        const from = new Date(now);
+        from.setDate(from.getDate() - (preset === "7d" ? 6 : 29));
+        return { from: fmt(from), to: fmt(now) };
+    }
+    return null;
+}
+
+async function fetchStories() {
+    // Latest-wins: an immediate fetch (topic/nav/chip/filter) supersedes any
+    // pending debounced search fetch, and a slower older response can no
+    // longer overwrite - or, via a loading guard, silently drop - the newest
+    // topic/search the user asked for. (Sam, 11 Dec: topic clicks right
+    // after removing a search appeared to do nothing.)
+    clearTimeout(debounceTimer);
+    const mySeq = ++fetchSeq;
+    const reqOffset = state.offset;
+    state.loading = true;
+    const loadMoreBtn = document.getElementById("loadMoreBtn");
+    if (loadMoreBtn) loadMoreBtn.disabled = true;
+
+    let url = "/stories?limit=" + PAGE_SIZE + "&offset=" + reqOffset;
+    if (state.topic && state.topic !== "__ALL__") url += "&categories=" + encodeURIComponent(state.topic);
+    if (Array.isArray(state.subtopic) ? state.subtopic.length : state.subtopic) url += "&industries=" + encodeURIComponent(asList(state.subtopic).join(","));
+    if (asList(state.source).length) url += "&sources=" + encodeURIComponent(asList(state.source).join(","));
+    const range = dateRangeParams(state.dateRange);
+    if (range) url += "&date_from=" + range.from + "&date_to=" + range.to;
+    if (state.search) url += "&q=" + encodeURIComponent(state.search);
+
+    let applied = false;
+    const applyList = (list) => {
+        const filtered = applyClientFilters(list, {
+            subtopic: state.subtopic,
+            unreadOnly: state.unreadOnly,
+            savedOnly: state.savedOnly,
+            readIds: state.readIds,
+            bookmarks: state.bookmarks,
+        });
+        if (reqOffset === 0) state.stories = filtered;
+        else state.stories.push(...filtered);
+        state.offset = reqOffset + list.length;
+        state.done = list.length < PAGE_SIZE;
+        if (reqOffset === 0) {
+            state.topStoryId = list.length ? list[0].id : null;
+            if (el.newStoriesBtn) el.newStoriesBtn.hidden = true;
+        }
+        applied = true;
+        render();
+    };
+    if (reqOffset === 0) {
+        const cached = getJsonCache("bn_cache_stories_first", 60000);
+        if (cached && cached.url === url && Array.isArray(cached.list)) applyList(cached.list);
+    }
+    try {
+        const data = await api(url);
+        if (mySeq !== fetchSeq) return;
+        const list = Array.isArray(data) ? data : (data.stories || data.items || data.value || []);
+        if (reqOffset === 0) setJsonCache("bn_cache_stories_first", { url, list });
+        applyList(list);
+    } catch (e) {
+        if (mySeq === fetchSeq && !applied) {
+            console.error("fetchStories failed:", e);
+            renderError("Failed to load stories — is the backend running?");
+        }
+    } finally {
+        if (mySeq === fetchSeq) {
+            state.loading = false;
+            const btn = document.getElementById("loadMoreBtn");
+            if (btn) btn.disabled = false;
+            // A successful fetch that matched nothing rendered the loading
+            // skeleton above (loading was still true); repaint now that it
+            // is false so the empty state shows instead of a stuck skeleton.
+            if (applied && state.stories.length === 0) renderFeed();
+        }
+    }
+}
+
+/* ---------- Auto-refresh for new stories (Sam: put it automatically) ---------- */
+async function checkForNewStories() {
+    if (document.hidden || state.loading) return;
+    try {
+        let url = "/stories?limit=1&offset=0";
+        if (state.topic && state.topic !== "__ALL__") url += "&categories=" + encodeURIComponent(state.topic);
+        if (asList(state.subtopic).length) url += "&industries=" + encodeURIComponent(asList(state.subtopic).join(","));
+        if (asList(state.source).length) url += "&sources=" + encodeURIComponent(asList(state.source).join(","));
+        const pollRange = dateRangeParams(state.dateRange);
+        if (pollRange) url += "&date_from=" + pollRange.from + "&date_to=" + pollRange.to;
+        if (state.search) url += "&q=" + encodeURIComponent(state.search);
+        const data = await api(url);
+        const list = Array.isArray(data) ? data : (data.stories || data.items || data.value || []);
+        const first = list[0];
+        if (!first) return;
+        if (state.topStoryId == null) { state.topStoryId = first.id; return; }
+        if (first.id === state.topStoryId) return;
+        if (el.feed && el.feed.scrollTop <= 100) {
+            state.offset = 0;
+            state.done = false;
+            fetchStories();
+        } else if (el.newStoriesBtn) {
+            el.newStoriesBtn.hidden = false;
+        }
+    } catch { /* poll failures are silent; manual refresh still works */ }
+}
+
+/* ---------- Render ---------- */
+>>>>>>> origin/master
 function render() {
   try { renderInner(); }
   catch (err) {
@@ -277,6 +466,7 @@ function renderInner() {
   if (state.view === "notes") { renderNotes(); return; }
   el.feed.hidden = false;
 
+<<<<<<< HEAD
   const rows = visibleStories();
   if (state.error) {
     el.feed.innerHTML = `<div class="state"><h3>Couldn't load stories</h3><p>${esc(state.error)}</p>
@@ -333,6 +523,211 @@ function cardHTML(s) {
       </div>
       ${image}
     </article>`;
+=======
+function renderTopics() {
+    if (!el.railTopics) return;
+    const allBtn = el.railTopics.querySelector('[data-topic="__ALL__"]');
+    if (allBtn) {
+        allBtn.classList.toggle("active", state.topic === "__ALL__");
+    }
+    const existing = el.railTopics.querySelectorAll('[data-topic]:not([data-topic="__ALL__"])');
+    existing.forEach(n => n.remove());
+    const sorted = [...state.categories].sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")));
+    for (const c of sorted) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "topic-item" + (state.topic === c.slug ? " active" : "");
+        btn.dataset.topic = c.slug;
+        btn.innerHTML = esc(c.name) + '<span class="topic-count">' + (c.story_count != null ? c.story_count : 0) + "</span>";
+        btn.addEventListener("click", () => {
+            state.topic = c.slug;
+            state.offset = 0;
+            state.done = false;
+            updateURL({ replace: false });
+            if (window.innerWidth <= 1023) closeMobileRail();
+            fetchStories();
+        });
+        el.railTopics.appendChild(btn);
+    }
+}
+
+function renderChips() {
+    if (!el.chipStrip) return;
+    el.chipStrip.innerHTML = "";
+    let hasActive = false;
+    const add = (label, onRemove) => {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "chip";
+        chip.textContent = label + " ×";
+        chip.addEventListener("click", e => {
+            e.stopPropagation();
+            onRemove();
+        });
+        el.chipStrip.appendChild(chip);
+        hasActive = true;
+    };
+    if (state.topic && state.topic !== "__ALL__") {
+        const c = state.categories.find(x => x.slug === state.topic);
+        add(c ? c.name : state.topic, () => { state.topic = "__ALL__"; state.offset = 0; state.done = false; updateURL({ replace: false }); fetchStories(); });
+    }
+    if (asList(state.subtopic).length) {
+        const labelText = asList(state.subtopic).map(slug => {
+            const ind = (state.industries || []).find(x => x.slug === slug);
+            return ind ? ind.name : slug;
+        }).join(" + ");
+        add(labelText, () => { state.subtopic = []; state.offset = 0; state.done = false; updateURL({ replace: false }); renderFilterOptions(); fetchStories(); });
+    }
+    if (asList(state.source).length) {
+        add(asList(state.source).join(" + "), () => { state.source = []; state.offset = 0; state.done = false; updateURL({ replace: false }); renderFilterOptions(); fetchStories(); });
+    }
+    if (state.dateRange) {
+        const dateLabels = { today: "Today", "7d": "Last 7 days", "30d": "Last 30 days", custom: "Custom date" };
+        add(dateLabels[state.dateRange] || state.dateRange, () => { state.dateRange = null; state.offset = 0; state.done = false; updateURL({ replace: false }); renderFilterOptions(); fetchStories(); });
+    }
+    if (state.unreadOnly) {
+        add("Unread only", () => { state.unreadOnly = false; if (el.unreadOnly) el.unreadOnly.checked = false; state.offset = 0; state.done = false; updateURL({ replace: false }); fetchStories(); });
+    }
+    if (state.savedOnly) {
+        add("Saved only", () => { state.savedOnly = false; if (el.savedOnly) el.savedOnly.checked = false; state.offset = 0; state.done = false; updateURL({ replace: false }); fetchStories(); });
+    }
+    if (state.search) {
+        add(state.search, () => { state.search = ""; state.offset = 0; state.done = false; updateURL({ replace: true }); fetchStories(); el.searchBox.value = ""; });
+    }
+    el.clearFilters.hidden = !hasActive;
+}
+
+function renderResultCount() {
+    if (!el.resultCount) return;
+    el.resultCount.textContent = state.stories.length + (state.stories.length === 1 ? " story" : " stories");
+    // Show sort control only in Saved view
+    if (el.sortControl) {
+        el.sortControl.hidden = !state.savedOnly;
+    }
+}
+
+function renderFeed() {
+    if (!el.feed) return;
+    el.feed.replaceChildren();
+    state.cursorIndex = null;
+
+    if (state.stories.length === 0) {
+        if (state.loading) {
+            el.feed.insertAdjacentHTML("beforeend", skeletonHTML());
+        } else {
+            el.feed.insertAdjacentHTML("beforeend", emptyHTML());
+        }
+        // No sentinel when empty
+        return;
+    }
+
+    // Staleness line at the top of the feed, refreshed on every render
+    const staleness = latestStoryLabel(state.stories, new Date());
+    if (staleness) {
+        el.feed.insertAdjacentHTML("afterbegin", '<div class="staleness-line">' + esc(staleness) + "</div>");
+    }
+
+    // Sort stories for Saved view only
+    const sortedStories = state.savedOnly ? sortStories(state.stories, state.sort) : state.stories;
+
+    const groups = groupStoriesByDate(sortedStories, state.savedOnly ? state.sort : "newest");
+    for (const g of groups) {
+        el.feed.insertAdjacentHTML("beforeend", dayHeaderHTML(g));
+        for (const s of g.stories) {
+            el.feed.insertAdjacentHTML("beforeend", cardHTML(s));
+        }
+    }
+
+    // Load more button (shows while more stories exist)
+    if (!state.done) {
+        el.feed.insertAdjacentHTML("beforeend", '<div class="load-more"><button class="load-more-btn" id="loadMoreBtn">Load more</button></div>');
+    }
+    // Infinite scroll sentinel
+    if (!state.done) {
+        const sentinel = document.createElement("div");
+        sentinel.className = "infinite-sentinel";
+        sentinel.style.height = "48px";
+        el.feed.appendChild(sentinel);
+        if (!el.feed._io) {
+            el.feed._io = new IntersectionObserver(entries => {
+                if (entries.some(e => e.isIntersecting) && !state.loading && !state.done) {
+                    fetchStories();
+                }
+            }, { root: el.feed, rootMargin: "200px" });
+        }
+        el.feed._io.observe(sentinel);
+    } else {
+        el.feed.insertAdjacentHTML("beforeend", '<div class="caught-up">You\'re all caught up</div>');
+    }
+    if (!state.selectMode) el.selectBtn.hidden = false;
+}
+
+function skeletonHTML(count = 4) {
+  return Array.from({ length: count }, () => (
+    '<div class="skeleton-slot">' +
+      '<div class="skeleton-card">' +
+        '<div class="skeleton meta"></div>' +
+        '<div class="skeleton headline"></div>' +
+        '<div class="skeleton excerpt"></div>' +
+      '</div>' +
+    '</div>'
+  )).join("");
+}
+
+function dayHeaderHTML(g) {
+    return (
+        '<div class="day-header" data-day="' + esc(g.key) + '">' +
+        '<span class="day-label">' + esc(g.label) + "</span>" +
+        '</div>'
+    );
+}
+
+function cardHTML(s) {
+    const rel = relativeTime(s.published_at || s.created_at);
+    const isRead = state.readIds.has(s.id);
+    const isBookmarked = state.bookmarks.has(s.id);
+    const isSelected = state.selectedIds.has(s.id);
+    const category = s.category_name || "";
+    const selectCheckbox = state.selectMode
+        ? '<label class="select-wrap" style="margin-left:auto;"><input type="checkbox" class="select-cb" data-select="' + s.id + '"' + (isSelected ? " checked" : "") + ' aria-label="Select ' + esc(s.headline) + '"></label>'
+        : "";
+    const image = s.image_url ? '<img class="card-thumb" src="' + esc(s.image_url) + '" alt="" loading="lazy" decoding="async" width="96" height="96" onerror="this.style.display=&#39;none&#39;">' : "";
+    const noteDot = '<span class="note-dot-slot" data-note-dot-for="' + s.id + '">' + (hasNote(state.notes, s.id) ? '<span class="note-dot" title="Has a note" aria-label="Has a note"></span>' : "") + "</span>";
+
+    return (
+        '<article class="card' + (isSelected ? " selected" : "") + '" data-id="' + s.id + '" role="article">' +
+        '<div class="card-meta">' +
+        '<span class="card-source">' + esc(s.source_name || "Unknown") + "</span>" +
+        '<span class="card-divider">·</span>' +
+        '<span class="card-time" title="' + (new Date(s.published_at || s.created_at).toLocaleString()) + '">' + esc(rel) + "</span>" +
+        (category ? '<span class="card-divider">·</span><span class="card-category">' + esc(category) + "</span>" : "") +
+        noteDot +
+        selectCheckbox +
+        '</div>' +
+        '<div class="card-body"><div class="card-text">' +
+        '<h2 class="card-headline' + (isRead ? " read" : "") + '">' +
+        (isRead ? "" : '<span class="unread-dot" aria-hidden="true"></span>') +
+        esc(s.headline) +
+        '</h2>' +
+        (s.summary_60 ? '<p class="card-excerpt">' + esc(cleanText(s.summary_60)) + "</p>" : "") +
+        '</div>' + image + '</div>' +
+        '<div class="card-actions">' +
+        '<button class="action-btn" data-action="save" data-id="' + s.id + '" aria-label="' + (isBookmarked ? "Unsave" : "Save") + '">' +
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4h12v17l-6-4-6 4z"/></svg>' +
+        '<span class="action-label">' + (isBookmarked ? "Saved" : "Save") + "</span></button>" +
+        '<button class="action-btn" data-action="share" data-id="' + s.id + '" aria-label="Share">' +
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>' +
+        '<span class="action-label">Share</span></button>' +
+        '<button class="action-btn" data-action="open" data-id="' + s.id + '" aria-label="Open original">' +
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>' +
+        '<span class="action-label">Original</span></button>' +
+        '<button class="action-btn" data-action="more" data-id="' + s.id + '" aria-label="More options">' +
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg>' +
+        '<span class="action-label">More</span></button>' +
+        '</div>' +
+        '</article>'
+    );
+>>>>>>> origin/master
 }
 
 function updateFilterCount() {
@@ -454,6 +849,7 @@ function toggleSave(id) {
   el.previewSave.textContent = state.saved.has(id) ? "Saved" : "Save";
 }
 
+<<<<<<< HEAD
 /* ---------- panels: financial / ops / feedback ---------- */
 
 async function openFinancial() {
@@ -501,6 +897,32 @@ async function copyFeedback() {
   await copyText(report);
   el.feedbackDialog.close();
   toast("Report copied to clipboard");
+=======
+/* Keep Tab inside an open aria-modal dialog and restore focus on close. */
+const DIALOG_FOCUSABLE = 'a[href], button:not([disabled]), textarea, input:not([type="hidden"]), select, [tabindex]:not([tabindex="-1"])';
+function activeDialog() {
+    if (el.feedbackDialog && !el.feedbackDialog.hidden) return el.feedbackDialog;
+    if (el.filterPopover && !el.filterPopover.hidden) return el.filterPopover;
+    return null;
+}
+document.addEventListener("keydown", (e) => {
+    if (e.key !== "Tab") return;
+    const box = activeDialog();
+    if (!box) return;
+    const nodes = [...box.querySelectorAll(DIALOG_FOCUSABLE)].filter((n) => n.getClientRects().length);
+    if (!nodes.length) return;
+    const first = nodes[0];
+    const last = nodes[nodes.length - 1];
+    if (!box.contains(document.activeElement)) { e.preventDefault(); first.focus(); return; }
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+});
+
+function closeFeedback() {
+    el.feedbackDialog.hidden = true;
+    el.feedbackBackdrop.hidden = true;
+    if (el.feedbackBtn) el.feedbackBtn.focus();
+>>>>>>> origin/master
 }
 
 /* ---------- theme / nav ---------- */
