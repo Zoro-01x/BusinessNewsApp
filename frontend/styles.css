@@ -969,3 +969,85 @@ body:has(.selection-bar:not([hidden])) { padding-bottom: calc(128px + env(safe-a
   .get-app-btn { padding: 6px 10px; font-size: 0; gap: 0; }
   .get-app-btn svg { width: 18px; height: 18px; }
 }
+
+/* ============================================================
+   Round 2 fixes (Sam, 2026-12-16): iOS zoom, scroll safety,
+   filters redesign, rail numbers gone, sheet tap targets.
+   ============================================================ */
+
+/* --- iOS auto-zoom: any focused input must be >= 16px --- */
+.search input,
+.preview-notes input,
+.panel-dialog textarea,
+#noteInput { font-size: 16px; }
+
+/* --- Scroll safety: never let a fixed overlay strand the page --- */
+html, body { overscroll-behavior-y: contain; }
+.sidenav { overscroll-behavior: contain; }
+.filters-body { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+
+/* --- Rail: no counts, quieter rows --- */
+.topic-count { display: none; }
+.topic-btn { justify-content: flex-start; }
+
+/* --- Filters redesign: calm, editorial, not a chip soup --- */
+.filters-toggle {
+  border: 1px solid var(--color-border);
+  background: var(--color-card);
+  color: var(--color-foreground);
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+.filters-toggle:hover { border-color: var(--color-muted-foreground); background: var(--color-muted); }
+.filters[open] .filters-toggle { border-color: var(--color-primary); color: var(--color-primary-text); }
+
+.filters-body { padding: var(--space-lg); }
+.filter-group { margin-bottom: var(--space-lg); }
+.filter-group legend {
+  font-size: 11px; font-weight: 600; letter-spacing: 0.12em;
+  text-transform: uppercase; color: var(--color-muted-foreground);
+  margin-bottom: var(--space-sm);
+}
+.chip-row { gap: 6px; }
+.chip {
+  min-height: 34px; padding: 4px 12px;
+  font-size: var(--scale-12); font-weight: 400;
+  color: var(--color-muted-foreground);
+  background: transparent;
+  border: 1px solid var(--color-border);
+}
+.chip:hover { color: var(--color-foreground); border-color: var(--color-muted-foreground); background: transparent; }
+.chip[aria-pressed="true"] {
+  color: var(--color-on-accent);
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  font-weight: 500;
+}
+.filter-actions { margin-top: var(--space-sm); }
+.filter-actions .btn { min-height: 40px; font-size: var(--scale-12); }
+
+/* Mobile filter sheet: grabber + comfortable rhythm */
+@media (max-width: 767px) {
+  .filters-body { padding-top: var(--space-md); }
+  .filters-body::before {
+    content: "";
+    display: block;
+    width: 40px; height: 4px;
+    margin: 0 auto var(--space-md);
+    border-radius: 999px;
+    background: var(--color-border);
+  }
+  .chip { min-height: 40px; padding: 8px 14px; font-size: var(--scale-14); }
+}
+
+/* --- Bottom tabs: never sit under a sheet; give the sheet priority --- */
+@media (max-width: 767px) {
+  .filters[open] ~ .bottom-tabs,
+  body:has(.filters[open]) .bottom-tabs { opacity: 0; pointer-events: none; }
+}
+
+/* --- Preview sheet footer: big, thumb-friendly --- */
+@media (max-width: 767px) {
+  .preview-foot { padding-bottom: env(safe-area-inset-bottom); }
+  .preview-foot .btn { min-height: 48px; }
+}

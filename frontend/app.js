@@ -50,7 +50,7 @@ const el = {};
 ].forEach((id) => { el[id] = document.getElementById(id); });
 [
   "installBtn", "installDialog", "installClose", "installDismiss", "installIntro", "installSteps",
-  "logoReset", "chipStrip", "financialBanner", "newStoriesBtn",
+  "logoReset", "chipStrip",
   "toast", "toastMsg", "toastUndo", "offlineBanner", "offlineRetry", "bottomTabs", "railClose",
 ].forEach((id) => { el[id] = document.getElementById(id); });
 
@@ -152,11 +152,11 @@ function writeUrl() {
 
 async function loadFacets() {
   const [cats, inds, srcs] = await Promise.all([api("/categories"), api("/industries"), api("/sources")]);
-  const topics = [{ slug: null, name: "All topics", story_count: null }, ...(cats || [])];
+  const topics = [{ slug: null, name: "All topics" }, ...(cats || [])];
   el.topicList.innerHTML = topics.map((t) => `
     <li><button class="topic-btn" type="button" data-topic="${esc(t.slug || "")}"
         aria-current="${state.topic === t.slug ? "true" : "false"}">
-      <span>${esc(t.name)}</span>${t.story_count == null ? "" : `<span class="topic-count">${esc(t.story_count)}</span>`}
+      <span>${esc(t.name)}</span>
     </button></li>`).join("");
   el.industryList.innerHTML = (inds || []).slice(0, 24)
     .map((i) => chipHTML("industry", i.slug, i.name, state.industries.has(i.slug))).join("");
@@ -198,7 +198,6 @@ async function fetchStories(reset) {
     const list = await api(storyQuery());
     const rows = Array.isArray(list) ? list : (list.stories || []);
     state.stories = reset ? rows : state.stories.concat(rows);
-    if (reset && rows.length) { newestSeen = rows[0].id; el.newStoriesBtn.hidden = true; }
     state.offset += rows.length;
     state.done = rows.length < PAGE_SIZE;
     state._retried = false;
@@ -493,7 +492,10 @@ function setNav(open) {
   el.navToggle.setAttribute("aria-expanded", String(open));
   el.navToggle.setAttribute("aria-label", open ? "Close topics menu" : "Open topics menu");
   el.navBackdrop.hidden = !open;
-  document.body.style.overflow = open ? "hidden" : "";
+  /* Only lock the page on desktop. On mobile the drawer is an overlay and a
+     stuck body-lock is exactly the "page won't scroll" failure we saw. */
+  if (window.innerWidth >= 1024) document.body.style.overflow = open ? "hidden" : "";
+  else document.body.style.overflow = "";
 }
 
 /* ---------- events ---------- */
@@ -799,38 +801,19 @@ el.bottomTabs.addEventListener("click", (e) => {
   const b = e.target.closest(".tab-btn");
   if (!b) return;
   const t = b.dataset.tab;
-  if (t === "feed") { state.view = "feed"; el.notesToggle.setAttribute("aria-pressed", "false"); render(); }
+  if (t === "feed") {
+    state.view = "feed";
+    state.savedOnly = false;
+    el.notesToggle.setAttribute("aria-pressed", "false");
+    el.savedToggle.setAttribute("aria-pressed", "false");
+    writeUrl(); render();
+  }
   else if (t === "saved") { state.savedOnly = true; el.savedToggle.setAttribute("aria-pressed", "true"); writeUrl(); render(); }
   else if (t === "search") { el.searchInput.focus(); }
   else if (t === "menu") { setNav(el.navToggle.getAttribute("aria-expanded") !== "true"); }
 });
 
-async function loadFinancialBanner() {
-  try {
-    const d = await api("/financial-events?limit=5");
-    const rows = Array.isArray(d) ? d : (d.events || []);
-    const high = rows.filter((r) => r.urgency === "HIGH");
-    const show = high.length ? high : rows.slice(0, 1);
-    if (show.length) {
-      el.financialBanner.hidden = false;
-      el.financialBanner.innerHTML = "<strong>Financial:</strong> " +
-        show.map((r) => esc(r.headline || r.title || "Event")).join(" · ");
-    }
-  } catch { /* banner is optional */ }
-}
-
-let newestSeen = null;
-async function pollNew() {
-  try {
-    const d = await api("/stories?limit=1&offset=0");
-    const list = Array.isArray(d) ? d : (d.stories || []);
-    const id = list[0] && list[0].id;
-    if (id && newestSeen && id !== newestSeen) el.newStoriesBtn.hidden = false;
-    if (id) newestSeen = id;
-  } catch { /* ignore */ }
-}
-el.newStoriesBtn.addEventListener("click", () => { el.newStoriesBtn.hidden = true; fetchStories(true); });
-setInterval(pollNew, 60000);
+/* Financial banner + new-stories poll removed on request (2026-12-16). */
 
 let cursor = -1;
 let ggMode = false;
@@ -874,4 +857,3 @@ el.unreadToggle.setAttribute("aria-pressed", String(state.unreadOnly));
 el.savedToggle.setAttribute("aria-pressed", String(state.savedOnly));
 if (window.innerWidth < 1024) el.sidenav.dataset.open = "false";
 fetchStories(true);
-loadFinancialBanner();
