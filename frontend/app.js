@@ -158,8 +158,16 @@ async function loadFacets() {
         aria-current="${state.topic === t.slug ? "true" : "false"}">
       <span>${esc(t.name)}</span>
     </button></li>`).join("");
-  el.industryList.innerHTML = (inds || []).slice(0, 24)
-    .map((i) => chipHTML("industry", i.slug, i.name, state.industries.has(i.slug))).join("");
+  /* Keep the filter wall short: top industries by story count, then the rest
+     behind a "More" disclosure. Sources stay a compact select-like chip row. */
+  const sorted = [...(inds || [])].sort((a, b) => (b.story_count || 0) - (a.story_count || 0));
+  const top = sorted.slice(0, 8);
+  const rest = sorted.slice(8);
+  el.industryList.innerHTML =
+    top.map((i) => chipHTML("industry", i.slug, i.name, state.industries.has(i.slug))).join("") +
+    (rest.length ? `<details class="chip-more"><summary>More (${rest.length})</summary><div class="chip-row">${
+      rest.map((i) => chipHTML("industry", i.slug, i.name, state.industries.has(i.slug))).join("")
+    }</div></details>` : "");
   el.sourceList.innerHTML = (srcs || []).map((s) => chipHTML("source", s.name, s.name, state.sources.has(s.name))).join("");
   el.dateRangeList.querySelectorAll(".chip").forEach((c) =>
     c.setAttribute("aria-pressed", String(c.dataset.range === state.dateRange)));
@@ -541,6 +549,15 @@ el.dateRangeList.addEventListener("click", (e) => {
 
 el.filtersClear.addEventListener("click", () => {
   state.industries.clear(); state.sources.clear(); state.dateRange = null;
+  /* Clear means EVERYTHING: also leave unread/saved-only views, otherwise
+     "Clear filters" on an empty saved view does nothing visible. */
+  state.unreadOnly = false; state.savedOnly = false; state.topic = null; state.query = "";
+  el.searchInput.value = ""; el.searchClear.hidden = true;
+  el.unreadToggle.setAttribute("aria-pressed", "false");
+  el.savedToggle.setAttribute("aria-pressed", "false");
+  el.feedHeading.textContent = "Latest stories";
+  el.topicList.querySelectorAll(".topic-btn").forEach((b) =>
+    b.setAttribute("aria-current", String(!b.dataset.topic)));
   el.industryList.querySelectorAll(".chip").forEach((c) => c.setAttribute("aria-pressed", "false"));
   el.sourceList.querySelectorAll(".chip").forEach((c) => c.setAttribute("aria-pressed", "false"));
   el.dateRangeList.querySelectorAll(".chip").forEach((c) => c.setAttribute("aria-pressed", "false"));

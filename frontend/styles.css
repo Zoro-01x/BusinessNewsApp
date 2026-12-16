@@ -1051,3 +1051,31 @@ html, body { overscroll-behavior-y: contain; }
   .preview-foot { padding-bottom: env(safe-area-inset-bottom); }
   .preview-foot .btn { min-height: 48px; }
 }
+
+/* ============================================================
+   Round 3 (Sam, 2026-12-16): sidebar scrolls itself, filter wall
+   trimmed, clear-filters is total.
+   ============================================================ */
+
+/* --- Desktop rail is its own scroll container: wheel over the rail
+       scrolls topics, NOT the feed. --- */
+@media (min-width: 1024px) {
+  .sidenav {
+    max-height: calc(100vh - 61px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+
+/* --- Filter wall: calm, grouped, not 44 loose chips --- */
+.chip-more { margin-top: var(--space-sm); }
+.chip-more summary {
+  display: inline-flex; align-items: center; min-height: 32px;
+  font-size: var(--scale-12); color: var(--color-muted-foreground);
+  cursor: pointer; list-style: none;
+}
+.chip-more summary::-webkit-details-marker { display: none; }
+.chip-more summary:hover { color: var(--color-foreground); }
+.chip-more[open] .chip-row { margin-top: var(--space-sm); }
+
+.filter-group + .filter-group { border-top: 1px solid var(--color-border); padding-top: var(--space-md); }
