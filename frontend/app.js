@@ -23,6 +23,7 @@ const state = {
   stories: [],
   offset: 0,
   snapshotMaxId: null,
+  refreshNonce: Date.now(),
   done: false,
   loading: false,
   error: null,
@@ -190,6 +191,7 @@ function chipHTML(kind, value, label, pressed) {
 function storyQuery() {
   const p = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(state.offset) });
   if (state.snapshotMaxId !== null) p.set("snapshot_max_id", String(state.snapshotMaxId));
+  p.set("_refresh", String(state.refreshNonce));
   if (state.topic) p.set("categories", state.topic);
   if (state.industries.size) p.set("industries", [...state.industries].join(","));
   if (state.sources.size) p.set("sources", [...state.sources].join(","));
@@ -660,6 +662,7 @@ el.notesList.addEventListener("click", (e) => {
 el.loadMore.addEventListener("click", () => fetchStories(false));
 el.refreshFeed.addEventListener("click", () => {
   state.snapshotMaxId = null;
+  state.refreshNonce = Date.now();
   fetchStories(true);
 });
 el.previewClose.addEventListener("click", () => el.previewDialog.close());
