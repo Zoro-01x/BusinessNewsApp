@@ -3,202 +3,324 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>BusinessNews — 60-word news for entrepreneurs</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23f44336'/><text x='16' y='23' font-size='20' font-family='Roboto,sans-serif' font-weight='700' fill='white' text-anchor='middle'>B</text></svg>">
+<title>BusinessNews — 60-word business news for entrepreneurs</title>
+<meta name="description" content="Business and startup news condensed to 60 words per story. Filter by topic, industry and source. Built for entrepreneurs who read fast.">
+<meta name="theme-color" content="#DC2626" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101113" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="website">
+<meta property="og:title" content="BusinessNews — 60-word business news">
+<meta property="og:description" content="Business and startup news condensed to 60 words per story.">
+<meta property="og:url" content="https://business-news-app.vercel.app/">
+<meta name="twitter:card" content="summary">
+<link rel="manifest" href="/assets/manifest.webmanifest">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23DC2626'/><text x='16' y='23' font-family='serif' font-size='20' font-weight='700' fill='white' text-anchor='middle'>B</text></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:wght@600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/assets/styles.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:wght@400;500;600;700&family=Roboto:wght@300;400;500;700&display=swap">
+<link rel="stylesheet" href="/assets/styles.css?v=7">
+<script>
+/* Runs before first paint so the saved theme never flashes. */
+(function () {
+  var saved = null;
+  try { saved = localStorage.getItem("bn.theme"); } catch (e) {}
+  var dark = saved === "dark" ||
+    (saved !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+})();
+</script>
 </head>
 <body>
 
-<h1 class="visually-hidden">BusinessNews — 60-word business news for entrepreneurs</h1>
+<a class="skip-link" href="#main">Skip to main content</a>
 
-<div class="app-shell">
-  <!-- Left rail (240px, collapsible) -->
-  <aside class="side-rail" id="sideRail">
-    <div class="rail-header">
-      <button class="logo" id="logo" type="button" title="Reset all filters">
-        <span class="logo-mark">B</span>
-        <span class="logo-text">BusinessNews</span>
+<div class="app">
+
+  <header class="topbar">
+    <button class="icon-btn nav-toggle" id="navToggle" type="button"
+            aria-expanded="false" aria-controls="sidenav" aria-label="Open topics menu">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+        <path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+    </button>
+
+    <h1 class="wordmark"><button class="wordmark-btn" id="logoReset" type="button" title="Reset all filters">Business<span>News</span></button></h1>
+
+    <form class="search" id="searchForm" role="search" action="#main">
+      <label class="visually-hidden" for="searchInput">Search headlines and summaries</label>
+      <svg class="search-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+        <circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/>
+        <path d="M16.5 16.5 21 21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <input id="searchInput" name="q" type="search" placeholder="Search news…" autocomplete="off"
+             aria-describedby="searchHint">
+      <span id="searchHint" class="visually-hidden">Press slash to jump here. Results update as you type.</span>
+      <button class="icon-btn search-clear" id="searchClear" type="button" hidden aria-label="Clear search">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
+          <path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+      </button>
+    </form>
+
+    <button class="get-app-btn" id="installBtn" type="button" hidden>
+      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
+        <path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"
+              fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      Get the app
+    </button>
+
+    <button class="icon-btn" id="themeToggle" type="button" aria-pressed="false" aria-label="Switch to dark theme">
+      <svg class="icon-sun" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+        <circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/>
+        <path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19"
+              stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <svg class="icon-moon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+        <path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5Z" fill="none" stroke="currentColor" stroke-width="2"/>
+      </svg>
+    </button>
+  </header>
+
+  <nav class="sidenav" id="sidenav" aria-labelledby="navHeading">
+    <div class="rail-head">
+      <h2 class="rail-heading" id="navHeading">Topics</h2>
+      <button class="icon-btn rail-close" id="railClose" type="button" aria-label="Close topics menu">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+          <path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        </svg>
       </button>
     </div>
-    <nav class="rail-nav">
-      <button class="nav-item active" data-nav="feed" aria-pressed="true">Feed</button>
-      <button class="nav-item" data-nav="saved" aria-pressed="false">Saved</button>
-    </nav>
-    <div class="rail-topics" id="railTopics">
-      <div class="rail-section-title">Topics</div>
-      <button class="topic-item active" data-topic="__ALL__">All</button>
+    <ul class="topic-list" id="topicList" role="list">
+      <li class="topic-skeleton" aria-hidden="true"></li>
+      <li class="topic-skeleton" aria-hidden="true"></li>
+      <li class="topic-skeleton" aria-hidden="true"></li>
+    </ul>
+
+    <div class="rail-actions">
+      <button class="rail-btn" id="unreadToggle" type="button" aria-pressed="false">Unread</button>
+      <button class="rail-btn" id="savedToggle" type="button" aria-pressed="false">Saved</button>
     </div>
-    <div class="rail-settings">
-      <button class="theme-toggle" id="themeToggle" aria-label="Theme toggle">
-        <svg viewBox="0 0 24 24"><path d="M12 3c-4.97 0-9 4.03-9 9s4.03 9 9 9 9-4.03 9-9-4.03-9-9-9zm0 16c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z"/><circle cx="12" cy="12" r="3"/></svg>
+    <div class="rail-links">
+      <button class="rail-link" id="notesToggle" type="button" aria-pressed="false">My notes</button>
+      <button class="rail-link" id="financialToggle" type="button">Financial</button>
+      <button class="rail-link" id="opsToggle" type="button">Status</button>
+      <button class="rail-link" id="feedbackToggle" type="button">Report a problem</button>
+    </div>
+  </nav>
+  <div class="nav-backdrop" id="navBackdrop" hidden></div>
+
+  <main class="main" id="main">
+
+    <div class="toolbar">
+      <div class="toolbar-title">
+        <h2 id="feedHeading">Latest stories</h2>
+        <p class="status visually-hidden" id="status" role="status" aria-live="polite">Loading stories…</p>
+      </div>
+
+      <div class="toolbar-controls">
+        <button class="btn btn-ghost refresh-btn" id="refreshFeed" type="button" aria-label="Refresh stories">
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
+            <path d="M20 7v5h-5M4 17v-5h5M5.6 9a7 7 0 0 1 11.8-2L20 12M4 12l2.6 5a7 7 0 0 0 11.8-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          Refresh
+        </button>
+        <details class="filters" id="filters">
+          <summary class="btn btn-ghost filters-toggle" id="filtersToggle">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+              <path d="M4 6h16M7 12h10M10 18h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+            Filters<span class="filter-count" id="filterCount" hidden></span>
+          </summary>
+
+          <div class="filters-body">
+            <fieldset class="filter-group">
+              <legend>Industry</legend>
+              <div class="chip-row" id="industryList"></div>
+            </fieldset>
+
+            <fieldset class="filter-group">
+              <legend>Source</legend>
+              <div class="chip-row" id="sourceList"></div>
+            </fieldset>
+
+            <fieldset class="filter-group">
+              <legend>Date range</legend>
+              <div class="chip-row" id="dateRangeList">
+                <button class="chip" type="button" data-range="today" aria-pressed="false">Today</button>
+                <button class="chip" type="button" data-range="7d" aria-pressed="false">Last 7 days</button>
+                <button class="chip" type="button" data-range="30d" aria-pressed="false">Last 30 days</button>
+              </div>
+            </fieldset>
+
+            <div class="filter-actions">
+              <button class="btn btn-ghost" id="filtersClear" type="button">Clear filters</button>
+            </div>
+          </div>
+        </details>
+      </div>
+    </div>
+
+    <div class="chip-strip" id="chipStrip" hidden></div>
+
+    <!-- Sort + selection live with the feed, not the top bar -->
+    <div class="feed-tools">
+      <div class="sort-group" role="group" aria-label="Sort order">
+        <button class="sort-btn" id="sortNewest" type="button" data-sort="newest" aria-pressed="true">Newest</button>
+        <button class="sort-btn" id="sortOldest" type="button" data-sort="oldest" aria-pressed="false">Oldest</button>
+      </div>
+      <button class="btn btn-ghost select-btn" id="selectToggle" type="button" aria-pressed="false">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
+          <path d="M4 12l5 5L20 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        Select
       </button>
-      <button class="rail-feedback-btn" id="feedbackBtn" type="button">Report bug</button>
-    </div>
-  </aside>
-  <div class="rail-backdrop" id="railBackdrop" hidden></div>
-
-  <!-- Center + optional right preview -->
-  <div class="app-body">
-    <!-- Sticky slim top bar -->
-    <header class="top-bar" id="topBar">
-      <div class="top-bar-left">
-        <button class="icon-btn" id="menuBtn" aria-label="Toggle navigation" aria-controls="sideRail" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
-        <div class="search-wrap">
-          <input type="search" id="searchBox" class="search-box" placeholder="Search news, topics, industries…" aria-label="Search" autocomplete="off" />
-        </div>
-        <button class="btn btn-outline" id="filtersBtn">Filters</button>
-        <button class="btn btn-outline" id="selectBtn" hidden>Select</button>
-        <button class="btn btn-outline" id="myNotesBtn" aria-pressed="false">My Notes</button>
-        <button class="btn btn-outline" id="opsBtn" aria-pressed="false">Status</button>
-      </div>
-      <div class="top-bar-right">
-        <span class="result-count" id="resultCount" role="status" aria-live="polite">0 stories</span>
-        <div class="sort-control" id="sortControl" hidden>
-          <button class="sort-btn sort-btn-active" id="sortNewest" data-sort="newest" aria-pressed="true">Newest first</button>
-          <button class="sort-btn" id="sortOldest" data-sort="oldest" aria-pressed="false">Oldest first</button>
-        </div>
-      </div>
-    </header>
-
-    <!-- Active filter chips (under search bar) -->
-    <div class="chip-strip" id="chipStrip">
-      <button class="chip chip-clear" id="clearFilters" hidden>Clear all</button>
     </div>
 
-    <div class="financial-alerts" id="financialAlerts" hidden></div>
-
-    <button class="new-stories-btn" id="newStoriesBtn" hidden>↑ New stories</button>
-
-    <!-- Feed (date-grouped) -->
-    <main class="feed" id="feed"></main>
-
-    <!-- My Notes (all stories, newest first) -->
-    <section class="notes-view" id="notesView" hidden aria-label="My Notes">
-      <div class="notes-view-head">
-        <h2>My Notes</h2>
-        <button class="btn btn-outline" id="notesBackBtn" type="button">Back</button>
-      </div>
+    <div class="feed" id="feed" aria-labelledby="feedHeading"></div>
+    <section class="notes-view" id="notesView" hidden aria-labelledby="notesHeading">
+      <h2 id="notesHeading">My notes</h2>
       <div id="notesList"></div>
     </section>
 
-    <!-- Operations status (scheduler, financial monitor, DB health) -->
-    <section class="notes-view" id="opsView" hidden aria-label="System status">
-      <div class="notes-view-head">
-        <h2>Status</h2>
-        <button class="btn btn-outline" id="opsBackBtn" type="button">Back</button>
-      </div>
-      <div id="opsList"></div>
+    <p class="feed-end" id="feedEnd" hidden></p>
+
+    <div class="feed-foot">
+      <button class="btn btn-primary" id="loadMore" type="button" hidden>Load more stories</button>
+    </div>
+  </main>
+</div>
+
+<!-- Selection bar -->
+<div class="selection-bar" id="selectionBar" hidden>
+  <span class="selection-count"><span id="selectionCount">0</span> selected</span>
+  <div class="selection-actions">
+    <button class="btn btn-ghost" id="selSave" type="button">Save</button>
+    <button class="btn btn-ghost" id="selShare" type="button">Share</button>
+    <button class="btn btn-ghost" id="selCopy" type="button">Copy links</button>
+    <button class="btn btn-ghost" id="selCancel" type="button">Cancel</button>
+  </div>
+</div>
+
+<!-- Story preview -->
+<dialog class="preview" id="previewDialog" aria-labelledby="previewTitle">
+  <article class="preview-inner">
+    <header class="preview-head">
+      <p class="preview-meta" id="previewMeta"></p>
+      <button class="icon-btn" id="previewClose" type="button" aria-label="Close story" autofocus>
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+          <path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+      </button>
+    </header>
+    <h2 class="preview-title" id="previewTitle"></h2>
+    <img class="preview-image" id="previewImage" alt="" width="720" height="405" hidden>
+    <p class="preview-summary" id="previewSummary"></p>
+    <section class="preview-why" id="previewWhy" hidden>
+      <h3>Why it matters</h3>
+      <p id="previewWhyText"></p>
     </section>
-  </div>
-</div>
+    <section class="preview-body" id="previewBody" hidden>
+      <h3>Story</h3>
+      <div id="previewBodyText"></div>
+    </section>
+    <section class="preview-notes" id="previewNotes" hidden>
+      <h3>Your notes</h3>
+      <ul id="previewNoteList" role="list"></ul>
+      <form id="noteForm">
+        <label class="visually-hidden" for="noteInput">Add a note to this story</label>
+        <input id="noteInput" type="text" placeholder="Add a note…" autocomplete="off">
+        <button class="btn btn-ghost" type="submit">Add</button>
+      </form>
+    </section>
+    <footer class="preview-foot">
+      <a class="btn btn-primary" id="previewOpen" href="#" target="_blank" rel="noopener noreferrer">Read original</a>
+      <button class="btn btn-ghost" id="previewSave" type="button" aria-pressed="false">Save</button>
+      <button class="btn btn-ghost" id="previewShare" type="button">Share</button>
+      <button class="btn btn-ghost" id="previewCopy" type="button">Copy link</button>
+    </footer>
+  </article>
+</dialog>
 
-<!-- Filter popover (desktop popover, mobile bottom sheet) -->
-<div class="filter-backdrop" id="filterBackdrop" hidden></div>
-<div class="filter-popover" id="filterPopover" hidden role="dialog" aria-modal="true" aria-labelledby="filterPopoverTitle">
-  <div class="popover-header">
-    <h3 class="popover-title" id="filterPopoverTitle">Filters</h3>
-    <button class="icon-btn" id="popoverClose" aria-label="Close filters">×</button>
-  </div>
-  <p class="popover-help">Choose filters, then tap Apply. Closing discards changes.</p>
-  <div class="popover-body">
-    <fieldset class="filter-group">
-      <legend class="filter-group-title">Subtopic</legend>
-      <div class="filter-list" id="subtopicList"></div>
-    </fieldset>
-    <fieldset class="filter-group">
-      <legend class="filter-group-title">Source</legend>
-      <div class="filter-list" id="sourceList"></div>
-    </fieldset>
-    <fieldset class="filter-group">
-      <legend class="filter-group-title">Date range</legend>
-      <div class="filter-list">
-        <label class="filter-option"><input type="radio" name="dateRange" value="today"> Today</label>
-        <label class="filter-option"><input type="radio" name="dateRange" value="7d"> Last 7 days</label>
-        <label class="filter-option"><input type="radio" name="dateRange" value="30d"> Last 30 days</label>
-      </div>
-    </fieldset>
-    <div class="filter-group">
-      <label class="filter-option"><input type="checkbox" id="unreadOnly"> Unread only</label>
-    </div>
-    <div class="filter-group">
-      <label class="filter-option"><input type="checkbox" id="savedOnly"> Saved only</label>
-    </div>
-  </div>
-  <div class="popover-foot">
-    <button class="btn btn-ghost" id="popoverReset">Reset</button>
-    <button class="btn btn-primary" id="popoverApply">Apply</button>
-  </div>
-</div>
+<!-- Financial events -->
+<dialog class="panel-dialog" id="financialDialog" aria-labelledby="financialTitle">
+  <header class="panel-head">
+    <h2 id="financialTitle">Financial events</h2>
+    <button class="icon-btn" id="financialClose" type="button" aria-label="Close financial events">×</button>
+  </header>
+  <div class="panel-body" id="financialList"></div>
+</dialog>
 
-<!-- Bug report dialog (tester feedback: copies a ready-made report) -->
-<div class="filter-backdrop" id="feedbackBackdrop" hidden></div>
-<div class="feedback-dialog" id="feedbackDialog" hidden role="dialog" aria-modal="true" aria-labelledby="feedbackTitle">
-  <div class="popover-header">
-    <h3 class="popover-title" id="feedbackTitle">Report a problem</h3>
-    <button class="icon-btn" id="feedbackClose" aria-label="Close">×</button>
+<!-- Operations status -->
+<dialog class="panel-dialog" id="opsDialog" aria-labelledby="opsTitle">
+  <header class="panel-head">
+    <h2 id="opsTitle">System status</h2>
+    <button class="icon-btn" id="opsClose" type="button" aria-label="Close system status">×</button>
+  </header>
+  <div class="panel-body" id="opsList"></div>
+</dialog>
+
+<!-- Bug report -->
+<dialog class="panel-dialog" id="feedbackDialog" aria-labelledby="feedbackTitle">
+  <header class="panel-head">
+    <h2 id="feedbackTitle">Report a problem</h2>
+    <button class="icon-btn" id="feedbackClose" type="button" aria-label="Close report dialog">×</button>
+  </header>
+  <p class="panel-help">Describe what happened, then copy the report and send it to us.</p>
+  <label class="visually-hidden" for="feedbackText">Describe what happened</label>
+  <textarea id="feedbackText" rows="5" placeholder="What did you try? What went wrong?"></textarea>
+  <footer class="panel-foot">
+    <button class="btn btn-ghost" id="feedbackCancel" type="button">Cancel</button>
+    <button class="btn btn-primary" id="feedbackCopy" type="button">Copy report</button>
+  </footer>
+</dialog>
+
+<!-- Install guidance (shown when the browser offers no native prompt) -->
+<dialog class="panel-dialog" id="installDialog" aria-labelledby="installTitle">
+  <header class="panel-head">
+    <h2 id="installTitle">Install BusinessNews</h2>
+    <button class="icon-btn" id="installClose" type="button" aria-label="Close install dialog">×</button>
+  </header>
+  <div class="panel-body">
+    <p id="installIntro">Add BusinessNews to your home screen for a full-screen app experience.</p>
+    <ol class="install-steps" id="installSteps"></ol>
   </div>
-  <p class="popover-help">Describe what happened, then tap Copy and paste it to us on WhatsApp or email.</p>
-  <textarea class="feedback-text" id="feedbackText" rows="5" aria-label="Describe what happened" placeholder="What did you try? What went wrong?"></textarea>
-  <div class="popover-foot">
-    <button class="btn btn-ghost" id="feedbackCancel">Cancel</button>
-    <button class="btn btn-primary" id="feedbackCopy">Copy report</button>
-  </div>
-</div>
+  <footer class="panel-foot">
+    <button class="btn btn-ghost" id="installDismiss" type="button">Not now</button>
+  </footer>
+</dialog>
 
 <!-- Toast with Undo -->
-<div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true">
-  <div class="toast-title" id="toastTitle"></div>
-  <div class="toast-msg" id="toastMsg"></div>
-  <button class="toast-undo" id="toastUndo" type="button">Undo</button>
-</div>
-
-<!-- Preview pane (desktop ≥1280px) / slide-over drawer (mobile) -->
-<div class="preview-pane" id="previewPane" hidden>
-  <button class="preview-close" id="previewClose" type="button" aria-label="Close preview">×</button>
-  <div class="preview-body" id="previewBody"></div>
-</div>
-<div class="preview-backdrop" id="previewBackdrop" hidden></div>
-
-<!-- Selection bar (bottom, shown in selection mode) -->
-<div class="selection-bar" id="selectionBar" hidden>
-  <div class="selection-info"><span id="selectionCount">0</span> selected</div>
-  <div class="selection-actions">
-    <button class="sel-btn" id="selSave" type="button">Save</button>
-    <button class="sel-btn" id="selShare" type="button">Share</button>
-    <button class="sel-btn" id="selCopy" type="button">Copy links</button>
-    <button class="sel-btn sel-cancel" id="selCancel" type="button">Cancel</button>
-  </div>
+<div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true" hidden>
+  <span id="toastMsg"></span>
+  <button class="toast-undo" id="toastUndo" type="button" hidden>Undo</button>
 </div>
 
 <!-- Offline banner -->
-<div class="offline-banner" id="offlineBanner">
+<div class="offline-banner" id="offlineBanner" hidden>
   <span>You appear to be offline</span>
-  <button id="offlineRetry">Retry</button>
+  <button id="offlineRetry" type="button">Retry</button>
 </div>
 
-<!-- Mobile bottom tab bar -->
-<nav class="bottom-tab-bar" id="bottomTabBar">
-  <button class="tab-btn active" data-tab="feed" aria-label="Feed">
-    <svg viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+<!-- Mobile bottom tabs -->
+<nav class="bottom-tabs" id="bottomTabs" aria-label="Primary">
+  <button class="tab-btn" data-tab="feed" aria-label="Feed">
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="2"/></svg>
     <span>Feed</span>
   </button>
   <button class="tab-btn" data-tab="saved" aria-label="Saved">
-    <svg viewBox="0 0 24 24"><path d="M6 4h12v17l-6-4-6 4z"/></svg>
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4z" fill="none" stroke="currentColor" stroke-width="2"/></svg>
     <span>Saved</span>
   </button>
   <button class="tab-btn" data-tab="search" aria-label="Search">
-    <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16.5 16.5 21 21" stroke="currentColor" stroke-width="2"/></svg>
     <span>Search</span>
   </button>
   <button class="tab-btn" data-tab="menu" aria-label="Menu">
-    <svg viewBox="0 0 24 24"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
     <span>Menu</span>
   </button>
 </nav>
 
-<script type="module" src="/assets/app.js"></script>
+<script type="module" src="/assets/app.js?v=7"></script>
 </body>
 </html>
