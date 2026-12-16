@@ -49,6 +49,7 @@ const el = {};
   "feedbackDialog", "feedbackClose", "feedbackCancel", "feedbackCopy", "feedbackText",
 ].forEach((id) => { el[id] = document.getElementById(id); });
 [
+  "installBtn", "installDialog", "installClose", "installDismiss", "installIntro", "installSteps",
   "logoReset", "chipStrip", "financialBanner", "newStoriesBtn",
   "toast", "toastMsg", "toastUndo", "offlineBanner", "offlineRetry", "bottomTabs",
 ].forEach((id) => { el[id] = document.getElementById(id); });
@@ -631,6 +632,113 @@ document.addEventListener("keydown", (e) => {
   if (typing) return;
   if (e.key === "/") { e.preventDefault(); el.searchInput.focus(); }
 });
+
+/* ---------- PWA install ----------
+   Android/Chrome/Edge: capture beforeinstallprompt and fire the native prompt.
+   iOS Safari (and any browser without the event): show platform-specific
+   "Add to Home Screen" steps, because iOS never fires the event.
+   Already installed (display-mode standalone) or dismissed: hide the button. */
+
+let deferredPrompt = null;
+
+function isStandalone() {
+  return window.matchMedia("(display-mode: standalone)").matches ||
+    window.navigator.standalone === true;
+}
+function installDismissed() {
+  try { return localStorage.getItem("bn.installDismissed") === "1"; } catch { return false; }
+}
+function markInstallDismissed() {
+  try { localStorage.setItem("bn.installDismissed", "1"); } catch { /* ignore */ }
+}
+
+function showInstallButton() {
+  if (isStandalone() || installDismissed()) { el.installBtn.hidden = true; return; }
+  el.installBtn.hidden = false;
+}
+
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  deferredPrompt = e;
+  showInstallButton();
+});
+
+window.addEventListener("appinstalled", () => {
+  deferredPrompt = null;
+  el.installBtn.hidden = true;
+  toast("BusinessNews installed");
+});
+
+function installStepsFor() {
+  const ua = navigator.userAgent;
+  const isiOS = /iPad|iPhone|iPod/.test(ua) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  if (isiOS) {
+    return [
+      "Tap the <strong>Share</strong> button in Safari (the square with an arrow).",
+      "Scroll down and choose <strong>Add to Home Screen</strong>.",
+      "Tap <strong>Add</strong>. BusinessNews appears on your home screen.",
+    ];
+  }
+  const isFirefox = /Firefox/.test(ua);
+  const isSamsung = /SamsungBrowser/.test(ua);
+  if (isSamsung) {
+    return [
+      "Tap the <strong>menu</strong> (☰) at the bottom of the browser.",
+      "Choose <strong>Add page to</strong> → <strong>Home screen</strong>.",
+    ];
+  }
+  if (isFirefox) {
+    return [
+      "Tap the <strong>menu</strong> (⋮) at the top right.",
+      "Choose <strong>Install</strong>, or <strong>Add to Home screen</strong>.",
+    ];
+  }
+  return [
+    "Tap the <strong>menu</strong> (⋮) at the top right.",
+    "Choose <strong>Add to Home screen</strong> or <strong>Install app</strong>.",
+  ];
+}
+
+function openInstallHelp() {
+  el.installIntro.textContent = deferredPrompt
+    ? "Your browser can install this directly — tap Install below."
+    : "Your browser doesn't show an install prompt, so add it manually:";
+  el.installSteps.innerHTML = installStepsFor().map((s) => "<li>" + s + "</li>").join("");
+  const foot = el.installDialog.querySelector(".panel-foot");
+  let btn = foot.querySelector("#installNow");
+  if (deferredPrompt && !btn) {
+    btn = document.createElement("button");
+    btn.id = "installNow";
+    btn.type = "button";
+    btn.className = "btn btn-primary";
+    btn.textContent = "Install";
+    btn.addEventListener("click", runInstall);
+    foot.insertBefore(btn, foot.firstChild);
+  } else if (btn) {
+    btn.hidden = !deferredPrompt;
+  }
+  el.installDialog.showModal();
+}
+
+async function runInstall() {
+  if (!deferredPrompt) return;
+  deferredPrompt.prompt();
+  try { await deferredPrompt.userChoice; } catch { /* ignore */ }
+  deferredPrompt = null;
+  el.installDialog.close();
+  el.installBtn.hidden = true;
+}
+
+el.installBtn.addEventListener("click", () => {
+  if (deferredPrompt) runInstall();
+  else openInstallHelp();
+});
+el.installClose.addEventListener("click", () => el.installDialog.close());
+el.installDismiss.addEventListener("click", () => { markInstallDismissed(); el.installDialog.close(); });
+
+showInstallButton();
+window.matchMedia("(display-mode: standalone)").addEventListener("change", showInstallButton);
 
 /* ---------- grouped feed, chips, reset, offline, tabs, banner, poll, shortcuts ---------- */
 

@@ -61,6 +61,13 @@
       </button>
     </form>
 
+    <button class="icon-btn" id="installBtn" type="button" hidden aria-label="Install this app on your device">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+        <path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"
+              fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </button>
+
     <button class="icon-btn" id="themeToggle" type="button" aria-pressed="false" aria-label="Switch to dark theme">
       <svg class="icon-sun" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
         <circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/>
@@ -241,6 +248,21 @@
   <footer class="panel-foot">
     <button class="btn btn-ghost" id="feedbackCancel" type="button">Cancel</button>
     <button class="btn btn-primary" id="feedbackCopy" type="button">Copy report</button>
+  </footer>
+</dialog>
+
+<!-- Install guidance (shown when the browser offers no native prompt) -->
+<dialog class="panel-dialog" id="installDialog" aria-labelledby="installTitle">
+  <header class="panel-head">
+    <h2 id="installTitle">Install BusinessNews</h2>
+    <button class="icon-btn" id="installClose" type="button" aria-label="Close install dialog">×</button>
+  </header>
+  <div class="panel-body">
+    <p id="installIntro">Add BusinessNews to your home screen for a full-screen app experience.</p>
+    <ol class="install-steps" id="installSteps"></ol>
+  </div>
+  <footer class="panel-foot">
+    <button class="btn btn-ghost" id="installDismiss" type="button">Not now</button>
   </footer>
 </dialog>
 
