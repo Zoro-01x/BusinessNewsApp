@@ -593,7 +593,7 @@ def classify_impacts(title: str, content: str, conn) -> List[str]:
     return [slug for slug, _ in scored[:5]]
 
 
-def ingest_feed(source_id: int, rss_url: str, source_name: str) -> Dict[str, Any]:
+def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None) -> Dict[str, Any]:
     """Ingest articles from a single RSS feed."""
     articles_found = 0
     articles_processed = 0
@@ -603,8 +603,8 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str) -> Dict[str, Any
     with db_connection() as conn:
         cursor = conn.cursor()
         cursor.execute(
-            "INSERT INTO ingestion_runs (source_id, status) VALUES (?, 'running')",
-            (source_id,),
+            "INSERT INTO ingestion_runs (source_id, job_id, status) VALUES (?, ?, 'running')",
+            (source_id, job_id),
         )
         run_id = cursor.lastrowid
         conn.commit()
@@ -685,8 +685,9 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str) -> Dict[str, Any
                         )
                     except Exception:
                         summary_text = ""
-                    if not summary_text.strip():
-                        summary_text = title.rstrip(".") + "."
+                    # No headline-as-summary fallback: an empty summary_60
+                    # keeps the story eligible for the poller's later
+                    # summary backfill (WHERE summary_60 IS NULL OR '').
 
                     cursor.execute(
                         """INSERT INTO stories

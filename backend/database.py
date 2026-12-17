@@ -116,10 +116,22 @@ def _apply_migrations(conn: sqlite3.Connection) -> None:
         "CREATE INDEX IF NOT EXISTS idx_analyses_story_ids "
         "ON analyses(story_ids, version DESC)"
     )
-    conn.execute(
-        "CREATE INDEX IF NOT EXISTS idx_article_summaries_story "
-        "ON article_summaries(story_id)"
-    )
+    if _table_columns(conn, "article_summaries"):
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_article_summaries_story "
+            "ON article_summaries(story_id)"
+        )
+
+    # ingestion_runs.job_id links per-feed runs to their scheduled job
+    # (nullable: legacy rows keep NULL and are never attributed to a job).
+    runs_cols = _table_columns(conn, "ingestion_runs")
+    if runs_cols and "job_id" not in runs_cols:
+        conn.execute("ALTER TABLE ingestion_runs ADD COLUMN job_id INTEGER")
+    if runs_cols:
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_ingestion_runs_job_id "
+            "ON ingestion_runs(job_id, started_at DESC, id DESC)"
+        )
 
     # Sync story_industries from impact_tags (idempotent)
     rows = conn.execute("SELECT id, impact_tags FROM stories").fetchall()
@@ -166,13 +178,29 @@ INGESTION_JOBS_DDL = """
 
 
 def ensure_ingestion_jobs(conn) -> None:
-    """Create job-level ingestion tracking if absent.
+    """Create job-level ingestion tracking if absent (additive, idempotent).
 
     One row per scheduled ingestion pass (not per RSS feed, unlike
-    ingestion_runs). CREATE-only, so it is safe to run against the
-    hosted Turso DB where full schema init is avoided.
+    ingestion_runs), linked by ingestion_runs.job_id (nullable so legacy
+    rows stay valid with NULL). CREATE/ADD-COLUMN only, so it is safe to
+    run against the hosted Turso DB where full schema init is avoided.
     """
     conn.execute(INGESTION_JOBS_DDL)
+    runs_exists = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ingestion_runs'"
+    ).fetchone()
+    if not runs_exists:
+        return
+    run_cols = {
+        row[0]
+        for row in conn.execute("SELECT name FROM pragma_table_info('ingestion_runs')").fetchall()
+    }
+    if "job_id" not in run_cols:
+        conn.execute("ALTER TABLE ingestion_runs ADD COLUMN job_id INTEGER")
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_ingestion_runs_job_id "
+        "ON ingestion_runs(job_id, started_at DESC, id DESC)"
+    )
 
 
 def init_db() -> None:
@@ -233,6 +261,11 @@ def init_db() -> None:
             )
             """
         )
+
+        # Older DB files may predate the rss_* columns on stories; apply
+        # additive migrations first so the indexes below can be created.
+        # (Idempotent: init_db calls _apply_migrations again at the end.)
+        _apply_migrations(conn)
 
         for _idx_sql in (
             "CREATE INDEX IF NOT EXISTS idx_stories_mod_published ON stories(moderation_status, published_at DESC, id DESC)",
@@ -358,6 +391,7 @@ def init_db() -> None:
             CREATE TABLE IF NOT EXISTS ingestion_runs (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 source_id INTEGER,
+                job_id INTEGER,
                 started_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 completed_at TIMESTAMP,
                 articles_found INTEGER DEFAULT 0,

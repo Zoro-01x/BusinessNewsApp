@@ -70,7 +70,7 @@ def backfill_missing_content(limit: int = 50) -> int:
     return filled
 
 
-def poll_once() -> None:
+def poll_once(job_id=None) -> None:
     """Run one ingestion cycle across enabled sources, then fill missing summaries."""
     try:
         with db_connection() as conn:
@@ -85,7 +85,7 @@ def poll_once() -> None:
 
     for source in sources:
         try:
-            result = ingest_feed(source["id"], source["rss_url"], source["name"])
+            result = ingest_feed(source["id"], source["rss_url"], source["name"], job_id=job_id)
             _logger.info(
                 "[poller] %s: found=%d processed=%d errors=%d",
                 source["name"],

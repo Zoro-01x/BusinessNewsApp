@@ -1214,7 +1214,8 @@ async function renderOps() {
             row("General news schedule", g.schedule || "—") +
             row("Last general run (IST)", fmtIST(lr.completed_at || lr.started_at) || "—") +
             row("Last run status", (lr.status || "—") + " · processed " + (lr.articles_processed == null ? "—" : lr.articles_processed) + (g.overdue ? " · OVERDUE" : "")) +
-            row("Last successful run (IST)", fmtIST((g.last_successful_run || {}).completed_at) || "—") +
+            row("Last completed run (IST)", fmtIST((g.latest_completed_run || g.last_successful_run || {}).completed_at) || "—") +
+            row("Last partial run (IST)", fmtIST((g.latest_partial_run || {}).completed_at) || "none") +
             row("Planned executions today (UTC)", g.runs_today_utc == null ? "—" : g.runs_today_utc) +
             row("Next expected (IST)", fmtIST(g.next_expected_utc) || "—") +
             row("Financial events stored", f.total_events == null ? "—" : f.total_events) +

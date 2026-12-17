@@ -16,16 +16,16 @@ from database import USE_TURSO, backfill_rss_taxonomy, db_connection, ensure_ing
 from poller import poll_once  # noqa: E402
 
 
-def _finish_job(conn, job_id, started_at, status_override=None, error_details=None) -> str:
-    """Finalize an ingestion_jobs row from the per-feed ingestion_runs of this pass."""
+def _finish_job(conn, job_id, status_override=None, error_details=None) -> str:
+    """Finalize an ingestion_jobs row from ITS per-feed runs (job_id only, never timestamps)."""
     agg = conn.execute(
         "SELECT COALESCE(SUM(articles_found), 0), COALESCE(SUM(articles_processed), 0), "
         "COALESCE(SUM(errors_count), 0), "
         "COALESCE(SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END), 0), "
         "COALESCE(SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END), 0), "
         "COALESCE(SUM(CASE WHEN status = 'running' THEN 1 ELSE 0 END), 0) "
-        "FROM ingestion_runs WHERE started_at >= ?",
-        (started_at,),
+        "FROM ingestion_runs WHERE job_id = ?",
+        (job_id,),
     ).fetchone()
     found, processed, errors, failed_runs, completed_runs, running_runs = (int(v or 0) for v in agg)
     if status_override:
@@ -57,15 +57,12 @@ def main() -> int:
             "INSERT INTO ingestion_jobs (started_at, status) VALUES (datetime('now'), 'running')"
         )
         job_id = cur.lastrowid
-        started_at = conn.execute(
-            "SELECT started_at FROM ingestion_jobs WHERE id = ?", (job_id,)
-        ).fetchone()[0]
         conn.commit()
     try:
-        poll_once()
+        poll_once(job_id=job_id)
     except Exception as exc:
         with db_connection() as conn:
-            _finish_job(conn, job_id, started_at, status_override="failed", error_details=str(exc)[:500])
+            _finish_job(conn, job_id, status_override="failed", error_details=str(exc)[:500])
         raise
     # Self-heal older rows whose taxonomy is stale or missing (Sam, 16 Dec:
     # "majority of news is still uncategorized"). Idempotent; only touches
@@ -77,7 +74,7 @@ def main() -> int:
     except Exception as exc:
         print(f"taxonomy backfill skipped: {exc}")
     with db_connection() as conn:
-        job_status = _finish_job(conn, job_id, started_at)
+        job_status = _finish_job(conn, job_id)
     print(f"ingestion_job={job_id} status={job_status}")
     try:
         with db_connection() as conn:
