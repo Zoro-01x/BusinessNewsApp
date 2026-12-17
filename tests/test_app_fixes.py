@@ -120,15 +120,19 @@ class BusinessNewsAppTests(unittest.TestCase):
         self.assertEqual(app_resp.status_code, 200)
         self.assertIn("/assets/styles.css", app_resp.text)
         self.assertIn("/assets/app.js", app_resp.text)
-        # Current UI (post-redesign): My Notes button replaced the old
-        # bookmark menu item; design tokens are --color-* (see styles.css).
-        self.assertIn('id="myNotesBtn"', app_resp.text)
+        # Dec 16 UI restored as the visual baseline: topbar search, side topic
+        # nav, notes view and PWA assets (see frontend/index.html).
+        self.assertIn('id="searchInput"', app_resp.text)
+        self.assertIn('id="topicList"', app_resp.text)
+        self.assertIn('id="notesToggle"', app_resp.text)
+        self.assertIn("manifest.webmanifest", app_resp.text)
 
         css_resp = self.client.get("/assets/styles.css")
         self.assertEqual(css_resp.status_code, 200)
-        self.assertIn("--color-bg:", css_resp.text)
+        # Dec 16 semantic tokens (see styles.css :root).
+        self.assertIn("--color-background:", css_resp.text)
         self.assertIn("--color-accent:", css_resp.text)
-        self.assertIn("--color-error:", css_resp.text)
+        self.assertIn("--color-ring:", css_resp.text)
 
         js_resp = self.client.get("/assets/app.js")
         self.assertEqual(js_resp.status_code, 200)

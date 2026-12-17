@@ -1556,8 +1556,8 @@ ok("plural merge turns chips and chip into one term; ss/us/is words stay whole",
   assert.equal(themes.terms.some((t) => t.term === "chips"), false);
 });
 
-/* ---------- KESTREL-55 COMMIT 1: height chain ---------- */
-ok("styles.css uses page-level scrolling with a full-width feed", () => {
+/* ---------- Dec 16 UI: page-level scrolling, full-width main, side nav ---------- */
+ok("styles.css uses page-level scrolling with a full-width main and side nav", () => {
   const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
   const ruleBody = (selector) => {
     const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -1565,15 +1565,18 @@ ok("styles.css uses page-level scrolling with a full-width feed", () => {
     assert.ok(m, selector + " rule must exist");
     return m[2];
   };
-  // Window is the single scroller: body/app-shell no longer lock height or
-  // hide overflow, and the feed is a full-width flow container (not a
-  // nested scroll region with its own visible scrollbar).
-  assert.match(ruleBody("body"), /overflow-x:\s*hidden/);
+  // Window is the single scroller: body does not lock overflow/height, the
+  // app shell keeps only a min-height, main uses the full width (no centred
+  // narrow column), and the nav stays a fixed side rail on desktop.
   assert.doesNotMatch(ruleBody("body"), /overflow:\s*hidden/);
-  assert.match(ruleBody(".app-shell"), /min-height:\s*100dvh/);
-  assert.doesNotMatch(ruleBody(".feed"), /overflow-y:\s*auto/);
-  assert.doesNotMatch(ruleBody(".feed"), /max-width:/);
-  assert.match(ruleBody(".feed"), /width:\s*100%/);
+  assert.doesNotMatch(ruleBody("body"), /height:\s*100vh/);
+  assert.match(ruleBody(".app"), /min-height:\s*100vh/);
+  assert.match(ruleBody(".main"), /width:\s*100%/);
+  assert.doesNotMatch(ruleBody(".main"), /max-width:/);
+  // Nav is a sticky side column on desktop (grid rail), a drawer on mobile.
+  assert.match(css, /\.sidenav \{\s*display:\s*block;\s*position:\s*sticky/s);
+  assert.match(css, /@media \(min-width: 1024px\)/);
+  assert.match(css, /grid-template-columns:\s*var\(--rail\)\s*1fr/);
 });
 
 /* ---------- KESTREL-55 COMMIT 2: rail navigation ---------- */
@@ -1652,7 +1655,7 @@ ok("applyNavSelection is immutable and idempotent", () => {
   assert.equal(JSON.stringify(start), snapshot);
 });
 
-ok("mobile interaction styles: pass-through day pill, content-visibility cards, 44px coarse targets", () => {
+ok("Dec 16 interaction styles: day headers, 44px coarse targets, no inner feed scroller", () => {
   const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
   const ruleBody = (selector) => {
     const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -1660,11 +1663,11 @@ ok("mobile interaction styles: pass-through day pill, content-visibility cards, 
     assert.ok(m, selector + " rule must exist");
     return m[2];
   };
-  assert.match(ruleBody(".day-header"), /pointer-events:\s*none/);
-  assert.match(ruleBody(".card"), /content-visibility:\s*auto/);
+  assert.match(ruleBody(".day-header"), /text-transform:\s*uppercase/);
   assert.doesNotMatch(ruleBody(".feed"), /overflow-y:\s*auto/);
-  assert.match(css, /\.action-btn \{[^}]*min-height:\s*44px/);
-  assert.match(css, /\.icon-btn \{[^}]*min-height:\s*44px/);
+  // Coarse-pointer targets use the shared --tap (44px) token.
+  assert.match(css, /--tap:\s*44px/);
+  assert.match(css, /@media \(pointer: coarse\) \{[^}]*min-height:\s*var\(--tap\)/s);
 });
 
 ok("notes: formatNoteDate pads YYYY-MM-DD HH:MM:SS", () => {

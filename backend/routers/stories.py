@@ -18,7 +18,7 @@ import json
 import re
 from typing import Any, List, Optional
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Response
 
 from database import db_connection
 from rss_taxonomy import CATEGORY_NAMES, SUBCATEGORY_NAMES, TAXONOMY, UNCATEGORIZED, slugify
@@ -158,6 +158,7 @@ async def get_impact_dimensions():
 
 @router.get("/stories", response_model=List[dict])
 async def get_stories(
+    response: Response,
     category: Optional[str] = Query(None, description="Category slug filter (legacy)"),
     categories: Optional[str] = Query(None, description="Comma-separated category slugs"),
     industry: Optional[str] = Query(None, description="Industry slug filter (legacy)"),
@@ -170,13 +171,23 @@ async def get_stories(
     q: Optional[str] = Query(None, description="Free-text search across headline, summary, source"),
     limit: int = Query(50, ge=1, le=500, description="Maximum number of stories"),
     offset: int = Query(0, ge=0, description="Offset for pagination"),
+    snapshot_max_id: Optional[int] = Query(None, ge=0, description="Maximum story ID captured when the feed was refreshed"),
 ):
     """Get stories with optional category, industry, impact, and search filters."""
     with db_connection() as conn:
+        # Stable feed snapshot (Dec 16 UI): capture the max approved id once
+        # and pin pagination to it until the user explicitly refreshes.
+        if snapshot_max_id is None:
+            snapshot_row = conn.execute(
+                "SELECT COALESCE(MAX(id), 0) FROM stories WHERE moderation_status = 'approved'"
+            ).fetchone()
+            snapshot_max_id = int(snapshot_row[0] or 0)
+        response.headers["X-Feed-Snapshot-Max-Id"] = str(snapshot_max_id)
+
         # Push row filters into the CTE so dedupe windowing only runs over
         # matching stories. Search ranking stays outer by design.
-        inner_clauses: list = []
-        inner_params: list = []
+        inner_clauses: list = ["s.id <= ?"]
+        inner_params: list = [snapshot_max_id]
         _cat_slugs = [s.strip() for s in (categories or category or "").split(",") if s.strip()] if (categories or category) else []
         # categories param wins over legacy category; split handles both (single value -> one slug)
         if categories and _cat_slugs:
@@ -375,4 +386,15 @@ async def get_story(story_id: int):
     if not row:
         raise HTTPException(status_code=404, detail="Story not found")
 
-    return _hydrate_story(row)
+    story = _hydrate_story(row)
+    # The feed uses the RSS taxonomy; apply the same mapping to detail views
+    # so a story never loses its category when opened.
+    category_slug = story.get("rss_category_slug") or story.get("category_slug")
+    industry_slug = story.get("rss_subcategory_slug") or story.get("industry_slug")
+    if category_slug in CATEGORY_NAMES:
+        story["category_slug"] = category_slug
+        story["category_name"] = CATEGORY_NAMES[category_slug]
+    if industry_slug in SUBCATEGORY_NAMES:
+        story["industry_slug"] = industry_slug
+        story["industry_name"] = SUBCATEGORY_NAMES[industry_slug]
+    return story
