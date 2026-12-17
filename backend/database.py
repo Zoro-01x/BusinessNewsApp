@@ -151,6 +151,30 @@ def migrate_db() -> None:
             raise
 
 
+INGESTION_JOBS_DDL = """
+    CREATE TABLE IF NOT EXISTS ingestion_jobs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        started_at TEXT NOT NULL,
+        completed_at TEXT,
+        status TEXT NOT NULL,
+        articles_found INTEGER DEFAULT 0,
+        articles_processed INTEGER DEFAULT 0,
+        errors_count INTEGER DEFAULT 0,
+        error_details TEXT
+    )
+"""
+
+
+def ensure_ingestion_jobs(conn) -> None:
+    """Create job-level ingestion tracking if absent.
+
+    One row per scheduled ingestion pass (not per RSS feed, unlike
+    ingestion_runs). CREATE-only, so it is safe to run against the
+    hosted Turso DB where full schema init is avoided.
+    """
+    conn.execute(INGESTION_JOBS_DDL)
+
+
 def init_db() -> None:
     """Initialize the database with all required tables and indexes."""
     with db_connection() as conn:
@@ -345,6 +369,8 @@ def init_db() -> None:
             )
             """
         )
+
+        cursor.execute(INGESTION_JOBS_DDL)
 
         cursor.execute(
             """

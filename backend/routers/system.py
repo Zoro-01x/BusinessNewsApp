@@ -1,6 +1,6 @@
 """System, frontend entry, and statistics endpoints."""
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -68,11 +68,27 @@ async def ops_status():
         stories_total = conn.execute(
             "SELECT COUNT(*) FROM stories WHERE moderation_status = 'approved'"
         ).fetchone()[0]
-        last_row = conn.execute(
-            "SELECT started_at, completed_at, status, articles_found, "
-            "articles_processed, errors_count FROM ingestion_runs "
-            "ORDER BY started_at DESC, id DESC LIMIT 1"
+        # Job-level status (one row per scheduled pass) is authoritative;
+        # ingestion_runs rows are per-feed operations. Fall back to the
+        # latest per-feed row only until the first job-tracked pass runs.
+        job_cols = "started_at, completed_at, status, articles_found, articles_processed, errors_count"
+        last_success_row = None
+        jobs_exists = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='ingestion_jobs'"
         ).fetchone()
+        if jobs_exists:
+            last_row = conn.execute(
+                f"SELECT {job_cols} FROM ingestion_jobs ORDER BY started_at DESC, id DESC LIMIT 1"
+            ).fetchone()
+            last_success_row = conn.execute(
+                f"SELECT {job_cols} FROM ingestion_jobs "
+                "WHERE status IN ('completed', 'partial') "
+                "ORDER BY completed_at DESC, id DESC LIMIT 1"
+            ).fetchone()
+        else:
+            last_row = conn.execute(
+                f"SELECT {job_cols} FROM ingestion_runs ORDER BY started_at DESC, id DESC LIMIT 1"
+            ).fetchone()
         runs_today = conn.execute(
             "SELECT COUNT(*) FROM ingestion_runs WHERE substr(started_at, 1, 10) = date('now')"
         ).fetchone()[0]
@@ -96,11 +112,25 @@ async def ops_status():
             fin_latest = top[0] if top else None
 
     last_run = dict(last_row) if last_row else None
+    last_successful_run = dict(last_success_row) if last_success_row else None
     next_expected = None
+    overdue = False
     if last_run and last_run.get("started_at"):
         try:
             started = datetime.strptime(last_run["started_at"], "%Y-%m-%d %H:%M:%S")
             next_expected = (started + timedelta(minutes=15)).strftime("%Y-%m-%d %H:%M:%S")
+            # Overdue = no successful (completed/partial) job completed
+            # within the last 30 minutes (two schedule intervals).
+            success_at = None
+            if last_successful_run and last_successful_run.get("completed_at"):
+                try:
+                    success_at = datetime.strptime(
+                        last_successful_run["completed_at"], "%Y-%m-%d %H:%M:%S"
+                    )
+                except ValueError:
+                    success_at = None
+            now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
+            overdue = success_at is None or (now_utc - success_at) > timedelta(minutes=30)
         except ValueError:
             next_expected = None
 
@@ -110,6 +140,8 @@ async def ops_status():
             "schedule": "every 15 minutes (GitHub Actions cron, UTC)",
             "timezone_display": "Asia/Kolkata",
             "last_run": last_run,
+            "last_successful_run": last_successful_run,
+            "overdue": overdue,
             "runs_today_utc": runs_today,
             "next_expected_utc": next_expected,
         },

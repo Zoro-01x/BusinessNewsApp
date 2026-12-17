@@ -1144,7 +1144,8 @@ body.select-mode .card.selected {
 .sel-cancel:hover { background: var(--color-surface); border-color: var(--color-accent); }
 
 /* Hide Select button by default (shown when feed has stories) */
-#selectBtn { display: none; }
+/* Visibility is controlled by the HTML hidden attribute ([hidden] rule above). */
+#selectBtn { display: inline-flex; }
 
 /* ==========================================================================
    Mobile bottom tab bar

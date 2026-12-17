@@ -1,7 +1,7 @@
 "use strict";
 
 import {
-    groupStoriesByDate, relativeTime, latestStoryLabel, fmtIST
+    groupStoriesByDate, relativeTime, latestStoryLabel, fmtIST, dateKey
 } from "./lib/date.mjs";
 import {
     applyClientFilters,
@@ -47,7 +47,6 @@ const state = {
     stories: [],
     categories: [],
     industries: [],
-    sources: [],
     sources: [],
     cursorIndex: null,
     selectMode: false,
@@ -361,13 +360,14 @@ async function fetchSources() {
 }
 
 function dateRangeParams(preset) {
-    const fmt = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    // Calendar days are IST (Asia/Kolkata), not the visitor's local timezone:
+    // dateKey() formats in IST, and IST has no DST so instant arithmetic is safe
+    // for stepping back whole days (same approach as groupStoriesByDate).
     const now = new Date();
-    if (preset === "today") return { from: fmt(now), to: fmt(now) };
+    if (preset === "today") return { from: dateKey(now), to: dateKey(now) };
     if (preset === "7d" || preset === "30d") {
-        const from = new Date(now);
-        from.setDate(from.getDate() - (preset === "7d" ? 6 : 29));
-        return { from: fmt(from), to: fmt(now) };
+        const from = new Date(now.getTime() - (preset === "7d" ? 6 : 29) * 86400000);
+        return { from: dateKey(from), to: dateKey(now) };
     }
     return null;
 }
@@ -1213,7 +1213,8 @@ async function renderOps() {
             row("Database", s.database && s.database.ok ? "OK · " + s.database.stories_total + " stories" : "Unavailable") +
             row("General news schedule", g.schedule || "—") +
             row("Last general run (IST)", fmtIST(lr.completed_at || lr.started_at) || "—") +
-            row("Last run status", (lr.status || "—") + " · processed " + (lr.articles_processed == null ? "—" : lr.articles_processed)) +
+            row("Last run status", (lr.status || "—") + " · processed " + (lr.articles_processed == null ? "—" : lr.articles_processed) + (g.overdue ? " · OVERDUE" : "")) +
+            row("Last successful run (IST)", fmtIST((g.last_successful_run || {}).completed_at) || "—") +
             row("Planned executions today (UTC)", g.runs_today_utc == null ? "—" : g.runs_today_utc) +
             row("Next expected (IST)", fmtIST(g.next_expected_utc) || "—") +
             row("Financial events stored", f.total_events == null ? "—" : f.total_events) +
@@ -1309,8 +1310,21 @@ el.searchBox.addEventListener("input", () => {
     clearTimeout(debounceTimer);
     state.search = el.searchBox.value.trim();
     // One character is too little to search on (the server would return
-    // near-everything); wait for the second character.
-    if (state.search.length === 1) return;
+    // near-everything). Show a prompt and clear stale results instead of
+    // silently keeping the previous query's feed; ++fetchSeq also
+    // invalidates any older in-flight response.
+    if (state.search.length === 1) {
+        ++fetchSeq;
+        state.loading = false;
+        state.offset = 0;
+        state.done = true;
+        state.stories = [];
+        updateURL({ replace: true });
+        el.feed.innerHTML =
+            '<div class="empty"><h2>Keep typing</h2>' +
+            "<p>Enter at least 2 characters to search.</p></div>";
+        return;
+    }
     debounceTimer = setTimeout(() => {
         state.offset = 0;
         state.done = false;

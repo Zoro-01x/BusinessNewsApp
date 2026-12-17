@@ -279,14 +279,24 @@ def upsert_story_summary(conn, story_id: int, summary: str, summarizer) -> None:
 
 
 def validate_summary_word_count(summary: str, max_words: int = SUMMARY_MAX_WORDS) -> str:
-    """Trim summary to max_words if it exceeds the limit."""
+    """Trim summary to max_words at a complete-sentence boundary.
+
+    Returns "" when no sentence ends within the limit, so callers can
+    retry later instead of storing a cut-off sentence made to look
+    complete with an added full stop.
+    """
+    if not summary:
+        return ""
     words = summary.split()
     if len(words) <= max_words:
         return summary
-    trimmed = " ".join(words[:max_words])
-    if not trimmed.endswith("."):
-        trimmed += "."
-    return trimmed
+    cut = 0
+    for idx, word in enumerate(words[:max_words], start=1):
+        if word.endswith((".", "!", "?")):
+            cut = idx
+    if cut == 0:
+        return ""
+    return " ".join(words[:cut])
 
 
 if __name__ == "__main__":
