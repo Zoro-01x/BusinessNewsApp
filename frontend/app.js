@@ -49,11 +49,8 @@ const state = {
     industries: [],
     sources: [],
     cursorIndex: null,
-    selectMode: false,
-    selectedIds: new Set(),
     railCollapsed: false,
     offline: false,
-    savedSort: "newest",
     sort: "newest",
     filterDraft: null,
     filterSheetOpen: false,
@@ -73,7 +70,6 @@ const el = {
     topBar: document.getElementById("topBar"),
     searchBox: document.getElementById("searchBox"),
     filtersBtn: document.getElementById("filtersBtn"),
-    selectBtn: document.getElementById("selectBtn"),
     filterPopover: document.getElementById("filterPopover"),
     filterBackdrop: document.getElementById("filterBackdrop"),
     popoverClose: document.getElementById("popoverClose"),
@@ -93,13 +89,11 @@ const el = {
     feedbackClose: document.getElementById("feedbackClose"),
     feedbackCancel: document.getElementById("feedbackCancel"),
     feedbackCopy: document.getElementById("feedbackCopy"),
-    resultCount: document.getElementById("resultCount"),
     feed: document.getElementById("feed"),
     myNotesBtn: document.getElementById("myNotesBtn"),
     notesView: document.getElementById("notesView"),
     notesList: document.getElementById("notesList"),
     notesBackBtn: document.getElementById("notesBackBtn"),
-    financialAlerts: document.getElementById("financialAlerts"),
     opsBtn: document.getElementById("opsBtn"),
     opsView: document.getElementById("opsView"),
     opsList: document.getElementById("opsList"),
@@ -115,12 +109,6 @@ const el = {
     sortNewest: document.getElementById("sortNewest"),
     sortOldest: document.getElementById("sortOldest"),
     sortControl: document.getElementById("sortControl"),
-    selectionBar: document.getElementById("selectionBar"),
-    selectionCount: document.getElementById("selectionCount"),
-    selSave: document.getElementById("selSave"),
-    selShare: document.getElementById("selShare"),
-    selCopy: document.getElementById("selCopy"),
-    selCancel: document.getElementById("selCancel"),
     offlineBanner: document.getElementById("offlineBanner"),
     offlineRetry: document.getElementById("offlineRetry"),
     bottomTabBar: document.getElementById("bottomTabBar"),
@@ -458,7 +446,7 @@ async function checkForNewStories() {
         if (!first) return;
         if (state.topStoryId == null) { state.topStoryId = first.id; return; }
         if (first.id === state.topStoryId) return;
-        if (el.feed && el.feed.scrollTop <= 100) {
+        if (window.scrollY <= 100) {
             state.offset = 0;
             state.done = false;
             fetchStories();
@@ -472,7 +460,7 @@ async function checkForNewStories() {
 function render() {
     renderTopics();
     renderChips();
-    renderResultCount();
+    updateSortControlVisibility();
     renderSubtopics();
     renderSources();
     renderFeed();
@@ -492,7 +480,7 @@ function renderTopics() {
         btn.type = "button";
         btn.className = "topic-item" + (state.topic === c.slug ? " active" : "");
         btn.dataset.topic = c.slug;
-        btn.innerHTML = esc(c.name) + '<span class="topic-count">' + (c.story_count != null ? c.story_count : 0) + "</span>";
+        btn.textContent = c.name;
         btn.addEventListener("click", () => {
             state.topic = c.slug;
             state.offset = 0;
@@ -551,9 +539,7 @@ function renderChips() {
     el.clearFilters.hidden = !hasActive;
 }
 
-function renderResultCount() {
-    if (!el.resultCount) return;
-    el.resultCount.textContent = state.stories.length + (state.stories.length === 1 ? " story" : " stories");
+function updateSortControlVisibility() {
     // Show sort control only in Saved view
     if (el.sortControl) {
         el.sortControl.hidden = !state.savedOnly;
@@ -607,13 +593,12 @@ function renderFeed() {
                 if (entries.some(e => e.isIntersecting) && !state.loading && !state.done) {
                     fetchStories();
                 }
-            }, { root: el.feed, rootMargin: "200px" });
+            }, { rootMargin: "200px" });
         }
         el.feed._io.observe(sentinel);
     } else {
         el.feed.insertAdjacentHTML("beforeend", '<div class="caught-up">You\'re all caught up</div>');
     }
-    if (!state.selectMode) el.selectBtn.hidden = false;
 }
 
 function skeletonHTML(count = 4) {
@@ -640,23 +625,18 @@ function cardHTML(s) {
     const rel = relativeTime(s.published_at || s.created_at);
     const isRead = state.readIds.has(s.id);
     const isBookmarked = state.bookmarks.has(s.id);
-    const isSelected = state.selectedIds.has(s.id);
     const category = s.category_name || "";
-    const selectCheckbox = state.selectMode
-        ? '<label class="select-wrap" style="margin-left:auto;"><input type="checkbox" class="select-cb" data-select="' + s.id + '"' + (isSelected ? " checked" : "") + ' aria-label="Select ' + esc(s.headline) + '"></label>'
-        : "";
     const image = s.image_url ? '<img class="card-thumb" src="' + esc(s.image_url) + '" alt="" loading="lazy" decoding="async" width="96" height="96" onerror="this.style.display=&#39;none&#39;">' : "";
     const noteDot = '<span class="note-dot-slot" data-note-dot-for="' + s.id + '">' + (hasNote(state.notes, s.id) ? '<span class="note-dot" title="Has a note" aria-label="Has a note"></span>' : "") + "</span>";
 
     return (
-        '<article class="card' + (isSelected ? " selected" : "") + '" data-id="' + s.id + '" role="article">' +
+        '<article class="card" data-id="' + s.id + '" role="article">' +
         '<div class="card-meta">' +
         '<span class="card-source">' + esc(s.source_name || "Unknown") + "</span>" +
         '<span class="card-divider">·</span>' +
         '<span class="card-time" title="' + (new Date(s.published_at || s.created_at).toLocaleString()) + '">' + esc(rel) + "</span>" +
         (category ? '<span class="card-divider">·</span><span class="card-category">' + esc(category) + "</span>" : "") +
         noteDot +
-        selectCheckbox +
         '</div>' +
         '<div class="card-body"><div class="card-text">' +
         '<h2 class="card-headline' + (isRead ? " read" : "") + '">' +
@@ -706,18 +686,13 @@ function renderError(msg) {
 }
 
 /* ---------- Interactions ---------- */
-el.feed.addEventListener("scroll", () => {
+window.addEventListener("scroll", () => {
     document.getElementById("moreMenu")?.remove();
 }, { passive: true });
 el.feed.addEventListener("click", e => {
     const card = e.target.closest(".card");
     if (card) {
         const id = Number(card.dataset.id);
-        const cb = e.target.closest("[data-select]");
-        if (cb && state.selectMode) {
-            toggleStorySelection(id);
-            return;
-        }
         const action = e.target.closest("[data-action]");
         if (action) {
             const act = action.dataset.action;
@@ -760,7 +735,6 @@ el.feed.addEventListener("click", e => {
             }
         }
         if (!e.target.closest("a, button")) {
-            if (state.selectMode) { toggleStorySelection(id); return; }
             openPreview(id);
             return;
         }
@@ -1147,46 +1121,7 @@ if (el.notesList) {
     });
 }
 
-/* ---------- Financial alerts + ops status ---------- */
-let lastFinSeenId = 0;
-try { lastFinSeenId = Number(localStorage.getItem("bn_fin_seen") || 0) || 0; } catch { /* ignore */ }
-
-async function refreshFinancialAlerts() {
-    if (!el.financialAlerts) return;
-    try {
-        const data = await api("/financial-events?limit=20");
-        const list = Array.isArray(data) ? data : [];
-        const urgent = list.filter(e => e.urgency === "CRITICAL" || e.urgency === "HIGH");
-        if (!urgent.length) { el.financialAlerts.hidden = true; return; }
-        const maxId = Math.max(...urgent.map(e => Number(e.id) || 0));
-        if (lastFinSeenId === 0) {
-            lastFinSeenId = maxId;
-            try { localStorage.setItem("bn_fin_seen", String(lastFinSeenId)); } catch { /* ignore */ }
-        } else if (maxId > lastFinSeenId && "Notification" in window && Notification.permission === "granted") {
-            for (const e of urgent) {
-                if (Number(e.id) > lastFinSeenId && e.urgency === "CRITICAL") {
-                    new Notification(e.headline || "Financial alert", { body: [e.ticker, e.company_name].filter(Boolean).join(" · ") });
-                }
-            }
-            lastFinSeenId = maxId;
-            try { localStorage.setItem("bn_fin_seen", String(lastFinSeenId)); } catch { /* ignore */ }
-        }
-        const notifyBtn = ("Notification" in window && Notification.permission === "default")
-            ? '<button class="btn btn-outline" type="button" id="finNotifyBtn">Enable notifications</button>' : "";
-        el.financialAlerts.innerHTML =
-            '<div class="financial-alerts-head"><h3>Financial alerts</h3>' + notifyBtn + "</div>" +
-            urgent.slice(0, 5).map(e =>
-                '<a class="financial-alert-item" href="' + esc(e.source_url || "#") + '" target="_blank" rel="noopener">' +
-                '<span class="financial-alert-text">' + esc(e.headline || "") + "</span>" +
-                '<span class="financial-alert-meta">' + esc(e.urgency || "") +
-                (e.ticker ? " · " + esc(e.ticker) : "") +
-                " · " + esc(e.source || "") +
-                " · " + esc(fmtIST(e.detected_at || e.published_at)) +
-                "</span></a>"
-            ).join("");
-        el.financialAlerts.hidden = false;
-    } catch { /* alerts are best-effort; feed still works */ }
-}
+/* ---------- Ops status ---------- */
 
 function setOpsView(open) {
     state.opsViewOpen = open;
@@ -1194,7 +1129,6 @@ function setOpsView(open) {
     if (el.opsView) el.opsView.hidden = !open;
     if (el.feed) el.feed.hidden = open;
     if (el.chipStrip) el.chipStrip.hidden = open;
-    if (el.financialAlerts && open) el.financialAlerts.hidden = true;
     if (el.myNotesBtn && open) el.myNotesBtn.setAttribute("aria-pressed", "false");
     if (el.opsBtn) el.opsBtn.setAttribute("aria-pressed", open ? "true" : "false");
     if (open) renderOps();
@@ -1229,83 +1163,6 @@ async function renderOps() {
 
 if (el.opsBtn) el.opsBtn.addEventListener("click", () => setOpsView(!state.opsViewOpen));
 if (el.opsBackBtn) el.opsBackBtn.addEventListener("click", () => setOpsView(false));
-if (el.financialAlerts) {
-    el.financialAlerts.addEventListener("click", e => {
-        if (e.target && e.target.id === "finNotifyBtn" && "Notification" in window) {
-            Notification.requestPermission().then(() => refreshFinancialAlerts());
-        }
-    });
-}
-
-/* ---------- Selection mode ---------- */
-function enterSelectMode() {
-    state.selectMode = true;
-    state.selectedIds = new Set();
-    el.selectBtn.hidden = true;
-    el.filtersBtn.hidden = true;
-    el.selectionBar.hidden = false;
-    el.selectionCount.textContent = "0";
-    document.body.classList.add("select-mode");
-    render();
-}
-
-function exitSelectMode() {
-    state.selectMode = false;
-    state.selectedIds = new Set();
-    el.selectBtn.hidden = false;
-    el.filtersBtn.hidden = false;
-    el.selectionBar.hidden = true;
-    document.body.classList.remove("select-mode");
-    render();
-}
-
-function toggleStorySelection(id) {
-    if (state.selectedIds.has(id)) state.selectedIds.delete(id);
-    else state.selectedIds.add(id);
-    updateSelectionBar();
-    renderCard(id);
-}
-
-function updateSelectionBar() {
-    const n = state.selectedIds.size;
-    el.selectionCount.textContent = String(n);
-    el.selSave.disabled = n === 0;
-    el.selShare.disabled = n === 0;
-    el.selCopy.disabled = n === 0;
-}
-
-function getSelectedStories() {
-    return state.stories.filter(s => state.selectedIds.has(s.id));
-}
-
-el.selectBtn.addEventListener("click", enterSelectMode);
-el.selCancel.addEventListener("click", exitSelectMode);
-
-el.selSave.addEventListener("click", () => {
-    const stories = getSelectedStories();
-    let saved = 0;
-    for (const s of stories) {
-        if (!state.bookmarks.has(s.id)) { toggleBookmark(s.id); saved++; }
-    }
-    toast("Saved", saved + " story" + (saved !== 1 ? "s" : "") + " saved");
-    exitSelectMode();
-});
-
-el.selShare.addEventListener("click", () => {
-    const stories = getSelectedStories();
-    const links = stories.map(s => s.source_url).join("\n");
-    if (navigator.share) { navigator.share({ title: stories.length + " stories", text: links }); return; }
-    try { navigator.clipboard.writeText(links); toast("Copied", links.length + " chars copied"); } catch { /* ignore */ }
-    exitSelectMode();
-});
-
-el.selCopy.addEventListener("click", () => {
-    const stories = getSelectedStories();
-    const links = stories.map(s => s.source_url).join("\n");
-    try { navigator.clipboard.writeText(links); toast("Copied", stories.length + " link" + (stories.length !== 1 ? "s" : "") + " copied"); } catch { /* ignore */ }
-    exitSelectMode();
-});
-
 /* ---------- Search ---------- */
 el.searchBox.addEventListener("input", () => {
     clearTimeout(debounceTimer);
@@ -1858,7 +1715,7 @@ if (el.newStoriesBtn) {
         el.newStoriesBtn.hidden = true;
         state.offset = 0;
         state.done = false;
-        if (el.feed) el.feed.scrollTop = 0;
+        if (el.feed) window.scrollTo(0, 0);
         fetchStories();
     });
 }
@@ -1939,24 +1796,6 @@ if (el.railTopics) {
         });
     }
 
-    // Saved view sort toggle (click result count to cycle sort)
-    if (el.resultCount) {
-        el.resultCount.style.cursor = "pointer";
-        el.resultCount.title = state.savedOnly ? ("Sort: " + state.savedSort) : "";
-        el.resultCount.addEventListener("click", () => {
-            if (!state.savedOnly) return;
-            state.savedSort = state.savedSort === "newest" ? "oldest" : "newest";
-            state.stories.sort((a, b) => {
-                const da = new Date(a.published_at || a.created_at || 0);
-                const db = new Date(b.published_at || b.created_at || 0);
-                return state.savedSort === "newest" ? db - da : da - db;
-            });
-            render();
-            el.resultCount.title = "Sort: " + state.savedSort;
-            toast("Saved sort", state.savedSort.charAt(0).toUpperCase() + state.savedSort.slice(1));
-        });
-    }
-
     // Bottom tab bar visibility (mobile only)
     function updateBottomTabVisibility() {
         if (el.bottomTabBar) {
@@ -1982,6 +1821,4 @@ if (el.railTopics) {
     fetchSources();
     fetchStories();
     setInterval(checkForNewStories, 60000);
-    refreshFinancialAlerts();
-    setInterval(refreshFinancialAlerts, 60000);
 })();

@@ -1557,7 +1557,7 @@ ok("plural merge turns chips and chip into one term; ss/us/is words stay whole",
 });
 
 /* ---------- KESTREL-55 COMMIT 1: height chain ---------- */
-ok("styles.css height chain constrains the feed scroller", () => {
+ok("styles.css uses page-level scrolling with a full-width feed", () => {
   const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
   const ruleBody = (selector) => {
     const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -1565,10 +1565,15 @@ ok("styles.css height chain constrains the feed scroller", () => {
     assert.ok(m, selector + " rule must exist");
     return m[2];
   };
-  assert.match(ruleBody("html"), /height:\s*100%/);
-  assert.match(ruleBody(".app-shell"), /height:\s*100vh/);
-  assert.match(ruleBody(".app-shell"), /height:\s*100dvh/);
-  assert.match(ruleBody(".feed"), /overflow-y:\s*auto/);
+  // Window is the single scroller: body/app-shell no longer lock height or
+  // hide overflow, and the feed is a full-width flow container (not a
+  // nested scroll region with its own visible scrollbar).
+  assert.match(ruleBody("body"), /overflow-x:\s*hidden/);
+  assert.doesNotMatch(ruleBody("body"), /overflow:\s*hidden/);
+  assert.match(ruleBody(".app-shell"), /min-height:\s*100dvh/);
+  assert.doesNotMatch(ruleBody(".feed"), /overflow-y:\s*auto/);
+  assert.doesNotMatch(ruleBody(".feed"), /max-width:/);
+  assert.match(ruleBody(".feed"), /width:\s*100%/);
 });
 
 /* ---------- KESTREL-55 COMMIT 2: rail navigation ---------- */
@@ -1657,7 +1662,7 @@ ok("mobile interaction styles: pass-through day pill, content-visibility cards, 
   };
   assert.match(ruleBody(".day-header"), /pointer-events:\s*none/);
   assert.match(ruleBody(".card"), /content-visibility:\s*auto/);
-  assert.match(ruleBody(".feed"), /touch-action:\s*pan-y/);
+  assert.doesNotMatch(ruleBody(".feed"), /overflow-y:\s*auto/);
   assert.match(css, /\.action-btn \{[^}]*min-height:\s*44px/);
   assert.match(css, /\.icon-btn \{[^}]*min-height:\s*44px/);
 });

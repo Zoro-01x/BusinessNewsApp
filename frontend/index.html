@@ -50,12 +50,10 @@
           <input type="search" id="searchBox" class="search-box" placeholder="Search news, topics, industries…" aria-label="Search" autocomplete="off" />
         </div>
         <button class="btn btn-outline" id="filtersBtn">Filters</button>
-        <button class="btn btn-outline" id="selectBtn" hidden>Select</button>
         <button class="btn btn-outline" id="myNotesBtn" aria-pressed="false">My Notes</button>
         <button class="btn btn-outline" id="opsBtn" aria-pressed="false">Status</button>
       </div>
       <div class="top-bar-right">
-        <span class="result-count" id="resultCount" role="status" aria-live="polite">0 stories</span>
         <div class="sort-control" id="sortControl" hidden>
           <button class="sort-btn sort-btn-active" id="sortNewest" data-sort="newest" aria-pressed="true">Newest first</button>
           <button class="sort-btn" id="sortOldest" data-sort="oldest" aria-pressed="false">Oldest first</button>
@@ -67,8 +65,6 @@
     <div class="chip-strip" id="chipStrip">
       <button class="chip chip-clear" id="clearFilters" hidden>Clear all</button>
     </div>
-
-    <div class="financial-alerts" id="financialAlerts" hidden></div>
 
     <button class="new-stories-btn" id="newStoriesBtn" hidden>↑ New stories</button>
 
@@ -161,17 +157,6 @@
   <div class="preview-body" id="previewBody"></div>
 </div>
 <div class="preview-backdrop" id="previewBackdrop" hidden></div>
-
-<!-- Selection bar (bottom, shown in selection mode) -->
-<div class="selection-bar" id="selectionBar" hidden>
-  <div class="selection-info"><span id="selectionCount">0</span> selected</div>
-  <div class="selection-actions">
-    <button class="sel-btn" id="selSave" type="button">Save</button>
-    <button class="sel-btn" id="selShare" type="button">Share</button>
-    <button class="sel-btn" id="selCopy" type="button">Copy links</button>
-    <button class="sel-btn sel-cancel" id="selCancel" type="button">Cancel</button>
-  </div>
-</div>
 
 <!-- Offline banner -->
 <div class="offline-banner" id="offlineBanner">
