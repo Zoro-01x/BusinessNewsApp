@@ -22,8 +22,8 @@ jobs:
         run: pip install -r requirements.txt
       - name: Backend tests
         run: python -m unittest discover -s backend/tests
-      # NOTE: root-level tests/ suite is excluded: it has pre-existing
-      # failures asserting UI removed in the redesign (see PR #2 report).
+      - name: Root tests
+        run: python -m unittest discover -s tests
 
   frontend:
     runs-on: ubuntu-latest
