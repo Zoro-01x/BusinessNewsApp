@@ -1395,3 +1395,6 @@ html, body { overscroll-behavior-y: auto; }
 @media (prefers-reduced-motion: reduce) {
   .sidenav { transition: none !important; }
 }
+
+/* The explicit backdrop element replaces the old pseudo-element overlay. */
+.filters[open]::before { display: none !important; }
