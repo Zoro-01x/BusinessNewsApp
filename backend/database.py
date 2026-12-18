@@ -541,20 +541,20 @@ def seed_sources_from_file(feeds_path: Path = DEFAULT_FEEDS_PATH) -> int:
     if not feeds_path.exists():
         return 0
     with db_connection() as conn:
-        added = 0
+        before = int(conn.execute("SELECT COUNT(*) FROM sources").fetchone()[0])
         for raw_line in feeds_path.read_text(encoding="utf-8").splitlines():
             line = raw_line.strip()
             if not line or line.startswith("#"):
                 continue
             parsed = urlsplit(line)
             website = f"{parsed.scheme}://{parsed.netloc}" if parsed.scheme and parsed.netloc else ""
-            cursor = conn.execute(
+            conn.execute(
                 "INSERT OR IGNORE INTO sources (name, website_url, rss_url, enabled) VALUES (?, ?, ?, 1)",
                 (_source_name_from_url(line), website, line),
             )
-            added += max(0, cursor.rowcount or 0)
+        after = int(conn.execute("SELECT COUNT(*) FROM sources").fetchone()[0])
         conn.commit()
-        return added
+        return max(0, after - before)
 
 
 def backfill_rss_taxonomy(conn) -> None:
