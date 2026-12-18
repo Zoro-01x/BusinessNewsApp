@@ -1743,22 +1743,22 @@ body.story-preview-open { overflow: hidden; }
   .topbar-actions .filters-backdrop:not([hidden]) { inset: 0; }
 }
 
-/* Neutral charcoal/slate dark palette; no red-tinted page wash. */
+/* Neutral monochrome dark palette: remove the blue tint and blue accents. */
 [data-theme="dark"] {
-  --color-primary: #6EA8C7;
-  --color-on-primary: #07131B;
-  --color-primary-text: #9BC8DF;
-  --color-secondary: #8AB6CC;
-  --color-accent: #6EA8C7;
-  --color-on-accent: #07131B;
-  --color-background: #0B1117;
-  --color-foreground: #E8EEF2;
-  --color-card: #131C23;
-  --color-card-foreground: #E8EEF2;
-  --color-muted: #1B2831;
-  --color-muted-foreground: #A0AFB9;
-  --color-border: #2B3A44;
-  --color-ring: #82BBD6;
+  --color-primary: #D4D4D8;
+  --color-on-primary: #111214;
+  --color-primary-text: #E4E4E7;
+  --color-secondary: #E4E4E7;
+  --color-accent: #D4D4D8;
+  --color-on-accent: #111214;
+  --color-background: #0B0D10;
+  --color-foreground: #ECEEF1;
+  --color-card: #15181D;
+  --color-card-foreground: #ECEEF1;
+  --color-muted: #20242A;
+  --color-muted-foreground: #A1A1AA;
+  --color-border: #30353D;
+  --color-ring: #A1A1AA;
 }
 
 
