@@ -1891,3 +1891,19 @@ ok("Notes is a focused view with a working return-to-feed empty state", () => {
   assert.match(app, /data-action="browse-feed"/);
   assert.match(app, /enterFeedView\(true\); render\(\); return/);
 });
+
+
+ok("desktop filters are anchored dropdowns without a page-dimming backdrop", () => {
+  const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(css, /@media \(min-width: 768px\)[\s\S]*?\.filters-body \{[\s\S]*?position: absolute !important/);
+  assert.match(css, /\.filters-backdrop,\s*\.filters-backdrop:not\(\[hidden\]\)\s*\{\s*display: none !important/);
+  assert.match(app, /window\.innerWidth >= 768 && !el\.filters\.contains\(event\.target\)/);
+  assert.match(app, /el\.filtersBackdrop\.hidden = !el\.filters\.open \|\| window\.innerWidth >= 768/);
+});
+
+ok("mobile filters retain their full-width bottom-sheet behavior", () => {
+  const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+  assert.match(css, /@media \(max-width: 767px\)[\s\S]*?inset: auto 0 0 !important/);
+  assert.match(css, /\.filters-backdrop:not\(\[hidden\]\) \{ inset: 0; z-index: 60; \}/);
+});
