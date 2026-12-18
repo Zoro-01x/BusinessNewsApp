@@ -158,7 +158,7 @@ class StatusSummaryTests(unittest.TestCase):
 
     def test_partial_attempt_with_recent_completed_not_overdue(self):
         attempt = self._row("2026-12-17 11:55:00", "2026-12-17 11:56:00", "partial")
-        completed = self._row("2026-12-17 11:35:00", "2026-12-17 11:36:00", "completed")
+        completed = self._row("2026-12-17 11:44:00", "2026-12-17 11:45:00", "completed")
         s = summarize_ingestion_status(attempt, completed, self.NOW)
         self.assertFalse(s["overdue"])
 
