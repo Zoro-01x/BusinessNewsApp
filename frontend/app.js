@@ -653,7 +653,7 @@ el.unreadToggle.addEventListener("click", () => {
   el.savedToggle.setAttribute("aria-pressed", String(state.savedOnly));
   el.topicList.querySelectorAll(".topic-btn").forEach((b) =>
     b.setAttribute("aria-current", String(!state.topic && !state.unreadOnly && !state.savedOnly && !b.dataset.topic)));
-  pushViewUrl(); render();
+  pushViewUrl(); fetchStories(true);
 });
 el.savedToggle.addEventListener("click", () => {
   state.savedOnly = !state.savedOnly;
