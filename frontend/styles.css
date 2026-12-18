@@ -1183,3 +1183,14 @@ html, body { overscroll-behavior-y: auto; }
 @media (min-width: 1024px) {
   .main { width: 100%; max-width: 1440px; margin-inline: auto; }
 }
+
+.preview-feedback {
+  margin: 0;
+  padding: 8px 12px;
+  color: var(--color-foreground);
+  background: var(--color-muted);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  font-size: var(--scale-14);
+}
+.preview-feedback[hidden] { display: none; }
