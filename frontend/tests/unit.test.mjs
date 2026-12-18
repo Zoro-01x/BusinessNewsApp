@@ -1783,7 +1783,7 @@ ok("story reader assets are versioned and the service worker rotates its app-she
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
   assert.match(html, /styles\.css\?v=14/);
   assert.match(html, /app\.js\?v=10/);
-  assert.match(sw, /const SHELL = "bn-shell-v8"/);
+  assert.match(sw, /const SHELL = "bn-shell-v9"/);
   assert.match(sw, /styles\.css\?v=14/);
   assert.match(sw, /app\.js\?v=10/);
 });
