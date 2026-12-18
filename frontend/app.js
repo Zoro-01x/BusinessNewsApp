@@ -79,10 +79,25 @@ function esc(v) {
     .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 function plural(n, one, many) { return n === 1 ? one : many; }
+function parseTimestamp(value) {
+  if (value instanceof Date) return value;
+  const s = String(value || "").trim();
+  if (!s) return null;
+  const d = new Date(/^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}$/.test(s)
+    ? s.replace(" ", "T") + "Z" : s);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+function fmtIST(value) {
+  const d = parseTimestamp(value);
+  if (!d) return "—";
+  return new Intl.DateTimeFormat("en-IN", {
+    timeZone: "Asia/Kolkata", day: "2-digit", month: "short", year: "numeric",
+    hour: "2-digit", minute: "2-digit", hour12: false,
+  }).format(d) + " IST";
+}
 function relativeTime(v) {
-  const s = String(v || "");
-  const d = new Date(s.includes("T") ? s : s.replace(" ", "T") + (s.includes("Z") ? "" : "Z"));
-  if (Number.isNaN(d.getTime())) return "";
+  const d = parseTimestamp(v);
+  if (!d) return "";
   const mins = Math.round((Date.now() - d.getTime()) / 60000);
   if (mins < 1) return "just now";
   if (mins < 60) return mins + " min ago";
@@ -90,7 +105,9 @@ function relativeTime(v) {
   if (h < 24) return h + " " + plural(h, "hour", "hours") + " ago";
   const days = Math.round(h / 24);
   if (days < 7) return days + " " + plural(days, "day", "days") + " ago";
-  return d.toLocaleDateString();
+  return new Intl.DateTimeFormat("en-IN", {
+    timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric",
+  }).format(d);
 }
 function debounce(fn, ms) { let t = null; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
 /* IST calendar days (Asia/Kolkata), not UTC or visitor-local dates:
@@ -837,7 +854,7 @@ window.matchMedia("(display-mode: standalone)").addEventListener("change", showI
 function dayKey(s) {
   const d = new Date(String(s.published_at || s.created_at || "").replace(" ", "T") + "Z");
   return Number.isNaN(d.getTime()) ? "" :
-    d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+    new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", month: "short", day: "numeric" }).format(d);
 }
 function renderGrouped(rows) {
   const groups = new Map();
