@@ -41,7 +41,7 @@ const el = { main: document.getElementById("main") };
   "navToggle", "sidenav", "navBackdrop", "searchForm", "searchInput", "searchClear", "feedFreshness", "filtersBackdrop",
   "themeToggle", "topicList", "unreadToggle", "savedToggle", "notesToggle",
   "financialToggle", "opsToggle", "feedbackToggle", "feedHeading", "status",
-  "feed", "feedEnd", "loadMore", "filters", "filtersClear", "filterCount",
+  "feed", "feedEnd", "loadMore", "feedTools", "toolbarControls", "filters", "filtersClear", "filterCount",
   "industryList", "sourceList", "dateRangeList", "sortNewest", "sortOldest",
   "notesView", "notesHeading", "notesList",
   "previewDialog", "previewClose", "previewMeta", "previewTitle", "previewImage",
@@ -314,6 +314,9 @@ function enterFeedView(scrollTop = false) {
   el.notesToggle.setAttribute("aria-pressed", "false");
   el.notesView.hidden = true;
   el.feed.hidden = false;
+  el.feedTools.hidden = false;
+  el.toolbarControls.hidden = false;
+  el.chipStrip.hidden = !el.chipStrip._chips?.length;
   syncBottomTabs();
   if (scrollTop) {
     window.scrollTo({ top: 0, behavior: "instant" });
@@ -353,7 +356,20 @@ function render() {
 function renderInner() {
   if (!state.facetsLoaded && !state.facetsError) loadFacets().catch(() => {});
   el.notesView.hidden = state.view !== "notes";
-  if (state.view === "notes") { renderNotes(); return; }
+  if (state.view === "notes") {
+    el.feedHeading.textContent = "My notes";
+    el.feed.hidden = true;
+    el.chipStrip.hidden = true;
+    el.feedTools.hidden = true;
+    el.toolbarControls.hidden = true;
+    el.feedEnd.hidden = true;
+    el.loadMore.hidden = true;
+    renderNotes();
+    return;
+  }
+  updateFeedHeading();
+  el.feedTools.hidden = false;
+  el.toolbarControls.hidden = false;
   el.feed.hidden = false;
 
   const rows = visibleStories();
@@ -455,7 +471,13 @@ function renderNotes() {
         <button class="card-action" type="button" data-action="delete-note" data-note-id="${esc(n.id)}">Delete</button>
       </div>
     </div>`;
-  }).join("") : '<p>No notes yet. Open a story and add one.</p>';
+  }).join("") : `
+    <div class="notes-empty">
+      <div class="notes-empty-icon" aria-hidden="true">✎</div>
+      <h3>No notes yet</h3>
+      <p>When a story gives you an idea, add a note from its reading view. Your notes will collect here.</p>
+      <button class="btn btn-primary" type="button" data-action="browse-feed">Browse stories</button>
+    </div>`;
 }
 
 /* ---------- share / copy ---------- */
@@ -785,6 +807,9 @@ el.topicList.addEventListener("click", (event) => {
   }
 });
 el.notesList.addEventListener("click", (e) => {
+  if (e.target.closest('[data-action="browse-feed"]')) {
+    enterFeedView(true); render(); return;
+  }
   const edit = e.target.closest('[data-action="edit-note"]');
   if (edit) {
     const note = state.notes.find((n) => String(n.id) === String(edit.dataset.noteId));
