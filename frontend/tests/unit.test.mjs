@@ -1911,7 +1911,7 @@ ok("mobile filters retain their full-width bottom-sheet behavior", () => {
 
 ok("story cards open the summary when the card surface is clicked", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
-  assert.match(app, /if \(!action\) \{ openPreview\(id\); return; \}/);
+  assert.match(app, /if \(!action\) \{ if \(e\.target\.closest\("a,button"\)\) return; openPreview\(id\); return; \}/);
   assert.match(app, /function summaryUnderLimit\(value, maxWords = 59\)/);
   assert.match(app, /summaryUnderLimit\(s\.summary_60\)/);
 });
