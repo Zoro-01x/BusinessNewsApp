@@ -455,10 +455,10 @@ function cardHTML(s) {
 }
 
 function updateFilterCount() {
-  const n = (state.topic ? 1 : 0) + state.industries.size + state.sources.size + (state.dateRange ? 1 : 0);
+  const n = (state.topic ? 1 : 0) + state.industries.size + state.sources.size + (state.dateRange ? 1 : 0) + (state.query ? 1 : 0);
   el.filterCount.hidden = n === 0;
   el.filterCount.textContent = String(n);
-  el.filtersClear.disabled = n === 0;
+  el.filtersClear.disabled = n === 0 && !state.savedOnly && !state.unreadOnly;
 }
 
 /* ---------- notes ---------- */
