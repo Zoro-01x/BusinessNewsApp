@@ -119,14 +119,14 @@ function dateRangeParams(range) {
   return { from: istDayKey(new Date(now.getTime() - daysBack * 86400000)), to: istDayKey(now) };
 }
 
-async function api(path, timeoutMs = 12000) {
+async function api(path, timeoutMs = 12000, fetchOptions = {}) {
   const url = API + path;
   /* Per-request controller: a shared one would abort an in-flight feed
      request whenever loadFacets() fires its own requests. */
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(new DOMException("Request timed out. Please retry.", "TimeoutError")), timeoutMs);
   try {
-    const r = await fetch(url, { signal: ctrl.signal, headers: { Accept: "application/json" } });
+    const r = await fetch(url, { ...fetchOptions, signal: ctrl.signal, headers: { Accept: "application/json" } });
     if (!r.ok) throw new Error("API " + r.status + " for " + path);
     const data = await r.json();
     if (path.startsWith("/stories?") && Array.isArray(data)) {
@@ -220,7 +220,7 @@ function chipHTML(kind, value, label, pressed) {
 function storyQuery() {
   const p = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(state.offset) });
   if (state.snapshotMaxId !== null) p.set("snapshot_max_id", String(state.snapshotMaxId));
-  p.set("_refresh", String(state.refreshNonce));
+  /* Cache keys stay stable; manual refresh opts out of the browser cache. */
   p.set("sort", state.sort);
   if (state.savedOnly) p.set("ids", [...state.saved].slice(-500).join(","));
   if (state.unreadOnly) p.set("exclude_ids", [...state.read].slice(-500).join(","));
@@ -247,7 +247,7 @@ function showShortQueryPrompt() {
   setStatus("Enter at least 2 characters to search");
 }
 
-async function fetchStories(reset) {
+async function fetchStories(reset, forceFresh = false) {
   if (reset && state.query.trim().length === 1) { showShortQueryPrompt(); writeUrl(); return; }
   if (state.loading && !reset) return;
   const mySeq = ++fetchSeq;
@@ -255,7 +255,7 @@ async function fetchStories(reset) {
   if (reset) { state.offset = 0; state.stories = []; state.done = false; renderSkeleton(); }
   setStatus(reset ? "Loading stories…" : "Loading more…");
   try {
-    const list = await api(storyQuery());
+    const list = await api(storyQuery(), 25000, forceFresh ? { cache: "no-cache" } : {});
     if (mySeq !== fetchSeq) return;
     if (Array.isArray(list) && list._snapshotMaxId != null && state.snapshotMaxId === null) {
       state.snapshotMaxId = list._snapshotMaxId;
@@ -269,6 +269,11 @@ async function fetchStories(reset) {
   } catch (e) {
     if (mySeq !== fetchSeq) return;
     if (e.name === "AbortError" || e.name === "TimeoutError") {
+      if (!state._retried) {
+        state._retried = true;
+        setTimeout(() => fetchStories(reset, forceFresh), 1200);
+        return;
+      }
       state.error = "The news request took too long. Check your connection and try again.";
       render(); return;
     }
@@ -333,12 +338,14 @@ function renderInner() {
     }
     el.feed.innerHTML = `<div class="state"><h3>Couldn't load stories</h3><p>${esc(state.error)}</p>
       <button class="btn btn-primary" type="button" data-action="retry">Try again</button></div>`;
+    renderChips();
     setStatus("Failed to load stories"); el.loadMore.hidden = true; el.feedEnd.hidden = true; return;
   }
   if (!rows.length) {
     el.feed.innerHTML = `<div class="state"><h3>No stories</h3>
       <p>Nothing matches the current filters${state.query ? " and search" : ""}.</p>
       <button class="btn btn-ghost" type="button" data-action="clear">Clear filters</button></div>`;
+    renderChips();
     setStatus("No stories match your filters"); el.loadMore.hidden = true; el.feedEnd.hidden = true; return;
   }
   el.feed.innerHTML = renderGrouped(rows);
@@ -410,10 +417,14 @@ function renderNotes() {
   const rows = [...state.notes].sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
   el.notesList.innerHTML = rows.length ? rows.map((n) => {
     const s = state.stories.find((x) => String(x.id) === String(n.storyId));
-    return `<div class="note-row">
+    return `<div class="note-row" data-note-id="${esc(n.id)}">
       <a href="#story-${esc(n.storyId)}" data-action="open-note" data-id="${esc(n.storyId)}">${esc(s ? s.headline : "Story " + n.storyId)}</a>
       <span>${esc(n.text)}</span>
       <time>${esc(relativeTime(n.createdAt))}</time>
+      <div class="note-actions">
+        <button class="card-action" type="button" data-action="edit-note" data-note-id="${esc(n.id)}">Edit</button>
+        <button class="card-action" type="button" data-action="delete-note" data-note-id="${esc(n.id)}">Delete</button>
+      </div>
     </div>`;
   }).join("") : '<p>No notes yet. Open a story and add one.</p>';
 }
@@ -452,8 +463,17 @@ function hideToast() { el.toast.hidden = true; toastUndoFn = null; }
 function findStory(id) { return state.stories.find((s) => String(s.id) === String(id)); }
 
 async function openPreview(id) {
-  const s = findStory(id);
-  if (!s) return;
+  let s = findStory(id);
+  if (!s) {
+    try {
+      s = await api("/stories/" + encodeURIComponent(id), 25000);
+      if (!s || String(s.id) !== String(id)) throw new Error("Story not found");
+      state.stories.push(s);
+    } catch {
+      toast("Could not load this story. It may have been removed or is no longer available.");
+      return;
+    }
+  }
   previewId = s.id;
   state.read.add(String(s.id)); saveSet("bn.read", state.read);
   el.previewMeta.textContent = [s.source_name, relativeTime(s.published_at || s.created_at)].filter(Boolean).join(" · ");
@@ -561,11 +581,12 @@ function setNav(open) {
   el.navToggle.setAttribute("aria-expanded", String(open));
   el.navToggle.setAttribute("aria-label", open ? "Close topics menu" : "Open topics menu");
   el.navBackdrop.hidden = !open;
-  /* Only lock the page on desktop. On mobile the drawer is an overlay and a
-     stuck body-lock is exactly the "page won't scroll" failure we saw. */
-  if (window.innerWidth >= 1024) document.body.style.overflow = open ? "hidden" : "";
-  else document.body.style.overflow = "";
+  document.body.style.overflow = window.innerWidth >= 1024 && open ? "hidden" : "";
 }
+window.addEventListener("resize", () => {
+  document.body.style.overflow =
+    window.innerWidth >= 1024 && el.navToggle.getAttribute("aria-expanded") === "true" ? "hidden" : "";
+});
 
 /* ---------- events ---------- */
 
@@ -699,6 +720,23 @@ el.topicList.addEventListener("click", (event) => {
   if (event.target.closest(".facet-retry")) { facetsPromise = null; state.facetsLoaded = false; loadFacets().catch(() => {}); }
 });
 el.notesList.addEventListener("click", (e) => {
+  const edit = e.target.closest('[data-action="edit-note"]');
+  if (edit) {
+    const note = state.notes.find((n) => String(n.id) === String(edit.dataset.noteId));
+    if (!note) return;
+    const updated = window.prompt("Edit note", note.text);
+    if (updated === null) return;
+    if (!updated.trim()) { toast("A note cannot be empty."); return; }
+    note.text = updated.trim(); saveNotes(); renderNotes(); return;
+  }
+  const remove = e.target.closest('[data-action="delete-note"]');
+  if (remove) {
+    if (!window.confirm("Delete this note?")) return;
+    state.notes = state.notes.filter((n) => String(n.id) !== String(remove.dataset.noteId));
+    saveNotes(); renderNotes();
+    if (previewId != null) renderPreviewNotes(previewId);
+    return;
+  }
   const a = e.target.closest('[data-action="open-note"]');
   if (!a) return;
   e.preventDefault();
@@ -709,8 +747,7 @@ el.notesList.addEventListener("click", (e) => {
 el.loadMore.addEventListener("click", () => fetchStories(false));
 el.refreshFeed.addEventListener("click", () => {
   state.snapshotMaxId = null;
-  state.refreshNonce = Date.now();
-  fetchStories(true);
+  fetchStories(true, true);
 });
 el.previewClose.addEventListener("click", () => el.previewDialog.close());
 el.previewSave.addEventListener("click", () => { if (previewId != null) toggleSave(previewId); });
@@ -916,7 +953,7 @@ el.logoReset.addEventListener("click", resetAll);
 
 function updateOffline() { el.offlineBanner.hidden = navigator.onLine; }
 window.addEventListener("offline", updateOffline);
-window.addEventListener("online", () => { updateOffline(); fetchStories(true); });
+window.addEventListener("online", () => { updateOffline(); fetchStories(true, true); });
 el.offlineRetry.addEventListener("click", () => fetchStories(true));
 updateOffline();
 
