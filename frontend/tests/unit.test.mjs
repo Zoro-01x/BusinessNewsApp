@@ -1879,3 +1879,15 @@ ok("manual refresh is replaced with automatic feed freshness and polling", () =>
   assert.match(app, /setInterval\(refreshLatestInBackground, 2 \* 60 \* 1000\)/);
   assert.match(app, /state\.stories = fresh\.concat\(state\.stories\)/);
 });
+
+
+ok("Notes is a focused view with a working return-to-feed empty state", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  assert.match(html, /id="feedTools"/);
+  assert.match(html, /id="toolbarControls"/);
+  assert.match(app, /el\.feedTools\.hidden = true/);
+  assert.match(app, /el\.toolbarControls\.hidden = true/);
+  assert.match(app, /data-action="browse-feed"/);
+  assert.match(app, /enterFeedView\(true\); render\(\); return/);
+});
