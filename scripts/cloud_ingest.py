@@ -53,13 +53,13 @@ def main() -> int:
         init_app_db()
     with db_connection() as conn:
         ensure_ingestion_jobs(conn)
-        cur = conn.execute(
-            "INSERT INTO ingestion_jobs (started_at, status) VALUES (datetime('now'), 'running')"
-        )
-        job_id = cur.lastrowid
+        job_row = conn.execute(
+            "INSERT INTO ingestion_jobs (started_at, status) VALUES (datetime('now'), 'running') RETURNING id"
+        ).fetchone()
+        job_id = job_row[0] if job_row is not None else None
         conn.commit()
     try:
-        poll_once(job_id=job_id)
+        poll_once(job_id=job_id, run_maintenance=False)
     except Exception as exc:
         with db_connection() as conn:
             _finish_job(conn, job_id, status_override="failed", error_details=str(exc)[:500])
