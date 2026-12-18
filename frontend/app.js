@@ -34,6 +34,7 @@ const state = {
 let searchTimer = null;
 let fetchSeq = 0;
 let previewId = null;
+let pendingStoryId = null;
 let facetsPromise = null;
 
 const el = { main: document.getElementById("main") };
@@ -41,7 +42,7 @@ const el = { main: document.getElementById("main") };
   "navToggle", "sidenav", "navBackdrop", "searchForm", "searchInput", "searchClear", "feedFreshness", "filtersBackdrop",
   "themeToggle", "topicList", "unreadToggle", "savedToggle", "notesToggle",
   "financialToggle", "opsToggle", "feedbackToggle", "feedHeading", "status",
-  "feed", "feedEnd", "loadMore", "feedTools", "toolbarControls", "filters", "filtersClear", "filterCount",
+  "feed", "feedEnd", "loadMore", "feedFoot", "feedTools", "toolbarControls", "filters", "filtersClear", "filterClose", "filterCount",
   "industryList", "sourceList", "dateRangeList", "sortNewest", "sortOldest",
   "notesView", "notesHeading", "notesList",
   "previewDialog", "previewClose", "previewMeta", "previewTitle", "previewImage",
@@ -144,6 +145,7 @@ async function api(path, timeoutMs = 12000, fetchOptions = {}) {
 
 function readUrl() {
   const p = new URLSearchParams(location.search);
+  pendingStoryId = p.get("story");
   state.query = (p.get("q") || "").slice(0, 100);
   state.topic = p.get("topic") || null;
   state.industries = new Set((p.get("ind") || "").split(",").filter(Boolean));
@@ -160,6 +162,7 @@ function readUrl() {
 }
 function writeUrl() {
   const p = new URLSearchParams();
+  if (pendingStoryId) p.set("story", pendingStoryId);
   if (state.query) p.set("q", state.query.slice(0, 100));
   if (state.topic) p.set("topic", state.topic);
   if (state.industries.size) p.set("ind", [...state.industries].join(","));
@@ -173,6 +176,7 @@ function writeUrl() {
 }
 function pushViewUrl() {
   const p = new URLSearchParams();
+  if (pendingStoryId) p.set("story", pendingStoryId);
   if (state.query) p.set("q", state.query);
   if (state.topic) p.set("topic", state.topic);
   if (state.industries.size) p.set("ind", [...state.industries].join(","));
@@ -219,8 +223,8 @@ function chipHTML(kind, value, label, pressed) {
 
 /* ---------- data ---------- */
 
-function storyQuery() {
-  const p = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(state.offset) });
+function storyQuery(limit = PAGE_SIZE) {
+  const p = new URLSearchParams({ limit: String(limit), offset: String(limit === PAGE_SIZE ? state.offset : 0) });
   if (state.snapshotMaxId !== null) p.set("snapshot_max_id", String(state.snapshotMaxId));
   /* Cache keys stay stable; manual refresh opts out of the browser cache. */
   p.set("sort", state.sort);
@@ -305,9 +309,9 @@ function setStatus(t) { el.status.textContent = t; }
 let lastFeedUpdate = null;
 function updateFeedFreshness() {
   if (!lastFeedUpdate) { el.feedFreshness.textContent = "Checking for new stories automatically"; return; }
-  const age = Math.max(0, Math.floor((Date.now() - lastFeedUpdate) / 60000));
-  const label = age < 1 ? "just now" : age < 60 ? age + " min ago" : Math.floor(age / 60) + " hr ago";
-  el.feedFreshness.textContent = "Checked " + label + " · auto-checks every 2 min";
+  const age = Math.max(0, Math.floor((Date.now() - lastFeedUpdate) / 1000));
+  const label = age < 5 ? "just now" : age < 60 ? age + " sec ago" : Math.floor(age / 60) + " min ago";
+  el.feedFreshness.textContent = "Live · checked " + label;
 }
 function enterFeedView(scrollTop = false) {
   state.view = "feed";
@@ -315,6 +319,7 @@ function enterFeedView(scrollTop = false) {
   el.notesView.hidden = true;
   el.feed.hidden = false;
   el.feedTools.hidden = false;
+  el.feedFoot.hidden = false;
   el.toolbarControls.hidden = false;
   el.chipStrip.hidden = !el.chipStrip._chips?.length;
   syncBottomTabs();
@@ -364,6 +369,7 @@ function renderInner() {
     el.toolbarControls.hidden = true;
     el.feedEnd.hidden = true;
     el.loadMore.hidden = true;
+    el.feedFoot.hidden = true;
     renderNotes();
     return;
   }
@@ -402,6 +408,19 @@ function renderInner() {
   if (state.done) el.feedEnd.textContent = "You're up to date.";
 }
 
+function summaryUnderLimit(value, maxWords = 59) {
+  const words = String(value || "").trim().split(/\s+/).filter(Boolean);
+  if (words.length <= maxWords) return words.join(" ");
+  const limited = words.slice(0, maxWords);
+  let sentenceEnd = -1;
+  limited.forEach((word, index) => { if (/[.!?][”"')\]]?$/.test(word)) sentenceEnd = index; });
+  return (sentenceEnd >= 0 ? limited.slice(0, sentenceEnd + 1) : limited).join(" ").replace(/[,:;\s]+$/, "") + "…";
+}
+function storyPermalink(story) {
+  const url = new URL(location.pathname, location.origin);
+  url.searchParams.set("story", String(story.id));
+  return url.toString();
+}
 function cardHTML(s) {
   const isRead = state.read.has(s.id);
   const isSaved = state.saved.has(s.id);
@@ -419,16 +438,16 @@ function cardHTML(s) {
   const actions = `
         <div class="card-actions">
           <button class="card-action" type="button" data-action="preview">Read</button>
-          <button class="card-action" type="button" data-action="save" aria-pressed="${isSaved ? "true" : "false"}">${isSaved ? "Saved" : "Save"}</button>
+          <button class="card-action save-action ${isSaved ? "is-saved" : ""}" type="button" data-action="save" aria-pressed="${isSaved ? "true" : "false"}">${isSaved ? '<span aria-hidden="true">✓</span> Saved to list' : '<span aria-hidden="true">＋</span> Save'}</button>
           <button class="card-action" type="button" data-action="share">Share</button>
           <a class="card-action" href="${esc(s.source_url || "#")}" target="_blank" rel="noopener noreferrer">Original</a>
         </div>`;
   return `
-    <article class="card" data-id="${esc(s.id)}" data-read="${isRead ? "true" : "false"}">
+    <article class="card" data-id="${esc(s.id)}" data-read="${isRead ? "true" : "false"}" tabindex="0" aria-label="Open summary: ${title}">
       <div class="card-body">
         <div class="card-meta">${meta}</div>
         <h3 class="card-headline"><a href="#story-${esc(s.id)}" data-action="preview">${title}</a></h3>
-        ${s.summary_60 ? `<p class="card-excerpt">${esc(s.summary_60)}</p>` : ""}
+        ${s.summary_60 ? `<p class="card-excerpt">${esc(summaryUnderLimit(s.summary_60))}</p>` : ""}
         ${actions}
       </div>
       ${image}
@@ -439,6 +458,7 @@ function updateFilterCount() {
   const n = (state.topic ? 1 : 0) + state.industries.size + state.sources.size + (state.dateRange ? 1 : 0);
   el.filterCount.hidden = n === 0;
   el.filterCount.textContent = String(n);
+  el.filtersClear.disabled = n === 0;
 }
 
 /* ---------- notes ---------- */
@@ -485,7 +505,7 @@ function renderNotes() {
 async function shareStories(list, inPreview = false) {
   if (!list.length) return;
   const text = list.map((s) => s.headline).join("\n");
-  const url = list[0].source_url || location.href;
+  const url = storyPermalink(list[0]);
   if (navigator.share) {
     try {
       await navigator.share({ title: list[0].headline, text, url });
@@ -493,7 +513,7 @@ async function shareStories(list, inPreview = false) {
       return;
     } catch (error) { if (error && error.name === "AbortError") return; }
   }
-  const copied = await copyText(list.map((s) => s.source_url || location.href).join("\n"));
+  const copied = await copyText(list.map((s) => storyPermalink(s)).join("\n"));
   const message = copied ? "Link copied to clipboard." : "Could not copy link. Check clipboard permissions.";
   if (inPreview) showPreviewFeedback(message); else toast(message);
 }
@@ -537,10 +557,12 @@ async function openPreview(id) {
   state.read.add(String(s.id)); saveSet("bn.read", state.read);
   el.previewMeta.textContent = [s.source_name, relativeTime(s.published_at || s.created_at)].filter(Boolean).join(" · ");
   el.previewTitle.textContent = s.headline || "Untitled";
-  el.previewSummary.textContent = s.summary_60 || "No summary available.";
+  el.previewSummary.textContent = summaryUnderLimit(s.summary_60 || "Summary unavailable.", 59);
   el.previewOpen.href = s.source_url || "#";
-  el.previewSave.setAttribute("aria-pressed", state.saved.has(s.id) ? "true" : "false");
-  el.previewSave.textContent = state.saved.has(s.id) ? "Saved" : "Save";
+  el.previewOpen.textContent = "Read the full article on " + (s.source_name || "the publisher") + " ↗";
+  el.previewSave.setAttribute("aria-pressed", state.saved.has(String(s.id)) ? "true" : "false");
+  el.previewSave.classList.toggle("is-saved", state.saved.has(String(s.id)));
+  el.previewSave.textContent = state.saved.has(String(s.id)) ? "✓ Saved to reading list" : "＋ Save to reading list";
   el.previewWhy.hidden = true; el.previewBody.hidden = true; el.previewImage.hidden = true;
   el.previewFeedback.hidden = true; el.previewFeedback.textContent = "";
   renderPreviewNotes(s.id);
@@ -550,11 +572,8 @@ async function openPreview(id) {
   }
   el.previewDialog.showModal();
   markRead(id);
-  try {
-    const d = await api("/stories/" + encodeURIComponent(s.id));
-    if (d.why_it_matters) { el.previewWhyText.textContent = d.why_it_matters; el.previewWhy.hidden = false; }
-    if (d.content) { el.previewBodyText.textContent = d.content; el.previewBody.hidden = false; }
-  } catch { /* enhancement only */ }
+  /* Keep the in-app reader focused: the brief and publisher link are the reading experience.
+     Full scraped article text is deliberately not inserted into the modal. */
 }
 function markRead(id) {
   const card = el.feed.querySelector('.card[data-id="' + CSS.escape(String(id)) + '"]');
@@ -562,11 +581,15 @@ function markRead(id) {
 }
 function toggleSave(id) {
   id = String(id);
-  if (state.saved.has(id)) state.saved.delete(id); else state.saved.add(id);
+  const wasSaved = state.saved.has(id);
+  if (wasSaved) state.saved.delete(id); else state.saved.add(id);
   saveSet("bn.saved", state.saved);
   render();
-  el.previewSave.setAttribute("aria-pressed", state.saved.has(id) ? "true" : "false");
-  el.previewSave.textContent = state.saved.has(id) ? "Saved" : "Save";
+  const saved = state.saved.has(id);
+  el.previewSave.setAttribute("aria-pressed", saved ? "true" : "false");
+  el.previewSave.classList.toggle("is-saved", saved);
+  el.previewSave.textContent = saved ? "✓ Saved to reading list" : "＋ Save to reading list";
+  toast(saved ? "Added to your reading list." : "Removed from your reading list.");
 }
 
 /* ---------- panels: financial / ops / feedback ---------- */
@@ -669,6 +692,7 @@ el.filters.addEventListener("toggle", () => {
   el.filtersBackdrop.hidden = !el.filters.open || window.innerWidth >= 768;
 });
 el.filtersBackdrop.addEventListener("click", () => { el.filters.open = false; });
+el.filterClose.addEventListener("click", () => { el.filters.open = false; el.filters.querySelector("summary")?.focus(); });
 document.addEventListener("pointerdown", (event) => {
   if (el.filters.open && window.innerWidth >= 768 && !el.filters.contains(event.target)) {
     el.filters.open = false;
@@ -692,7 +716,9 @@ el.topicList.addEventListener("click", (e) => {
   updateFeedHeading();
   pushViewUrl();
   setNav(false);
-  fetchStories(true);
+  fetchStories(true).then(() => {
+  if (pendingStoryId) { const id = pendingStoryId; pendingStoryId = null; openPreview(id); }
+});
 });
 
 el.industryList.addEventListener("click", (e) => toggleChip(e, state.industries));
@@ -801,7 +827,7 @@ el.feed.addEventListener("click", (e) => {
   if (!card) return;
   const id = card.dataset.id;
   const action = e.target.closest("[data-action]");
-  if (!action) return;
+  if (!action) { openPreview(id); return; }
   const act = action.dataset.action;
   if (act === "preview") { e.preventDefault(); openPreview(id); }
   else if (act === "save") toggleSave(id);
@@ -849,7 +875,7 @@ el.previewShare.addEventListener("click", () => { const s = findStory(previewId)
 el.previewCopy.addEventListener("click", async () => {
   const s = findStory(previewId);
   if (!s) return;
-  showPreviewFeedback(await copyText(s.source_url || location.href) ? "Link copied to clipboard." : "Could not copy link. Check clipboard permissions.");
+  showPreviewFeedback(await copyText(storyPermalink(s)) ? "Link copied to clipboard." : "Could not copy link. Check clipboard permissions.");
 });
 el.previewDialog.addEventListener("close", () => render());
 [el.previewDialog, el.financialDialog, el.opsDialog, el.feedbackDialog, el.installDialog]
@@ -1107,7 +1133,7 @@ async function refreshLatestInBackground() {
   const seq = fetchSeq;
   const previousOffset = state.offset, previousSnapshot = state.snapshotMaxId;
   state.offset = 0; state.snapshotMaxId = null;
-  const path = storyQuery();
+  const path = storyQuery(20);
   state.offset = previousOffset; state.snapshotMaxId = previousSnapshot;
   const anchor = cards().find((card) => card.getBoundingClientRect().bottom > 0);
   const anchorId = anchor?.dataset.id;
@@ -1131,7 +1157,7 @@ async function refreshLatestInBackground() {
     lastFeedUpdate = Date.now(); updateFeedFreshness();
   } catch { /* Retry silently on the next cycle. */ }
 }
-setInterval(refreshLatestInBackground, 2 * 60 * 1000);
+setInterval(refreshLatestInBackground, 15 * 1000);
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") refreshLatestInBackground();
 });
