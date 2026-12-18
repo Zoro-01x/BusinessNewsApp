@@ -17,10 +17,10 @@ _logger = logging.getLogger("businessnewsapp.poller")
 def poll_interval_seconds() -> int:
     """Return the configured RSS polling interval in seconds (minimum 60s)."""
     try:
-        minutes = int(get_section("ingestion").get("poll_interval_minutes", 10))
+        minutes = int(get_section("ingestion").get("poll_interval_minutes", 5))
         return max(60, minutes * 60)
     except (TypeError, ValueError):
-        return 600
+        return 300
 
 
 def retention_days() -> int:
