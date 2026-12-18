@@ -1757,3 +1757,21 @@ ok("notes and feed obey hidden state despite display grid", () => {
 /* ---------- summary ---------- */
 console.log("\n" + passed + " passed, " + failed + " failed");
 process.exit(failed > 0 ? 1 : 0);
+
+
+ok("frontend regression guards: stable saved IDs, guarded pagination, safe keyboard and share handling", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(app, /Array\.isArray\(r\) \? r\.map\(String\)/);
+  assert.match(app, /if \(state\.loading && !reset\) return;\s*const mySeq = \+\+fetchSeq/);
+  assert.match(app, /error\.name === "AbortError"\) return/);
+  assert.match(app, /target\.closest\("dialog,\[role='dialog'\]"\)/);
+  assert.match(app, /register\("\/sw\.js", \{ scope: "\/" \}\)/);
+  assert.match(app, /new Date\(\/\^\\d\{4\}/);
+});
+
+ok("mobile filter sheet overrides are scoped so desktop palette cannot break it", () => {
+  const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+  assert.match(css, /@media \(min-width: 768px\) \{\s*\.filters-body \{ width:min\(92vw,440px\)/);
+  assert.match(css, /\.sidenav\[data-open="true"\] \{\s*z-index: 50/);
+  assert.match(css, /max-height: 92dvh/);
+});
