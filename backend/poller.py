@@ -70,8 +70,8 @@ def backfill_missing_content(limit: int = 50) -> int:
     return filled
 
 
-def poll_once(job_id=None) -> None:
-    """Run one ingestion cycle across enabled sources, then fill missing summaries."""
+def poll_once(job_id=None, run_maintenance: bool = True) -> None:
+    """Ingest enabled sources; optionally run slower content/summary maintenance."""
     try:
         with db_connection() as conn:
             removed = prune_old_stories(conn, retention_days=retention_days())
@@ -95,6 +95,10 @@ def poll_once(job_id=None) -> None:
             )
         except Exception as exc:
             _logger.warning("[poller] %s failed: %s", source["name"], exc)
+
+    if not run_maintenance:
+        _logger.info("[poller] skipped slow content and summary maintenance in scheduled hot path")
+        return
 
     try:
         filled = backfill_missing_content()
