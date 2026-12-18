@@ -33,6 +33,7 @@ const state = {
 let searchTimer = null;
 let fetchSeq = 0;
 let previewId = null;
+let facetsPromise = null;
 
 const el = {};
 [
@@ -118,12 +119,12 @@ function dateRangeParams(range) {
   return { from: istDayKey(new Date(now.getTime() - daysBack * 86400000)), to: istDayKey(now) };
 }
 
-async function api(path) {
+async function api(path, timeoutMs = 12000) {
   const url = API + path;
   /* Per-request controller: a shared one would abort an in-flight feed
      request whenever loadFacets() fires its own requests. */
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(new Error("request timed out (8s)")), 8000);
+  const timer = setTimeout(() => ctrl.abort(new DOMException("Request timed out. Please retry.", "TimeoutError")), timeoutMs);
   try {
     const r = await fetch(url, { signal: ctrl.signal, headers: { Accept: "application/json" } });
     if (!r.ok) throw new Error("API " + r.status + " for " + path);
@@ -185,29 +186,28 @@ function pushViewUrl() {
 /* ---------- facets ---------- */
 
 async function loadFacets() {
-  const [cats, inds, srcs] = await Promise.all([api("/categories"), api("/industries"), api("/sources")]);
-  const topics = [{ slug: null, name: "All topics" }, ...(cats || []).filter((t) =>
-    t && t.slug !== "uncategorized" && String(t.name || "").toLowerCase() !== "uncategorized")];
-  el.topicList.innerHTML = topics.map((t) => `
-    <li><button class="topic-btn" type="button" data-topic="${esc(t.slug || "")}"
-        aria-current="${state.topic === t.slug ? "true" : "false"}">
-      <span>${esc(t.name)}</span>
-    </button></li>`).join("");
-  /* Keep the filter wall short: top industries by story count, then the rest
-     behind a "More" disclosure. Sources stay a compact select-like chip row. */
-  const sorted = [...(inds || [])].sort((a, b) => (b.story_count || 0) - (a.story_count || 0));
-  const top = sorted.slice(0, 8);
-  const rest = sorted.slice(8);
-  el.industryList.innerHTML =
-    top.map((i) => chipHTML("industry", i.slug, i.name, state.industries.has(i.slug))).join("") +
-    (rest.length ? `<details class="chip-more"><summary>More (${rest.length})</summary><div class="chip-row">${
-      rest.map((i) => chipHTML("industry", i.slug, i.name, state.industries.has(i.slug))).join("")
-    }</div></details>` : "");
-  el.sourceList.innerHTML = (srcs || []).map((s) => chipHTML("source", s.name, s.name, state.sources.has(s.name))).join("");
-  el.dateRangeList.querySelectorAll(".chip").forEach((c) =>
-    c.setAttribute("aria-pressed", String(c.dataset.range === state.dateRange)));
-  state.facetsLoaded = true;
-  updateFilterCount();
+  if (state.facetsLoaded) return;
+  if (facetsPromise) return facetsPromise;
+  facetsPromise = (async () => {
+    el.topicList.innerHTML = '<li class="facet-loading">Loading topics…</li>';
+    const cats = await api("/categories", 12000);
+    const topics = [{ slug: null, name: "All topics" }, ...(cats || []).filter((t) =>
+      t && t.slug !== "uncategorized" && String(t.name || "").toLowerCase() !== "uncategorized")];
+    el.topicList.innerHTML = topics.map((t) => `<li><button class="topic-btn" type="button" data-topic="${esc(t.slug || "")}" aria-current="${state.topic === t.slug ? "true" : "false"}"><span>${esc(t.name)}</span></button></li>`).join("");
+    const [inds, srcs] = await Promise.all([api("/industries"), api("/sources")]);
+    const sorted = [...(inds || [])].sort((a, b) => (b.story_count || 0) - (a.story_count || 0));
+    const top = sorted.slice(0, 8), rest = sorted.slice(8);
+    el.industryList.innerHTML = top.map((i) => chipHTML("industry", i.slug, i.name, state.industries.has(i.slug))).join("") +
+      (rest.length ? `<details class="chip-more"><summary>More (${rest.length})</summary><div class="chip-row">${rest.map((i) => chipHTML("industry", i.slug, i.name, state.industries.has(i.slug))).join("")}</div></details>` : "");
+    el.sourceList.innerHTML = (srcs || []).map((s) => chipHTML("source", s.name, s.name, state.sources.has(s.name))).join("");
+    el.dateRangeList.querySelectorAll(".chip").forEach((c) => c.setAttribute("aria-pressed", String(c.dataset.range === state.dateRange)));
+    state.facetsLoaded = true; updateFilterCount();
+  })().catch((error) => {
+    facetsPromise = null;
+    el.topicList.innerHTML = '<li class="facet-loading">Topics unavailable. <button type="button" class="facet-retry">Retry</button></li>';
+    throw error;
+  }).finally(() => { if (state.facetsLoaded) facetsPromise = null; });
+  return facetsPromise;
 }
 function chipHTML(kind, value, label, pressed) {
   return `<button class="chip" type="button" data-kind="${kind}" data-value="${esc(value)}"
@@ -264,7 +264,10 @@ async function fetchStories(reset) {
     render(); writeUrl();
   } catch (e) {
     if (mySeq !== fetchSeq) return;
-    if (e.name === "AbortError") return;
+    if (e.name === "AbortError" || e.name === "TimeoutError") {
+      state.error = "The news request took too long. Check your connection and try again.";
+      render(); return;
+    }
     if (reset && !state._retried) {
       state._retried = true;
       setTimeout(() => fetchStories(true), 1200);
@@ -274,28 +277,13 @@ async function fetchStories(reset) {
   } finally { if (mySeq === fetchSeq) state.loading = false; }
 }
 
-function storyHaystack(s) {
-  return ((s.headline || "") + " " + (s.summary_60 || "") + " " + (s.source_name || "")).toLowerCase();
-}
-
 function visibleStories() {
   let rows = state.stories.filter((s) => {
     if (state.unreadOnly && state.read.has(s.id)) return false;
     if (state.savedOnly && !state.saved.has(s.id)) return false;
     return true;
   });
-  /* Multi-word search: the API matches ANY word (OR) but ranks all-words
-     first. Show only stories containing EVERY word when any exist on this
-     page, so "india economy" never shows economy-only stories. Falls back
-     to the OR list when the page has no full match. */
-  const tokens = state.query.trim().split(/\s+/).filter(Boolean);
-  if (tokens.length > 1) {
-    const full = rows.filter((s) => {
-      const hay = storyHaystack(s);
-      return tokens.every((t) => hay.includes(t.toLowerCase()));
-    });
-    if (full.length) rows = full;
-  }
+  // The API enforces AND semantics across all search terms.
   return sortStories(rows);
 }
 
@@ -407,6 +395,7 @@ function renderPreviewNotes(id) {
 }
 function renderNotes() {
   el.feed.hidden = true;
+  el.notesView.hidden = false;
   const rows = [...state.notes].sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
   el.notesList.innerHTML = rows.length ? rows.map((n) => {
     const s = state.stories.find((x) => String(x.id) === String(n.storyId));
@@ -490,7 +479,7 @@ async function openFinancial() {
   el.financialDialog.showModal();
   el.financialList.innerHTML = '<p>Loading…</p>';
   try {
-    const d = await api("/financial-events?limit=20");
+    const d = await api("/financial-events?limit=20", 25000);
     const rows = Array.isArray(d) ? d : (d.events || d.items || []);
     el.financialList.innerHTML = rows.length ? rows.map((e) => `
       <div class="event-row">
@@ -498,8 +487,12 @@ async function openFinancial() {
           ${e.urgency ? `<span class="urgency-${esc(e.urgency)}"> · ${esc(e.urgency)}</span>` : ""}</span>
         <span>${esc(relativeTime(e.detected_at || e.created_at))}</span>
       </div>`).join("") : "<p>No financial events.</p>";
-  } catch (e) { el.financialList.innerHTML = "<p>" + esc(e.message) + "</p>"; }
+  } catch (e) {
+    const message = e.name === "TimeoutError" ? "Financial events are taking longer than expected. Your news feed is unaffected." : (e.message || "Could not load financial events.");
+    el.financialList.innerHTML = `<div class="state"><p>${esc(message)}</p><button class="btn btn-primary" type="button" data-financial-retry>Try again</button></div>`;
+  }
 }
+el.financialList.addEventListener("click", (event) => { if (event.target.closest("[data-financial-retry]")) openFinancial(); });
 async function openOps() {
   el.opsDialog.showModal();
   el.opsList.innerHTML = '<p>Loading…</p>';
@@ -565,6 +558,10 @@ el.navBackdrop.addEventListener("click", () => setNav(false));
 if (el.railClose) el.railClose.addEventListener("click", () => { setNav(false); el.navToggle.focus(); });
 el.themeToggle.addEventListener("click", () =>
   applyTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark"));
+document.addEventListener("pointerdown", (event) => { if (el.filters.open && !el.filters.contains(event.target)) el.filters.open = false; });
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && el.filters.open) { el.filters.open = false; el.filters.querySelector("summary")?.focus(); }
+});
 
 el.topicList.addEventListener("click", (e) => {
   const btn = e.target.closest(".topic-btn");
@@ -681,6 +678,9 @@ el.feed.addEventListener("click", (e) => {
   else if (act === "share") { const s = findStory(id); if (s) shareStories([s]); }
 });
 
+el.topicList.addEventListener("click", (event) => {
+  if (event.target.closest(".facet-retry")) { facetsPromise = null; state.facetsLoaded = false; loadFacets().catch(() => {}); }
+});
 el.notesList.addEventListener("click", (e) => {
   const a = e.target.closest('[data-action="open-note"]');
   if (!a) return;
