@@ -644,7 +644,9 @@ el.navBackdrop.addEventListener("click", () => setNav(false));
 if (el.railClose) el.railClose.addEventListener("click", () => { setNav(false); el.navToggle.focus(); });
 el.themeToggle.addEventListener("click", () =>
   applyTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark"));
-document.addEventListener("pointerdown", (event) => { if (el.filters.open && !el.filters.contains(event.target)) el.filters.open = false; });
+document.addEventListener("pointerdown", (event) => {
+  if (el.filters.open && (event.target === el.filters || !el.filters.contains(event.target))) el.filters.open = false;
+});
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && el.filters.open) { el.filters.open = false; el.filters.querySelector("summary")?.focus(); }
 });
