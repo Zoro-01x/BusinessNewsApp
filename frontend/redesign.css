@@ -68,7 +68,7 @@ button, a, summary { -webkit-tap-highlight-color: transparent; }
   letter-spacing: -.055em; cursor: pointer;
 }
 .wordmark-btn span { color: var(--color-primary); }
-.nav-toggle { width: 42px; height: 42px; border-radius: 13px; }
+.nav-toggle { width: 44px; height: 44px; border-radius: 13px; }
 .search {
   display: flex; align-items: center; gap: 10px;
   width: min(100%, 560px); min-width: 150px; height: 44px;
@@ -88,7 +88,7 @@ button, a, summary { -webkit-tap-highlight-color: transparent; }
   background: transparent; color: var(--color-foreground); font-size: 14px;
 }
 .search input::placeholder { color: var(--color-muted-foreground); opacity: .9; }
-.search-clear { width: 30px; height: 30px; }
+.search-clear { width: 44px; height: 44px; }
 .topbar-actions { gap: 14px; }
 .topbar-actions .feed-freshness {
   display: inline-flex; align-items: center; gap: 8px;
@@ -120,7 +120,7 @@ button, a, summary { -webkit-tap-highlight-color: transparent; }
 .rail-heading { font-size: 12px; font-weight: 700; letter-spacing: .13em; text-transform: uppercase; color: var(--color-muted-foreground); }
 .topic-list { gap: 4px; margin-top: 18px; }
 .topic-btn {
-  width: 100%; min-height: 42px; padding: 9px 12px; border-radius: 10px;
+  .width: 100%; min-height: 44px; padding: 9px 12px; border-radius: 10px;
   color: var(--color-muted-foreground); font-size: 14px; text-align: left;
 }
 .topic-btn:hover { background: var(--color-muted); color: var(--color-foreground); }
