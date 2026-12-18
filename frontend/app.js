@@ -311,7 +311,7 @@ function updateFeedFreshness() {
   if (!lastFeedUpdate) { el.feedFreshness.textContent = "Checking for new stories automatically"; return; }
   const age = Math.max(0, Math.floor((Date.now() - lastFeedUpdate) / 1000));
   const label = age < 5 ? "just now" : age < 60 ? age + " sec ago" : Math.floor(age / 60) + " min ago";
-  el.feedFreshness.textContent = "Live · checked " + label;
+  el.feedFreshness.textContent = "Auto-refresh · checked " + label;
 }
 function enterFeedView(scrollTop = false) {
   state.view = "feed";

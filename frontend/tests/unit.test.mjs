@@ -51,6 +51,7 @@ import {
 } from "../lib/entity.mjs";
 import { buildGraph, DEFAULT_MAX_NODES, MAX_LINKS_PER_STORY, MIN_LINK_STRENGTH, ENTITY_NODE_ID } from "../lib/graph.mjs";
 import fs from "node:fs";
+import vm from "node:vm";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
@@ -1876,7 +1877,7 @@ ok("manual refresh is replaced with automatic feed freshness and polling", () =>
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   assert.doesNotMatch(html, /id="refreshFeed"/);
   assert.match(html, /id="feedFreshness"/);
-  assert.match(app, /setInterval\(refreshLatestInBackground, 2 \* 60 \* 1000\)/);
+  assert.match(app, /setInterval\(refreshLatestInBackground, 15 \* 1000\)/);
   assert.match(app, /state\.stories = fresh\.concat\(state\.stories\)/);
 });
 
@@ -1946,4 +1947,59 @@ ok("saved stories receive a persistent visible saved state and feedback", () => 
   assert.match(app, /Saved to reading list/);
   assert.match(app, /Added to your reading list/);
   assert.match(css, /\.save-action\.is-saved/);
+});
+
+
+ok("editorial redesign stylesheet is loaded and included in the service-worker shell", () => {
+  const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const css = fs.readFileSync(new URL("../redesign.css", import.meta.url), "utf8");
+  const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
+  assert.match(html, /\/assets\/redesign\.css\?v=2/);
+  assert.match(html, /class="feed-deck"/);
+  assert.match(sw, /bn-shell-v9/);
+  assert.match(sw, /\/assets\/redesign\.css\?v=2/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
+  assert.match(css, /@media \(prefers-reduced-transparency: reduce\)/);
+});
+
+ok("redesigned reader preserves the existing backend feed contract", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  const backend = fs.readFileSync(new URL("../../backend/routers/stories.py", import.meta.url), "utf8");
+  assert.match(app, /const API = localStorage\.getItem\("bn\.api"\) \|\|/);
+  assert.match(app, /p\.set\("snapshot_max_id"/);
+  assert.match(app, /p\.set\("categories"/);
+  assert.match(app, /p\.append\("source_names"/);
+  assert.match(app, /p\.set\("exclude_ids"/);
+  assert.match(backend, /snapshot_max_id: Optional\[int\]/);
+  assert.match(backend, /source_names: Optional\[List\[str\]\]/);
+  assert.match(backend, /response\.headers\["X-Feed-Snapshot-Max-Id"\]/);
+});
+
+ok("feed freshness describes API auto-refresh rather than claiming instant publisher ingestion", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(app, /Auto-refresh · checked /);
+  assert.match(app, /setInterval\(refreshLatestInBackground, 15 \* 1000\)/);
+});
+
+
+ok("mobile reader controls meet minimum touch sizing and use system fonts", () => {
+  const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const css = fs.readFileSync(new URL("../redesign.css", import.meta.url), "utf8");
+  assert.doesNotMatch(html, /fonts\.googleapis\.com/);
+  assert.match(css, /font-family: system-ui, -apple-system/);
+  assert.match(css, /\.card-action \{ min-height: 44px/);
+  assert.match(css, /\.chip, \.sort-btn \{ min-height: 44px/);
+  assert.match(css, /#themeToggle \{ width: 44px; height: 44px;/);
+});
+
+
+ok("redesign stylesheet has valid block structure and no escaped newline tokens", () => {
+  const css = fs.readFileSync(new URL("../redesign.css", import.meta.url), "utf8");
+  assert.equal(css.split("{").length - 1, css.split("}").length - 1);
+  assert.equal(css.includes("\\n"), false);
+});
+
+ok("updated service worker parses as valid JavaScript", () => {
+  const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
+  assert.doesNotThrow(() => new vm.Script(sw));
 });

@@ -14,10 +14,8 @@
 <meta name="twitter:card" content="summary">
 <link rel="manifest" href="/assets/manifest.webmanifest">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23DC2626'/><text x='16' y='23' font-family='serif' font-size='20' font-weight='700' fill='white' text-anchor='middle'>B</text></svg>">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:wght@400;500;600;700&family=Roboto:wght@300;400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/styles.css?v=13">
+<link rel="stylesheet" href="/assets/styles.css?v=14">
+<link rel="stylesheet" href="/assets/redesign.css?v=2">
 <script>
 /* Runs before first paint so the saved theme never flashes. */
 (function () {
@@ -70,7 +68,7 @@
     </button>
 
     <div class="topbar-actions" id="toolbarControls">
-      <span class="feed-freshness" id="feedFreshness" aria-live="polite" title="News is updated as publisher feeds are ingested">Live updates</span>
+      <span class="feed-freshness" id="feedFreshness" aria-live="polite" title="News is updated as publisher feeds are ingested">Auto-refreshing</span>
       <details class="filters" id="filters">
           <summary class="btn btn-ghost filters-toggle" id="filtersToggle">
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
@@ -152,6 +150,7 @@
     <div class="toolbar">
       <div class="toolbar-title">
         <h2 id="feedHeading">Latest stories</h2>
+        <p class="feed-deck">The decisions, companies and market shifts shaping business — distilled for a faster read.</p>
         <p class="status visually-hidden" id="status" role="status" aria-live="polite">Loading stories…</p>
       </div>
     </div>
