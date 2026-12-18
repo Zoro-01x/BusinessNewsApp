@@ -733,7 +733,7 @@ el.unreadToggle.addEventListener("click", () => {
   el.savedToggle.setAttribute("aria-pressed", String(state.savedOnly));
   el.topicList.querySelectorAll(".topic-btn").forEach((b) =>
     b.setAttribute("aria-current", String(!state.topic && !state.unreadOnly && !state.savedOnly && !b.dataset.topic)));
-  pushViewUrl(); fetchStories(true);
+  updateFeedHeading(); pushViewUrl(); fetchStories(true);
 });
 el.savedToggle.addEventListener("click", () => {
   enterFeedView();
@@ -744,7 +744,7 @@ el.savedToggle.addEventListener("click", () => {
   el.unreadToggle.setAttribute("aria-pressed", String(state.unreadOnly));
   el.topicList.querySelectorAll(".topic-btn").forEach((b) =>
     b.setAttribute("aria-current", String(!state.topic && !state.unreadOnly && !state.savedOnly && !b.dataset.topic)));
-  pushViewUrl(); fetchStories(true);
+  updateFeedHeading(); pushViewUrl(); fetchStories(true);
 });
 el.notesToggle.addEventListener("click", () => {
   state.view = state.view === "notes" ? "feed" : "notes";
@@ -760,7 +760,7 @@ el.feedbackToggle.addEventListener("click", openFeedback);
   state.sort = b.dataset.sort;
   el.sortNewest.setAttribute("aria-pressed", String(state.sort === "newest"));
   el.sortOldest.setAttribute("aria-pressed", String(state.sort === "oldest"));
-  pushViewUrl(); fetchStories(true);
+  updateFeedHeading(); pushViewUrl(); fetchStories(true);
 }));
 
 el.feed.addEventListener("click", (e) => {
@@ -990,16 +990,21 @@ function renderGrouped(rows) {
 
 function renderChips() {
   const chips = [];
-  if (state.topic) chips.push({ label: state.topic, clear: () => { state.topic = null; } });
+  if (state.topic) {
+    const topic = el.topicList.querySelector('[data-topic="' + CSS.escape(state.topic) + '"] span')?.textContent || state.topic;
+    chips.push({ label: topic, clear: () => { state.topic = null; } });
+  }
   state.industries.forEach((v) => chips.push({ label: v, clear: () => state.industries.delete(v) }));
   state.sources.forEach((v) => chips.push({ label: v, clear: () => state.sources.delete(v) }));
-  if (state.dateRange) chips.push({ label: state.dateRange, clear: () => { state.dateRange = null; } });
-  if (state.query) chips.push({ label: '"' + state.query + '"', clear: () => { state.query = ""; el.searchInput.value = ""; el.searchClear.hidden = true; } });
+  if (state.dateRange) chips.push({ label: state.dateRange === "today" ? "Today" : state.dateRange === "7d" ? "Last 7 days" : "Last 30 days", clear: () => { state.dateRange = null; } });
+  if (state.query) chips.push({ label: 'Search: "' + state.query + '"', clear: () => { state.query = ""; el.searchInput.value = ""; el.searchClear.hidden = true; } });
   el.chipStrip._chips = chips;
   el.chipStrip.hidden = chips.length === 0;
-  el.chipStrip.innerHTML = chips.map((c, i) =>
-    `<button class="chip chip-active" type="button" data-chip="${i}">${esc(c.label)} ×</button>`).join("") +
-    (chips.length ? '<button class="chip chip-clear" type="button" data-chip="clear">Clear all</button>' : "");
+  el.chipStrip.innerHTML = chips.length
+    ? '<span class="active-filter-caption">Filtering by</span>' +
+      chips.map((c, i) => `<button class="active-filter-chip" type="button" data-chip="${i}" aria-label="Remove ${esc(c.label)} filter"><span>${esc(c.label)}</span><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>`).join("") +
+      '<button class="active-filter-clear" type="button" data-chip="clear">Clear filters</button>'
+    : "";
 }
 el.chipStrip.addEventListener("click", (e) => {
   const b = e.target.closest("[data-chip]");
@@ -1014,7 +1019,7 @@ el.chipStrip.addEventListener("click", (e) => {
     el.industryList.querySelectorAll(".chip").forEach((chip) => chip.setAttribute("aria-pressed", String(state.industries.has(chip.dataset.value))));
     el.sourceList.querySelectorAll(".chip").forEach((chip) => chip.setAttribute("aria-pressed", String(state.sources.has(chip.dataset.value))));
     el.dateRangeList.querySelectorAll(".chip").forEach((chip) => chip.setAttribute("aria-pressed", String(chip.dataset.range === state.dateRange)));
-    updateFilterCount(); pushViewUrl(); fetchStories(true);
+    updateFeedHeading(); updateFilterCount(); pushViewUrl(); fetchStories(true);
   }
 });
 
