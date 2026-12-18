@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:wght@400;500;600;700&family=Roboto:wght@300;400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/styles.css?v=13">
+<link rel="stylesheet" href="/assets/styles.css?v=14">
 <script>
 /* Runs before first paint so the saved theme never flashes. */
 (function () {
@@ -156,6 +156,19 @@
       </div>
     </div>
 
+    <section class="dashboard-overview" aria-label="Feed overview">
+      <div class="dashboard-metrics">
+        <article class="metric-card"><span class="metric-label">Stories loaded</span><strong class="metric-value" id="metricStories">—</strong><span class="metric-note">Current feed snapshot</span></article>
+        <article class="metric-card"><span class="metric-label">Unread</span><strong class="metric-value" id="metricUnread">—</strong><span class="metric-note">In loaded stories</span></article>
+        <article class="metric-card"><span class="metric-label">Saved</span><strong class="metric-value" id="metricSaved">—</strong><span class="metric-note">On this device</span></article>
+        <article class="metric-card"><span class="metric-label">Topics</span><strong class="metric-value" id="metricTopics">—</strong><span class="metric-note">Available categories</span></article>
+      </div>
+      <section class="topic-distribution" aria-labelledby="topicDistributionTitle">
+        <div class="distribution-head"><div><span class="eyebrow">FEED COMPOSITION</span><h3 id="topicDistributionTitle">Stories by topic</h3></div><span class="distribution-scope">Loaded stories</span></div>
+        <div id="topicChart" class="topic-chart"><p class="chart-empty">Waiting for feed data…</p></div>
+      </section>
+    </section>
+    <div class="feed-table-head" aria-hidden="true"><span>STORY / SOURCE</span><span>PUBLISHED</span><span>ACTIONS</span></div>
     <div class="feed-tools" id="feedTools">
       <div class="sort-group" role="group" aria-label="Sort order">
         <button class="sort-btn" id="sortNewest" type="button" data-sort="newest" aria-pressed="true">Newest</button>
@@ -302,6 +315,6 @@
   </button>
 </nav>
 
-<script type="module" src="/assets/app.js?v=9"></script>
+<script type="module" src="/assets/app.js?v=10"></script>
 </body>
 </html>
