@@ -1443,3 +1443,55 @@ html, body { overscroll-behavior-y: auto; }
   .sidenav .rail-close { display: inline-flex; }
   .sidenav .rail-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 }
+
+
+/* Desktop filters are an anchored dropdown, not a modal overlay. */
+@media (min-width: 768px) {
+  .toolbar,
+  .toolbar-controls { overflow: visible; }
+  .toolbar-controls { position: relative; }
+  .filters { position: relative; z-index: auto; }
+  .filters[open] { z-index: 80; }
+  .filters-toggle { position: relative; z-index: 81; }
+  .filters-body {
+    position: absolute !important;
+    top: calc(100% + 10px) !important;
+    right: 0 !important;
+    left: auto !important;
+    inset: auto 0 auto auto !important;
+    width: min(420px, calc(100vw - 40px)) !important;
+    max-width: calc(100vw - 40px);
+    max-height: min(70dvh, 640px) !important;
+    overflow-y: auto;
+    margin: 0 !important;
+    padding: 22px !important;
+    border-radius: 14px !important;
+    background: var(--color-card) !important;
+    border: 1px solid var(--color-border) !important;
+    box-shadow: 0 14px 36px rgba(0,0,0,.32) !important;
+  }
+  .filters-backdrop,
+  .filters-backdrop:not([hidden]) {
+    display: none !important;
+  }
+  .filter-group {
+    padding-bottom: 16px;
+    margin-bottom: 16px;
+    border-bottom: 1px solid var(--color-border);
+  }
+  .filter-group:last-of-type {
+    padding-bottom: 8px;
+    margin-bottom: 12px;
+    border-bottom: 0;
+  }
+  .filter-group legend { margin-bottom: 4px; }
+  .chip-row { gap: 8px; }
+  .filter-actions {
+    position: sticky;
+    bottom: -22px;
+    margin: 0 -22px -22px;
+    padding: 14px 22px;
+    background: var(--color-card);
+    border-top: 1px solid var(--color-border);
+  }
+}

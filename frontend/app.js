@@ -665,8 +665,15 @@ el.navBackdrop.addEventListener("click", () => setNav(false));
 if (el.railClose) el.railClose.addEventListener("click", () => { setNav(false); el.navToggle.focus(); });
 el.themeToggle.addEventListener("click", () =>
   applyTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark"));
-el.filters.addEventListener("toggle", () => { el.filtersBackdrop.hidden = !el.filters.open; });
+el.filters.addEventListener("toggle", () => {
+  el.filtersBackdrop.hidden = !el.filters.open || window.innerWidth >= 768;
+});
 el.filtersBackdrop.addEventListener("click", () => { el.filters.open = false; });
+document.addEventListener("pointerdown", (event) => {
+  if (el.filters.open && window.innerWidth >= 768 && !el.filters.contains(event.target)) {
+    el.filters.open = false;
+  }
+});
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && el.filters.open) { el.filters.open = false; el.filters.querySelector("summary")?.focus(); }
 });
