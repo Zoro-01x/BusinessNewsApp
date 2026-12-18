@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 IST = ZoneInfo("Asia/Kolkata")
 
 from fastapi import APIRouter, HTTPException
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 
 from config import FRONTEND_DIR, get_section
 from database import db_connection
@@ -26,6 +26,19 @@ async def health():
     with db_connection() as conn:
         conn.execute("SELECT 1").fetchone()
     return {"status": "ok"}
+
+
+@router.get("/sw.js", include_in_schema=False)
+async def service_worker():
+    """Serve the service worker at root so it can control the /app route."""
+    worker_path = FRONTEND_DIR / "sw.js"
+    if not worker_path.exists():
+        raise HTTPException(status_code=404, detail="Service worker not found")
+    return FileResponse(
+        worker_path,
+        media_type="application/javascript",
+        headers={"Service-Worker-Allowed": "/", "Cache-Control": "no-cache"},
+    )
 
 
 @router.get("/app")
