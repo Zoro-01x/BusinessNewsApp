@@ -223,7 +223,8 @@ button, a, summary { -webkit-tap-highlight-color: transparent; }
   color: var(--color-primary-text); background: color-mix(in srgb, var(--color-primary) 9%, transparent);
   border: 1px solid color-mix(in srgb, var(--color-primary) 24%, var(--color-border));
 }
-.card:not(:has(.card-thumb:not([data-broken="true"]))) { grid-template-columns: minmax(0,1fr); }\n.card:focus-visible { outline: 3px solid var(--color-ring); outline-offset: 3px; }
+.card:not(:has(.card-thumb:not([data-broken="true"]))) { grid-template-columns: minmax(0,1fr); }
+.card:focus-visible { outline: 3px solid var(--color-ring); outline-offset: 3px; }
 
 /* Filters are a compact, readable control surface, not a wall of chips. */
 .topbar-actions .filters-body {
@@ -277,7 +278,8 @@ button, a, summary { -webkit-tap-highlight-color: transparent; }
   .card-excerpt { -webkit-line-clamp: 3; font-size: 12px; line-height: 1.55; }
   .card-thumb { height: 96px; border-radius: 9px; }
   .card-actions { gap: 2px; }
-  .card-action { min-height: 44px; padding-inline: 8px; }\n  .chip, .sort-btn { min-height: 44px; }
+  .card-action { min-height: 44px; padding-inline: 8px; }
+  .chip, .sort-btn { min-height: 44px; }
   .preview { width: 100%; max-width: none; max-height: 90dvh; margin: auto 0 0; border-radius: 20px 20px 0 0; }
   .preview-inner { max-height: 90dvh; padding: 22px 18px calc(18px + env(safe-area-inset-bottom)); }
 }
