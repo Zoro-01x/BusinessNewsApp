@@ -143,7 +143,8 @@ async def _story_event_stream(request: Request):
         cursor = 0
     if cursor <= 0:
         cursor = await asyncio.to_thread(latest_id)
-    yield "retry: 3000\n\n"
+    yield f"id: {cursor}\\nevent: ready\\ndata: {{}}\\n\\n"
+    yield "retry: 3000\\n\\n"
     last_heartbeat = asyncio.get_running_loop().time()
     while not await request.is_disconnected():
         try:
