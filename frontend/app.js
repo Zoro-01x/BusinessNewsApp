@@ -143,7 +143,7 @@ async function api(path, timeoutMs = 12000) {
 
 function readUrl() {
   const p = new URLSearchParams(location.search);
-  state.query = p.get("q") || "";
+  state.query = (p.get("q") || "").slice(0, 100);
   state.topic = p.get("topic") || null;
   state.industries = new Set((p.get("ind") || "").split(",").filter(Boolean));
   state.sources = new Set((p.get("src") || "").split(",").filter(Boolean));
@@ -159,7 +159,10 @@ function readUrl() {
 }
 function writeUrl() {
   const p = new URLSearchParams();
-  if (state.query) p.set("q", state.query);
+  if (state.query) p.set("q", state.query.slice(0, 100));
+  p.set("sort", state.sort);
+  if (state.savedOnly) p.set("ids", [...state.saved].slice(-500).join(","));
+  if (state.unreadOnly) p.set("exclude_ids", [...state.read].slice(-500).join(","));
   if (state.topic) p.set("topic", state.topic);
   if (state.industries.size) p.set("ind", [...state.industries].join(","));
   if (state.sources.size) p.set("src", [...state.sources].join(","));
@@ -600,7 +603,7 @@ function toggleChip(e, set) {
   const v = chip.dataset.value;
   if (set.has(v)) set.delete(v); else set.add(v);
   chip.setAttribute("aria-pressed", set.has(v) ? "true" : "false");
-  updateFilterCount(); fetchStories(true);
+  updateFilterCount(); pushViewUrl(); fetchStories(true);
 }
 
 el.dateRangeList.addEventListener("click", (e) => {
@@ -610,7 +613,7 @@ el.dateRangeList.addEventListener("click", (e) => {
   state.dateRange = state.dateRange === v ? null : v;
   el.dateRangeList.querySelectorAll(".chip").forEach((c) =>
     c.setAttribute("aria-pressed", String(c.dataset.range === state.dateRange)));
-  updateFilterCount(); fetchStories(true);
+  updateFilterCount(); pushViewUrl(); fetchStories(true);
 });
 
 el.filtersClear.addEventListener("click", () => {
@@ -650,7 +653,7 @@ el.unreadToggle.addEventListener("click", () => {
   el.savedToggle.setAttribute("aria-pressed", String(state.savedOnly));
   el.topicList.querySelectorAll(".topic-btn").forEach((b) =>
     b.setAttribute("aria-current", String(!state.topic && !state.unreadOnly && !state.savedOnly && !b.dataset.topic)));
-  pushViewUrl(); render();
+  pushViewUrl(); fetchStories(true);
 });
 el.savedToggle.addEventListener("click", () => {
   state.savedOnly = !state.savedOnly;
@@ -659,7 +662,7 @@ el.savedToggle.addEventListener("click", () => {
   el.unreadToggle.setAttribute("aria-pressed", String(state.unreadOnly));
   el.topicList.querySelectorAll(".topic-btn").forEach((b) =>
     b.setAttribute("aria-current", String(!state.topic && !state.unreadOnly && !state.savedOnly && !b.dataset.topic)));
-  pushViewUrl(); render();
+  pushViewUrl(); fetchStories(true);
 });
 el.notesToggle.addEventListener("click", () => {
   state.view = state.view === "notes" ? "feed" : "notes";
@@ -674,7 +677,7 @@ el.feedbackToggle.addEventListener("click", openFeedback);
   state.sort = b.dataset.sort;
   el.sortNewest.setAttribute("aria-pressed", String(state.sort === "newest"));
   el.sortOldest.setAttribute("aria-pressed", String(state.sort === "oldest"));
-  writeUrl(); render();
+  pushViewUrl(); fetchStories(true);
 }));
 
 el.feed.addEventListener("click", (e) => {
@@ -926,7 +929,7 @@ el.bottomTabs.addEventListener("click", (e) => {
     state.savedOnly = false;
     el.notesToggle.setAttribute("aria-pressed", "false");
     el.savedToggle.setAttribute("aria-pressed", "false");
-    writeUrl(); render();
+    pushViewUrl(); fetchStories(true);
   }
   else if (t === "saved") {
     state.view = "feed"; state.savedOnly = true; state.unreadOnly = false; state.topic = null;
@@ -934,7 +937,7 @@ el.bottomTabs.addEventListener("click", (e) => {
     el.unreadToggle.setAttribute("aria-pressed", "false");
     el.savedToggle.setAttribute("aria-pressed", "true");
     el.topicList.querySelectorAll(".topic-btn").forEach((topic) => topic.setAttribute("aria-current", "false"));
-    writeUrl(); render();
+    pushViewUrl(); fetchStories(true);
   }
   else if (t === "search") { el.searchInput.focus(); }
   else if (t === "menu") { setNav(el.navToggle.getAttribute("aria-expanded") !== "true"); }

@@ -48,7 +48,7 @@ def word_match(text: Any, word: str) -> int:
     """Return 1 if `word` appears on word boundaries in `text`, else 0."""
     if not text or not word:
         return 0
-    return 1 if re.search(rf"\b{re.escape(word)}\b", str(text), re.IGNORECASE) else 0
+    return 1 if re.search(rf"\b{re.escape(word)}\w*", str(text), re.IGNORECASE) else 0
 
 
 # SQL equivalents of the two UDFs above, so the same queries run on local
@@ -65,7 +65,7 @@ def sort_key_sql(col: str) -> str:
 
 def word_match_pattern(word: str) -> str:
     """Regex emulating Python's \\b word boundaries (case-insensitive via lower())."""
-    return r"(^|[^A-Za-z0-9_])" + re.escape(word.lower()) + r"($|[^A-Za-z0-9_])"
+    return r"(^|[^A-Za-z0-9_])" + re.escape(word.lower()) + r"[A-Za-z0-9_]*"
 
 
 def word_match_sql(col: str) -> str:
@@ -194,12 +194,36 @@ async def get_stories(
     source: Optional[str] = Query(None, description="Source name (legacy)"),
     date_from: Optional[str] = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$", description="Published-from date YYYY-MM-DD (inclusive)"),
     date_to: Optional[str] = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$", description="Published-to date YYYY-MM-DD (inclusive)"),
-    q: Optional[str] = Query(None, description="Free-text search across headline, summary, source"),
+    q: Optional[str] = Query(None, max_length=100, description="Free-text search across headline, summary, source"),
+    sort: str = Query("newest", pattern=r"^(newest|oldest)$", description="Feed order"),
+    ids: Optional[str] = Query(None, max_length=6000, description="Comma-separated saved story IDs"),
+    exclude_ids: Optional[str] = Query(None, max_length=6000, description="Comma-separated story IDs to omit"),
     limit: int = Query(50, ge=1, le=500, description="Maximum number of stories"),
     offset: int = Query(0, ge=0, description="Offset for pagination"),
     snapshot_max_id: Optional[int] = Query(None, ge=0, description="Maximum story ID captured when the feed was refreshed"),
 ):
     """Get stories with optional category, industry, impact, and search filters."""
+    try:
+        start_date = date.fromisoformat(date_from) if date_from else None
+        end_date = date.fromisoformat(date_to) if date_to else None
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="Dates must be valid YYYY-MM-DD calendar dates") from exc
+
+    def parse_ids(raw: Optional[str]) -> list[int]:
+        if raw is None:
+            return []
+        parsed = []
+        for item in raw.split(","):
+            try:
+                value = int(item)
+                if value > 0 and value not in parsed:
+                    parsed.append(value)
+            except (TypeError, ValueError):
+                continue
+        return parsed[:500]
+
+    include_ids = parse_ids(ids)
+    omit_ids = parse_ids(exclude_ids)
     with db_connection() as conn:
         # Stable feed snapshot (Dec 16 UI): capture the max approved id once
         # and pin pagination to it until the user explicitly refreshes.
@@ -237,6 +261,15 @@ async def get_stories(
         elif industry:
             inner_clauses.append("s.rss_subcategory_slug = ?")
             inner_params.append(industry)
+        if ids is not None:
+            if include_ids:
+                inner_clauses.append("s.id IN (" + ",".join("?" for _ in include_ids) + ")")
+                inner_params.extend(include_ids)
+            else:
+                inner_clauses.append("0 = 1")
+        if omit_ids:
+            inner_clauses.append("s.id NOT IN (" + ",".join("?" for _ in omit_ids) + ")")
+            inner_params.extend(omit_ids)
         if impact:
             inner_clauses.append(
                 "s.id IN (SELECT sit2.story_id FROM story_impact_tags sit2 "
@@ -249,11 +282,8 @@ async def get_stories(
             inner_params.extend(_src_names_inner)
         # Frontend sends IST calendar dates; storage is UTC, so convert
         # day boundaries (IST midnight = 18:30 UTC previous day).
-        start_utc = ist_day_start_utc(date.fromisoformat(date_from)) if date_from else None
-        end_utc = (
-            ist_day_start_utc(date.fromisoformat(date_to) + timedelta(days=1))
-            if date_to else None
-        )
+        start_utc = ist_day_start_utc(start_date) if start_date else None
+        end_utc = ist_day_start_utc(end_date + timedelta(days=1)) if end_date else None
         if date_from:
             inner_clauses.append(
                 f"COALESCE(NULLIF({sort_key_sql('s.published_at')}, ''), "
@@ -324,7 +354,7 @@ async def get_stories(
         relevance_params: list = []
         relevance_expr = None
         if q:
-            words = [w for w in q.strip().split() if len(w) >= 1]
+            words = [w for w in q.strip().split() if len(w) >= 1][:8]
             if words:
                 conds = []
                 matched_exprs = []
@@ -355,9 +385,10 @@ async def get_stories(
         order_sql = " ORDER BY "
         if relevance_expr:
             order_sql += f"({relevance_expr}) DESC, "
+        direction = "ASC" if sort == "oldest" else "DESC"
         order_sql += (
             f" COALESCE(NULLIF({sort_key_sql('published_at')}, ''), "
-            f"{sort_key_sql('created_at')}) DESC, id DESC LIMIT ? OFFSET ?"
+            f"{sort_key_sql('created_at')}) {direction}, id {direction} LIMIT ? OFFSET ?"
         )
         query += order_sql
         params.extend(relevance_params)

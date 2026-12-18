@@ -87,13 +87,30 @@ class StorySqlEquivalenceTests(unittest.TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertTrue(resp.json())
 
-    def test_search_endpoint_matches_word_boundaries(self):
+    def test_search_endpoint_supports_prefix_matching(self):
         exact = self.client.get("/stories?limit=50&q=squarespace").json()
-        substring_trap = self.client.get("/stories?limit=50&q=squarespac").json()
-        # 'squarespac' is a substring of 'squarespace' but must NOT match on
-        # word boundaries (Python \b semantics preserved).
+        prefix = self.client.get("/stories?limit=50&q=squarespac").json()
         self.assertTrue(exact)
-        self.assertEqual(substring_trap, [])
+        self.assertTrue(prefix)
+
+    def test_invalid_calendar_date_returns_422(self):
+        response = self.client.get("/stories?date_from=2026-13-45")
+        self.assertEqual(response.status_code, 422)
+
+    def test_sort_oldest_is_server_side(self):
+        newest = self.client.get("/stories?limit=10&sort=newest").json()
+        oldest = self.client.get("/stories?limit=10&sort=oldest").json()
+        self.assertTrue(newest)
+        self.assertTrue(oldest)
+        self.assertNotEqual([row["id"] for row in newest], [row["id"] for row in oldest])
+
+    def test_saved_id_filter_returns_only_requested_stories(self):
+        first = self.client.get("/stories?limit=1").json()
+        self.assertTrue(first)
+        story_id = first[0]["id"]
+        filtered = self.client.get(f"/stories?limit=10&ids={story_id}").json()
+        self.assertEqual([row["id"] for row in filtered], [story_id])
+        self.assertEqual(self.client.get("/stories?limit=10&ids=").json(), [])
 
 
 if __name__ == "__main__":
