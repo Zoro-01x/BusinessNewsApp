@@ -1689,3 +1689,74 @@ html, body { overscroll-behavior-y: auto; }
 
 /* A story reader has one scroll container: its content, not the page behind it. */
 body.story-preview-open { overflow: hidden; }
+
+
+/* Final reader/feed/filter corrections — single filter drawer and undimmed cards. */
+.card[data-read="true"] { opacity: 1; }
+.card[data-read="true"] .card-meta,
+.card[data-read="true"] .card-excerpt { color: var(--color-muted-foreground); }
+
+/* Filters is one consistent right-side drawer on desktop and mobile. */
+.topbar { position: sticky; top: 0; z-index: 80; }
+.topbar-actions { position: static; }
+.topbar-actions .filters { position: static; z-index: auto; }
+.topbar-actions .filters[open] { position: static; z-index: 92; }
+.topbar-actions .filters-backdrop,
+.topbar-actions .filters-backdrop:not([hidden]) {
+  display: block;
+  position: fixed;
+  inset: 61px 0 0;
+  z-index: 90;
+  background: rgba(4, 10, 16, .58);
+}
+.topbar-actions .filters-backdrop[hidden] { display: none !important; }
+.topbar-actions .filters-body,
+.topbar-actions .filters[open] .filters-body {
+  position: fixed !important;
+  inset: 61px 0 0 auto !important;
+  z-index: 93 !important;
+  width: min(440px, 92vw) !important;
+  max-width: 440px !important;
+  max-height: none !important;
+  height: calc(100dvh - 61px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 0 !important;
+  padding: 24px 22px calc(24px + env(safe-area-inset-bottom)) !important;
+  border: 1px solid var(--color-border) !important;
+  border-right: 0 !important;
+  border-radius: 18px 0 0 18px !important;
+  background: var(--color-card) !important;
+  box-shadow: -18px 0 48px rgba(0,0,0,.28) !important;
+}
+.topbar-actions .filters-toggle { position: relative; z-index: 94; }
+@media (max-width: 767px) {
+  .topbar-actions .filters-body,
+  .topbar-actions .filters[open] .filters-body {
+    inset: 0 0 0 auto !important;
+    width: min(440px, 92vw) !important;
+    height: 100dvh;
+    max-height: 100dvh !important;
+    border-radius: 18px 0 0 18px !important;
+  }
+  .topbar-actions .filters-backdrop,
+  .topbar-actions .filters-backdrop:not([hidden]) { inset: 0; }
+}
+
+/* Neutral charcoal/slate dark palette; no red-tinted page wash. */
+[data-theme="dark"] {
+  --color-primary: #6EA8C7;
+  --color-on-primary: #07131B;
+  --color-primary-text: #9BC8DF;
+  --color-secondary: #8AB6CC;
+  --color-accent: #6EA8C7;
+  --color-on-accent: #07131B;
+  --color-background: #0B1117;
+  --color-foreground: #E8EEF2;
+  --color-card: #131C23;
+  --color-card-foreground: #E8EEF2;
+  --color-muted: #1B2831;
+  --color-muted-foreground: #A0AFB9;
+  --color-border: #2B3A44;
+  --color-ring: #82BBD6;
+}
