@@ -50,7 +50,8 @@ import {
   buildTermThemes,
 } from "../lib/entity.mjs";
 import { buildGraph, DEFAULT_MAX_NODES, MAX_LINKS_PER_STORY, MIN_LINK_STRENGTH, ENTITY_NODE_ID } from "../lib/graph.mjs";
-import fs from "node:fs";\nimport vm from "node:vm";
+import fs from "node:fs";
+import vm from "node:vm";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
@@ -1994,8 +1995,8 @@ ok("mobile reader controls meet minimum touch sizing and use system fonts", () =
 
 ok("redesign stylesheet has valid block structure and no escaped newline tokens", () => {
   const css = fs.readFileSync(new URL("../redesign.css", import.meta.url), "utf8");
-  assert.equal((css.match(/\\{/g) || []).length, (css.match(/\\}/g) || []).length);
-  assert.doesNotMatch(css, /\\\\n/);
+  assert.equal(css.split("{").length - 1, css.split("}").length - 1);
+  assert.equal(css.includes("\\n"), false);
 });
 
 ok("updated service worker parses as valid JavaScript", () => {
