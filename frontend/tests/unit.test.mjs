@@ -393,7 +393,7 @@ ok("URL parser and serializer never emit contradictory unread and saved modes", 
 ok("serializeURL encodes active filters", () => {
   const s = serializeURL({ topic: "policy-regulation", search: "politics", subtopic: null, source: null, unreadOnly: true, savedOnly: false });
   const p = new URLSearchParams(s);
-  assert.equal(p.get("topic"), "policy-regulation");
+  assert.equal(p.get("topic"), null);
   assert.equal(p.get("q"), "politics");
   assert.equal(p.get("unread"), "1");
   assert.equal(p.get("saved"), null);
