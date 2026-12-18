@@ -28,10 +28,15 @@ async def lifespan(app: FastAPI):
     # Turso mode also skips init: the hosted DB is already seeded/migrated.
     if os.environ.get("BUSINESSNEWS_SKIP_INIT") != "1" and not os.environ.get("BUSINESSNEWS_DB", "").strip().lower() == "turso":
         init_app_db()
-    # Skip background poller on serverless (data is ephemeral per cold start;
-    # the pre-populated DB is copied to /tmp on each start by api/index.py).
+    # Disable the in-process poller when ingestion is owned by an external
+    # scheduler (GitHub Actions in production). This prevents every web
+    # instance from starting a competing RSS ingestion loop.
     stop_event = None
-    if os.environ.get("VERCEL") != "1":
+    poller_disabled = (
+        os.environ.get("VERCEL") == "1"
+        or os.environ.get("BUSINESSNEWS_DISABLE_POLLER", "").strip() == "1"
+    )
+    if not poller_disabled:
         _, stop_event = start_poller_thread()
     try:
         yield

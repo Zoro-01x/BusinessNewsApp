@@ -22,6 +22,7 @@ from fastapi import APIRouter, HTTPException, Query, Response
 
 from database import db_connection
 from rss_taxonomy import CATEGORY_NAMES, SUBCATEGORY_NAMES, TAXONOMY, UNCATEGORIZED, slugify
+from summarization import get_configured_summarizer, validate_summary_word_count
 
 router = APIRouter()
 
@@ -430,6 +431,35 @@ async def get_stories(
     return stories
 
 
+@router.get("/stories/freshness", response_model=dict)
+async def get_story_freshness():
+    """Return the latest completed feed run, falling back to the parent job record."""
+    with db_connection() as conn:
+        # Per-feed runs are the reliable source of completion timestamps: older
+        # Turso job rows may lack completed_at even after their feeds finish.
+        run = conn.execute(
+            "SELECT completed_at, status FROM ingestion_runs "
+            "WHERE completed_at IS NOT NULL ORDER BY completed_at DESC LIMIT 1"
+        ).fetchone()
+        if run is None:
+            try:
+                run = conn.execute(
+                    "SELECT completed_at, status FROM ingestion_jobs "
+                    "WHERE completed_at IS NOT NULL ORDER BY completed_at DESC LIMIT 1"
+                ).fetchone()
+            except Exception:
+                run = None
+        latest = conn.execute(
+            "SELECT MAX(created_at), MAX(published_at) FROM stories "
+            "WHERE moderation_status = 'approved'"
+        ).fetchone()
+    return {
+        "last_ingestion_completed_at": run["completed_at"] if run else None,
+        "last_ingestion_status": run["status"] if run else None,
+        "latest_story_created_at": latest[0] if latest else None,
+        "latest_story_published_at": latest[1] if latest else None,
+    }
+
 @router.get("/stories/{story_id}", response_model=dict)
 async def get_story(story_id: int):
     """Get a single story by ID."""
@@ -456,6 +486,28 @@ async def get_story(story_id: int):
         raise HTTPException(status_code=404, detail="Story not found")
 
     story = _hydrate_story(row)
+    # The scheduled ingestion hot path deliberately skips maintenance. Generate a
+    # bounded extractive brief when the stored summary is missing or unusably short.
+    existing_summary = (story.get("summary_60") or "").strip()
+    headline = (story.get("headline") or "").strip()
+    summary_is_usable = (
+        len(existing_summary.split()) >= 9
+        and existing_summary.lower() != headline.lower()
+    )
+    if not summary_is_usable:
+        try:
+            content = (story.get("content") or story.get("description") or "").strip()
+            if content:
+                summarizer = get_configured_summarizer()
+                generated = validate_summary_word_count(
+                    summarizer.summarize(story.get("headline") or "", content, story.get("source_name") or ""),
+                    max_words=summarizer.max_words,
+                )
+                if len(generated.split()) >= 9 and generated.strip().lower() != (story.get("headline") or "").strip().lower():
+                    story["summary_60"] = generated
+        except Exception:
+            # A summary failure must never prevent the reader from opening a story.
+            pass
     # The feed uses the RSS taxonomy; apply the same mapping to detail views
     # so a story never loses its category when opened.
     category_slug = story.get("rss_category_slug") or story.get("category_slug")

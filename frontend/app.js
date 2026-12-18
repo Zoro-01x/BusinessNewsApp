@@ -271,7 +271,7 @@ async function fetchStories(reset, forceFresh = false) {
     state.offset += rows.length;
     state.done = rows.length < PAGE_SIZE;
     state._retried = false;
-    lastFeedUpdate = Date.now(); updateFeedFreshness();
+    // News-request success is not ingestion freshness; status comes from the database endpoint.
     render(); writeUrl();
   } catch (e) {
     if (mySeq !== fetchSeq) return;
@@ -306,12 +306,33 @@ function visibleStories() {
 /* ---------- render ---------- */
 
 function setStatus(t) { el.status.textContent = t; }
-let lastFeedUpdate = null;
-function updateFeedFreshness() {
-  if (!lastFeedUpdate) { el.feedFreshness.textContent = "Checking for new stories automatically"; return; }
-  const age = Math.max(0, Math.floor((Date.now() - lastFeedUpdate) / 1000));
-  const label = age < 5 ? "just now" : age < 60 ? age + " sec ago" : Math.floor(age / 60) + " min ago";
-  el.feedFreshness.textContent = "Live · checked " + label;
+function freshnessAge(value) {
+  if (!value) return "unknown";
+  const normalized = String(value).includes("T") ? String(value) : String(value).replace(" ", "T") + "Z";
+  const timestamp = Date.parse(normalized);
+  if (!Number.isFinite(timestamp)) return "unknown";
+  const minutes = Math.max(0, Math.floor((Date.now() - timestamp) / 60000));
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return minutes + "m ago";
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return hours + "h " + (minutes % 60) + "m ago";
+  return Math.floor(hours / 24) + "d ago";
+}
+async function updateFeedFreshness() {
+  try {
+    const status = await api("/stories/freshness", 10000, { cache: "no-store" });
+    const ingestion = freshnessAge(status.last_ingestion_completed_at);
+    const newest = freshnessAge(status.latest_story_created_at);
+    const result = status.last_ingestion_status || "unknown";
+    el.feedFreshness.textContent = "Ingestion " + ingestion + " · newest story " + newest;
+    el.feedFreshness.title = "Last completed ingestion: " +
+      (status.last_ingestion_completed_at || "unknown") + " (status: " + result +
+      "). Newest stored story: " + (status.latest_story_created_at || "unknown") +
+      ". Publisher timestamp: " + (status.latest_story_published_at || "unknown");
+  } catch {
+    el.feedFreshness.textContent = "Ingestion status unavailable";
+    el.feedFreshness.title = "Could not retrieve ingestion status from the database.";
+  }
 }
 function enterFeedView(scrollTop = false) {
   state.view = "feed";
@@ -543,12 +564,15 @@ function findStory(id) { return state.stories.find((s) => String(s.id) === Strin
 
 async function openPreview(id) {
   let s = findStory(id);
-  if (!s) {
-    try {
-      s = await api("/stories/" + encodeURIComponent(id), 25000);
-      if (!s || String(s.id) !== String(id)) throw new Error("Story not found");
-      state.stories.push(s);
-    } catch {
+  try {
+    // Always load the detail record: feed rows intentionally omit full content
+    // and may contain stale/empty summary fields.
+    const detail = await api("/stories/" + encodeURIComponent(id), 25000, { cache: "no-store" });
+    if (!detail || String(detail.id) !== String(id)) throw new Error("Story not found");
+    if (s) Object.assign(s, detail);
+    else { s = detail; state.stories.push(s); }
+  } catch (error) {
+    if (!s) {
       toast("Could not load this story. It may have been removed or is no longer available.");
       return;
     }
@@ -557,7 +581,7 @@ async function openPreview(id) {
   state.read.add(String(s.id)); saveSet("bn.read", state.read);
   el.previewMeta.textContent = [s.source_name, relativeTime(s.published_at || s.created_at)].filter(Boolean).join(" · ");
   el.previewTitle.textContent = s.headline || "Untitled";
-  el.previewSummary.textContent = summaryUnderLimit(s.summary_60 || "Summary unavailable.", 59);
+  el.previewSummary.textContent = s.summary_60 ? summaryUnderLimit(s.summary_60, 59) : "A summary is not available for this story yet.";
   el.previewOpen.href = s.source_url || "#";
   el.previewOpen.textContent = "Read the full article on " + (s.source_name || "the publisher") + " ↗";
   el.previewSave.setAttribute("aria-pressed", state.saved.has(String(s.id)) ? "true" : "false");
@@ -570,6 +594,12 @@ async function openPreview(id) {
     el.previewImage.src = s.image_url; el.previewImage.hidden = false;
     el.previewImage.onerror = () => { el.previewImage.hidden = true; };
   }
+  // A previous story may have left the reader scrolled halfway down.
+  // Reset the single content scroller before each opening so the headline and summary are visible.
+  const previewContent = el.previewDialog.querySelector(".preview-inner");
+  if (previewContent) previewContent.scrollTop = 0;
+  el.previewDialog.scrollTop = 0;
+  document.body.classList.add("story-preview-open");
   el.previewDialog.showModal();
   markRead(id);
   /* Keep the in-app reader focused: the brief and publisher link are the reading experience.
@@ -689,12 +719,12 @@ if (el.railClose) el.railClose.addEventListener("click", () => { setNav(false); 
 el.themeToggle.addEventListener("click", () =>
   applyTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark"));
 el.filters.addEventListener("toggle", () => {
-  el.filtersBackdrop.hidden = !el.filters.open || window.innerWidth >= 768;
+  el.filtersBackdrop.hidden = !el.filters.open;
 });
 el.filtersBackdrop.addEventListener("click", () => { el.filters.open = false; });
 el.filterClose.addEventListener("click", () => { el.filters.open = false; el.filters.querySelector("summary")?.focus(); });
 document.addEventListener("pointerdown", (event) => {
-  if (el.filters.open && window.innerWidth >= 768 && !el.filters.contains(event.target)) {
+  if (el.filters.open && !el.filters.contains(event.target)) {
     el.filters.open = false;
   }
 });
@@ -702,7 +732,7 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && el.filters.open) { el.filters.open = false; el.filters.querySelector("summary")?.focus(); }
 });
 window.addEventListener("resize", () => {
-  if (el.filters.open) el.filtersBackdrop.hidden = window.innerWidth >= 768;
+  if (el.filters.open) el.filtersBackdrop.hidden = false;
 });
 
 el.topicList.addEventListener("click", (e) => {
@@ -718,7 +748,7 @@ el.topicList.addEventListener("click", (e) => {
     b.setAttribute("aria-current", String((b.dataset.topic || null) === state.topic)));
   updateFeedHeading();
   pushViewUrl();
-  setNav(false);
+  // Keep the topics rail open so users can continue browsing topics.
   fetchStories(true);
 });
 
@@ -884,7 +914,10 @@ el.previewCopy.addEventListener("click", async () => {
   if (!s) return;
   showPreviewFeedback(await copyText(storyPermalink(s)) ? "Link copied to clipboard." : "Could not copy link. Check clipboard permissions.");
 });
-el.previewDialog.addEventListener("close", () => render());
+el.previewDialog.addEventListener("close", () => {
+  document.body.classList.remove("story-preview-open");
+  render();
+});
 [el.previewDialog, el.financialDialog, el.opsDialog, el.feedbackDialog, el.installDialog]
   .filter(Boolean).forEach((dialog) => dialog.addEventListener("click", (event) => {
     if (event.target === dialog && dialog.open) dialog.close();
@@ -1068,14 +1101,12 @@ function renderChips() {
   el.chipStrip.hidden = chips.length === 0;
   el.chipStrip.innerHTML = chips.length
     ? '<span class="active-filter-caption">Filtering by</span>' +
-      chips.map((c, i) => `<button class="active-filter-chip" type="button" data-chip="${i}" aria-label="Remove ${esc(c.label)} filter"><span>${esc(c.label)}</span><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>`).join("") +
-      '<button class="active-filter-clear" type="button" data-chip="clear">Clear filters</button>'
+      chips.map((c, i) => `<button class="active-filter-chip" type="button" data-chip="${i}" aria-label="Remove ${esc(c.label)} filter">${esc(c.label)}</button>`).join("")
     : "";
 }
 el.chipStrip.addEventListener("click", (e) => {
   const b = e.target.closest("[data-chip]");
   if (!b) return;
-  if (b.dataset.chip === "clear") { el.filtersClear.click(); return; }
   const c = (el.chipStrip._chips || [])[+b.dataset.chip];
   if (c) {
     enterFeedView();
@@ -1168,6 +1199,7 @@ setInterval(refreshLatestInBackground, 15 * 1000);
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") refreshLatestInBackground();
 });
+updateFeedFreshness();
 setInterval(updateFeedFreshness, 60 * 1000);
 
 /* Financial banner + new-stories poll removed on request (2026-12-16). */
