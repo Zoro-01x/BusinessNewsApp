@@ -1816,3 +1816,12 @@ ok("facet failures wait for an explicit retry instead of refiring on every rende
   assert.match(app, /state\.facetsError = true/);
   assert.match(app, /state\.facetsError = false/);
 });
+
+
+ok("navigation state remains synchronized across Notes, Saved, browser Back and bottom tabs", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(app, /function syncBottomTabs\(\)/);
+  assert.match(app, /state\.view = "feed"; el\.notesToggle\.setAttribute\("aria-pressed", "false"\)/);
+  assert.match(app, /window\.addEventListener\("popstate", \(\) => \{\s*readUrl\(\);\s*state\.view = "feed"/);
+  assert.match(app, /updateFilterCount\(\); pushViewUrl\(\); fetchStories\(true\)/);
+});
