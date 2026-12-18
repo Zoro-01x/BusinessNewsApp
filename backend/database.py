@@ -516,7 +516,20 @@ def seed_impact_dimensions() -> None:
 
 
 def _source_name_from_url(rss_url: str) -> str:
-    host = (urlsplit(rss_url).hostname or "").lower()
+    parsed = urlsplit(rss_url)
+    host = (parsed.hostname or "").lower()
+    path = parsed.path.lower()
+    if host == "feeds.bbci.co.uk":
+        if "entertainment" in path: return "BBC Entertainment"
+        if "health" in path: return "BBC Health"
+        if "sport" in path: return "BBC Sport"
+        if "science" in path or "environment" in path: return "BBC Science & Environment"
+        if "world" in path: return "BBC World"
+        return "BBC Business"
+    if host == "www.theguardian.com" and "lifeandstyle" in path: return "The Guardian Lifestyle"
+    if host == "variety.com": return "Variety"
+    if host == "deadline.com": return "Deadline"
+    if host == "www.hollywoodreporter.com": return "The Hollywood Reporter"
     if host in _KNOWN_SOURCE_NAMES:
         return _KNOWN_SOURCE_NAMES[host]
     clean = host.removeprefix("www.").removeprefix("feeds.")
@@ -524,13 +537,10 @@ def _source_name_from_url(rss_url: str) -> str:
 
 
 def seed_sources_from_file(feeds_path: Path = DEFAULT_FEEDS_PATH) -> int:
-    """Seed RSS sources from rss_feeds.txt only when the sources table is empty."""
+    """Idempotently add any RSS sources newly listed in rss_feeds.txt."""
     if not feeds_path.exists():
         return 0
     with db_connection() as conn:
-        existing = conn.execute("SELECT COUNT(*) FROM sources").fetchone()[0]
-        if existing > 0:
-            return 0
         added = 0
         for raw_line in feeds_path.read_text(encoding="utf-8").splitlines():
             line = raw_line.strip()
@@ -538,11 +548,11 @@ def seed_sources_from_file(feeds_path: Path = DEFAULT_FEEDS_PATH) -> int:
                 continue
             parsed = urlsplit(line)
             website = f"{parsed.scheme}://{parsed.netloc}" if parsed.scheme and parsed.netloc else ""
-            conn.execute(
+            cursor = conn.execute(
                 "INSERT OR IGNORE INTO sources (name, website_url, rss_url, enabled) VALUES (?, ?, ?, 1)",
                 (_source_name_from_url(line), website, line),
             )
-            added += 1
+            added += max(0, cursor.rowcount or 0)
         conn.commit()
         return added
 
