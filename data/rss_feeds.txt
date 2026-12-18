@@ -30,3 +30,12 @@ https://feeds.a.dj.com/rss/WSJcomUSBusiness.xml
 https://www.ft.com/rss/home
 https://www.livemint.com/rss/news
 https://www.business-standard.com/rss/latest.rss
+# Dedicated topic feeds added 2026-12-18
+https://feeds.bbci.co.uk/news/entertainment_and_arts/rss.xml
+https://variety.com/feed/
+https://deadline.com/feed/
+https://www.hollywoodreporter.com/tv/tv-news/feed/
+https://feeds.bbci.co.uk/news/health/rss.xml
+https://feeds.bbci.co.uk/sport/rss.xml?edition=uk
+https://feeds.bbci.co.uk/news/science_and_environment/rss.xml
+https://www.theguardian.com/lifeandstyle/rss
