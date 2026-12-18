@@ -260,7 +260,7 @@ def normalized_link_hash(link: str) -> str:
 def fetch_rss_feed(rss_url: str, timeout: Optional[int] = None) -> Optional[feedparser.FeedParserDict]:
     """Fetch and parse an RSS feed."""
     ing_cfg = get_section("ingestion")
-    req_timeout = int(timeout if timeout is not None else ing_cfg.get("request_timeout", 15))
+    req_timeout = min(8, max(3, int(timeout if timeout is not None else ing_cfg.get("request_timeout", 8))))
     user_agent = str(ing_cfg.get("user_agent") or "BusinessNewsApp/0.1 (contact@businessnewsapp.local)")
     try:
         response = requests.get(rss_url, headers={"User-Agent": user_agent}, timeout=req_timeout)
@@ -385,14 +385,14 @@ def extract_image_url(entry) -> str:
     return ""
 
 
-def resolve_story_image(entry, article_url: str) -> tuple[str, str, str]:
+def resolve_story_image(entry, article_url: str, fetch_fallback: bool = True) -> tuple[str, str, str]:
     """Resolve an image and return (image_url, image_source, image_fetched_at)."""
     rss_image = extract_image_url(entry)
     if rss_image:
         resolved = urljoin(article_url, rss_image)
         return resolved, "rss", _datetime_to_storage(datetime.now())
 
-    og_image = fetch_og_image(article_url)
+    og_image = fetch_og_image(article_url) if fetch_fallback else None
     if og_image:
         return og_image, "og:image", _datetime_to_storage(datetime.now())
 
@@ -593,7 +593,7 @@ def classify_impacts(title: str, content: str, conn) -> List[str]:
     return [slug for slug, _ in scored[:5]]
 
 
-def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None) -> Dict[str, Any]:
+def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, feed_data=None, feed_fetched: bool = False) -> Dict[str, Any]:
     """Ingest articles from a single RSS feed."""
     articles_found = 0
     articles_processed = 0
@@ -610,7 +610,7 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None) -> 
         conn.commit()
 
         try:
-            feed = fetch_rss_feed(rss_url)
+            feed = feed_data if feed_fetched else fetch_rss_feed(rss_url)
             if not feed:
                 errors += 1
                 error_details.append("Failed to fetch feed")
@@ -620,6 +620,7 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None) -> 
                     "WHERE id = ?",
                     ("; ".join(error_details), run_id),
                 )
+                conn.execute("UPDATE sources SET last_fetched_at = CURRENT_TIMESTAMP, last_error = ? WHERE id = ?", ("Failed to fetch feed", source_id))
                 conn.commit()
                 return {"articles_found": 0, "articles_processed": 0, "errors": errors}
 
@@ -676,7 +677,7 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None) -> 
                         continue
 
                     classification = classify_rss(title, description)
-                    image_url, image_source, image_fetched_at = resolve_story_image(entry, link)
+                    image_url, image_source, image_fetched_at = resolve_story_image(entry, link, fetch_fallback=False)
 
                     try:
                         summary_text = (
@@ -767,6 +768,13 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None) -> 
                 (errors, "; ".join(error_details[:5]), run_id),
             )
             conn.commit()
+
+    with db_connection() as status_conn:
+        status_conn.execute(
+            "UPDATE sources SET last_fetched_at = CURRENT_TIMESTAMP, last_error = ? WHERE id = ?",
+            ("; ".join(error_details[:3])[:500] if errors else None, source_id),
+        )
+        status_conn.commit()
 
     return {
         "articles_found": articles_found,

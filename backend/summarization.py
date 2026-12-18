@@ -9,9 +9,9 @@ import re
 import subprocess
 from typing import Any, Dict, List, Optional
 
-SUMMARY_MAX_WORDS = 60
+SUMMARY_MAX_WORDS = 59
 
-SUMMARY_PROMPT_TEMPLATE = """You are a business news analyst. Summarize the provided article in approximately 60 words. Focus on:
+SUMMARY_PROMPT_TEMPLATE = """You are a business news analyst. Summarize the provided article in under 60 words. Focus on:
 1. What happened?
 2. Which companies, industries or markets are affected?
 3. Why does this matter to business owners, investors or executives?
@@ -23,7 +23,7 @@ Rules:
 - Maintain neutral, factual language.
 - Avoid unnecessary background information.
 - Clearly distinguish reported facts from implications.
-- Output no more than 60 words.
+- Output no more than 59 words.
 
 Article:
 {article_text}

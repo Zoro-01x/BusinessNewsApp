@@ -10,16 +10,16 @@ database:
   path: "data/businessnews.db"
 
 ingestion:
-  poll_interval_minutes: 2
+  poll_interval_minutes: 5
   retention_days: 15
-  request_timeout: 15
+  request_timeout: 8
   user_agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
 summarization:
   provider: "mock"  # mock | llama.cpp
   model_path: ""  # Path to Qwen3-4B-Instruct-2507 Q4_K_M GGUF file for llama.cpp
   llm_binary: "llama-cli"
-  max_words: 60
+  max_words: 59
   temperature: 0.3
 
 moderation:

@@ -3,10 +3,11 @@
 import logging
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from config import get_section
 from database import db_connection
-from ingestion import ensure_story_content, ingest_feed, prune_old_stories
+from ingestion import ensure_story_content, fetch_rss_feed, ingest_feed, prune_old_stories
 from rss_taxonomy import TAXONOMY_VERSION, classify_rss
 from summarization import get_configured_summarizer, upsert_story_summary, validate_summary_word_count
 
@@ -16,10 +17,10 @@ _logger = logging.getLogger("businessnewsapp.poller")
 def poll_interval_seconds() -> int:
     """Return the configured RSS polling interval in seconds (minimum 60s)."""
     try:
-        minutes = int(get_section("ingestion").get("poll_interval_minutes", 10))
+        minutes = int(get_section("ingestion").get("poll_interval_minutes", 5))
         return max(60, minutes * 60)
     except (TypeError, ValueError):
-        return 600
+        return 300
 
 
 def retention_days() -> int:
@@ -83,9 +84,27 @@ def poll_once(job_id=None, run_maintenance: bool = True) -> None:
     with db_connection() as conn:
         sources = conn.execute("SELECT id, name, rss_url FROM sources WHERE enabled = 1").fetchall()
 
+    # Fetch publisher feeds concurrently, then write stories serially. This keeps
+    # slow publishers from holding up every source behind them.
+    fetched = {}
+    if sources:
+        workers = min(8, len(sources))
+        with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="rss-fetch") as pool:
+            futures = {pool.submit(fetch_rss_feed, source["rss_url"], 8): source for source in sources}
+            for future in as_completed(futures):
+                source = futures[future]
+                try:
+                    fetched[source["id"]] = future.result()
+                except Exception as exc:
+                    _logger.warning("[poller] %s fetch failed: %s", source["name"], exc)
+                    fetched[source["id"]] = None
+
     for source in sources:
         try:
-            result = ingest_feed(source["id"], source["rss_url"], source["name"], job_id=job_id)
+            result = ingest_feed(
+                source["id"], source["rss_url"], source["name"], job_id=job_id,
+                feed_data=fetched.get(source["id"]), feed_fetched=True,
+            )
             _logger.info(
                 "[poller] %s: found=%d processed=%d errors=%d",
                 source["name"],
