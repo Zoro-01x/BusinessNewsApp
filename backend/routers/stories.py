@@ -326,7 +326,7 @@ async def get_stories(
                     )
                     for c in cols:
                         relevance_params.extend([w, pattern])
-                query += " AND (" + " OR ".join(conds) + ")"
+                query += " AND (" + " AND ".join(conds) + ")"
                 relevance_expr = (
                     "(" + " + ".join(matched_exprs) + ") * 10 + (" + " + ".join(weighted_exprs) + ")"
                 )
