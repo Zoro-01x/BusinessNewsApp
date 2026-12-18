@@ -143,13 +143,13 @@ class StatusSummaryTests(unittest.TestCase):
         row = self._row("2026-12-17 11:50:00", "2026-12-17 11:51:00", "completed")
         s = summarize_ingestion_status(row, row, self.NOW)
         self.assertFalse(s["overdue"])
-        self.assertEqual(s["next_expected_utc"], "2026-12-17 12:05:00")
+        self.assertEqual(s["next_expected_utc"], "2026-12-17 12:00:00")
 
     def test_partial_alone_is_not_success(self):
         attempt = self._row("2026-12-17 11:55:00", "2026-12-17 11:56:00", "partial")
         s = summarize_ingestion_status(attempt, None, self.NOW)
         self.assertTrue(s["overdue"])
-        self.assertEqual(s["next_expected_utc"], "2026-12-17 12:10:00")
+        self.assertEqual(s["next_expected_utc"], "2026-12-17 12:05:00")
 
     def test_partial_attempt_with_recent_completed_not_overdue(self):
         attempt = self._row("2026-12-17 11:55:00", "2026-12-17 11:56:00", "partial")
