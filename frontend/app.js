@@ -1195,7 +1195,30 @@ async function refreshLatestInBackground() {
     lastFeedUpdate = Date.now(); updateFeedFreshness();
   } catch { /* Retry silently on the next cycle. */ }
 }
-setInterval(refreshLatestInBackground, 15 * 1000);
+let storyEventSource = null;
+let storyEventFallback = null;
+function connectStoryEvents() {
+  if (!("EventSource" in window)) {
+    storyEventFallback = setInterval(refreshLatestInBackground, 30000);
+    return;
+  }
+  storyEventSource = new EventSource(API + "/stories/events");
+  storyEventSource.addEventListener("stories", () => {
+    if (state.view === "feed" && !state.query.trim().match(/^.$/)) {
+      if (state.loading) setTimeout(refreshLatestInBackground, 1200);
+      else refreshLatestInBackground();
+    }
+  });
+  storyEventSource.onopen = () => {
+    // Catch stories inserted between the initial feed request and stream connection.
+    setTimeout(refreshLatestInBackground, 500);
+  };
+  // Keep the feed usable on hosts/proxies that do not support long-lived SSE.
+  storyEventFallback = setInterval(() => {
+    if (storyEventSource.readyState !== EventSource.OPEN) refreshLatestInBackground();
+  }, 30000);
+}
+connectStoryEvents();
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") refreshLatestInBackground();
 });

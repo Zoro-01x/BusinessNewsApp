@@ -1781,11 +1781,11 @@ ok("story reader backdrop is neutral black, not warm red", () => {
 ok("story reader assets are versioned and the service worker rotates its app-shell cache", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(html, /styles\.css\?v=15/);
-  assert.match(html, /app\.js\?v=11/);
-  assert.match(sw, /const SHELL = "bn-shell-v9"/);
-  assert.match(sw, /styles\.css\?v=15/);
-  assert.match(sw, /app\.js\?v=11/);
+  assert.match(html, /styles\.css\?v=16/);
+  assert.match(html, /app\.js\?v=12/);
+  assert.match(sw, /const SHELL = "bn-shell-v10"/);
+  assert.match(sw, /styles\.css\?v=16/);
+  assert.match(sw, /app\.js\?v=12/);
 });
 
 console.log("\n" + passed + " passed, " + failed + " failed");
@@ -1904,12 +1904,12 @@ ok("desktop topics drawer does not permanently consume feed width", () => {
   assert.match(css, /\.sidenav\[data-open="true"\]/);
 });
 
-ok("manual refresh is replaced with automatic feed freshness and polling", () => {
+ok("manual refresh is replaced with automatic feed freshness and SSE delivery", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   assert.doesNotMatch(html, /id="refreshFeed"/);
   assert.match(html, /id="feedFreshness"/);
-  assert.match(app, /setInterval\(refreshLatestInBackground, 2 \* 60 \* 1000\)/);
+  assert.match(app, /new EventSource\(API \+ "\/stories\/events"\)/);\n  assert.match(app, /addEventListener\("stories"/);\n  assert.match(app, /setInterval\(\(\) => \{\s*if \(storyEventSource\.readyState !== EventSource\.OPEN\)/);
   assert.match(app, /state\.stories = fresh\.concat\(state\.stories\)/);
 });
 
