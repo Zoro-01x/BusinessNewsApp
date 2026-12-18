@@ -1,6 +1,9 @@
 """System, frontend entry, and statistics endpoints."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
+from zoneinfo import ZoneInfo
+
+IST = ZoneInfo("Asia/Kolkata")
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -139,8 +142,13 @@ async def ops_status():
             last_row = conn.execute(
                 f"SELECT {job_cols} FROM ingestion_runs ORDER BY started_at DESC, id DESC LIMIT 1"
             ).fetchone()
+        now_utc = datetime.now(timezone.utc)
+        today_ist = now_utc.astimezone(IST).date()
+        start_utc = datetime.combine(today_ist, time.min, tzinfo=IST).astimezone(timezone.utc)
+        end_utc = datetime.combine(today_ist + timedelta(days=1), time.min, tzinfo=IST).astimezone(timezone.utc)
         runs_today = conn.execute(
-            "SELECT COUNT(*) FROM ingestion_runs WHERE substr(started_at, 1, 10) = date('now')"
+            "SELECT COUNT(*) FROM ingestion_runs WHERE started_at >= ? AND started_at < ?",
+            (start_utc.strftime("%Y-%m-%d %H:%M:%S"), end_utc.strftime("%Y-%m-%d %H:%M:%S")),
         ).fetchone()[0]
         fin_total = 0
         fin_by_urgency = {}
@@ -168,21 +176,26 @@ async def ops_status():
         last_run, last_completed_run, datetime.now(timezone.utc).replace(tzinfo=None)
     )
     next_expected = _summary["next_expected_utc"]
+    next_expected_ist = (
+        datetime.strptime(next_expected, "%Y-%m-%d %H:%M:%S")
+        .replace(tzinfo=timezone.utc).astimezone(IST).strftime("%Y-%m-%d %H:%M:%S")
+        if next_expected else None
+    )
     overdue = _summary["overdue"]
 
     return {
         "database": {"ok": db_ok, "stories_total": stories_total},
         "general": {
-            "schedule": "every 15 minutes (GitHub Actions cron, UTC)",
-            "timezone_display": "Asia/Kolkata",
+            "schedule": "Every 15 minutes (displayed in IST; scheduler uses UTC internally)",
+            "timezone_display": "IST (Asia/Kolkata)",
             "last_run": last_run,
             "latest_attempted_run": last_run,
             "last_successful_run": last_completed_run,
             "latest_completed_run": last_completed_run,
             "latest_partial_run": latest_partial_run,
             "overdue": overdue,
-            "runs_today_utc": runs_today,
-            "next_expected_utc": next_expected,
+            "runs_today_ist": runs_today,
+            "next_expected_ist": next_expected_ist,
         },
         "financial": {
             "configured_sources": ["NSE", "BSE", "RBI"],

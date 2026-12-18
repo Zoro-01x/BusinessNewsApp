@@ -17,8 +17,8 @@ export function parseURL(search) {
   if (st) state.subtopic = st.split(",").map((s) => s.trim()).filter(Boolean);
   const so = params.get("source");
   if (so) state.source = so.split(",").map((s) => s.trim()).filter(Boolean);
-  if (params.get("unread")) state.unreadOnly = true;
   if (params.get("saved")) state.savedOnly = true;
+  else if (params.get("unread")) state.unreadOnly = true;
   const s = params.get("sort");
   if (s) state.sort = s;
   const d = params.get("date");
@@ -32,8 +32,8 @@ export function serializeURL(state) {
   if (state.search) params.set("q", state.search);
   if (asList(state.subtopic).length) params.set("subtopic", asList(state.subtopic).join(","));
   if (asList(state.source).length) params.set("source", asList(state.source).join(","));
-  if (state.unreadOnly) params.set("unread", "1");
   if (state.savedOnly) params.set("saved", "1");
+  else if (state.unreadOnly) params.set("unread", "1");
   if (state.sort && state.sort !== "newest") params.set("sort", state.sort);
   if (state.dateRange === "today" || state.dateRange === "7d" || state.dateRange === "30d") params.set("date", state.dateRange);
   return params.toString();

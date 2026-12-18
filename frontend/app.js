@@ -139,6 +139,8 @@ function readUrl() {
   state.sort = p.get("sort") === "oldest" ? "oldest" : "newest";
   state.unreadOnly = p.get("unread") === "1";
   state.savedOnly = p.get("saved") === "1";
+  if (state.savedOnly) { state.unreadOnly = false; state.topic = null; }
+  else if (state.unreadOnly) state.topic = null;
   if (state.query) el.searchInput.value = state.query;
   el.searchClear.hidden = !state.query;
 }
@@ -155,12 +157,26 @@ function writeUrl() {
   const qs = p.toString();
   history.replaceState(null, "", qs ? "?" + qs : location.pathname);
 }
+function pushViewUrl() {
+  const p = new URLSearchParams();
+  if (state.query) p.set("q", state.query);
+  if (state.topic) p.set("topic", state.topic);
+  if (state.industries.size) p.set("ind", [...state.industries].join(","));
+  if (state.sources.size) p.set("src", [...state.sources].join(","));
+  if (state.dateRange) p.set("range", state.dateRange);
+  if (state.sort !== "newest") p.set("sort", state.sort);
+  if (state.unreadOnly) p.set("unread", "1");
+  if (state.savedOnly) p.set("saved", "1");
+  const qs = p.toString(), next = qs ? "?" + qs : location.pathname;
+  if (location.search !== (qs ? "?" + qs : "")) history.pushState(null, "", next);
+}
 
 /* ---------- facets ---------- */
 
 async function loadFacets() {
   const [cats, inds, srcs] = await Promise.all([api("/categories"), api("/industries"), api("/sources")]);
-  const topics = [{ slug: null, name: "All topics" }, ...(cats || [])];
+  const topics = [{ slug: null, name: "All topics" }, ...(cats || []).filter((t) =>
+    t && t.slug !== "uncategorized" && String(t.name || "").toLowerCase() !== "uncategorized")];
   el.topicList.innerHTML = topics.map((t) => `
     <li><button class="topic-btn" type="button" data-topic="${esc(t.slug || "")}"
         aria-current="${state.topic === t.slug ? "true" : "false"}">
@@ -479,7 +495,7 @@ async function openOps() {
   try {
     const s = await api("/ops/status");
     const g = s.general || {};
-    const fmtRun = (r) => !r ? "—" : (r.completed_at || r.started_at || "—") + " (" + (r.status || "—") + ")";
+    const fmtRun = (r) => !r ? "—" : fmtIST(r.completed_at || r.started_at || "—") + " (" + (r.status || "—") + ")";
     const rows = [
       ["Database", s.database && s.database.ok ? "OK · " + s.database.stories_total + " stories" : "Unavailable"],
       ["Schedule", g.schedule],
@@ -488,8 +504,8 @@ async function openOps() {
       ["Latest completed", fmtRun(g.latest_completed_run || g.last_successful_run)],
       ["Latest partial", (g.latest_partial_run ? fmtRun(g.latest_partial_run) : "none")],
       ["Overdue", g.overdue ? "YES — no completed run in 30+ min" : "No"],
-      ["Runs today (UTC)", g.runs_today_utc],
-      ["Next run (UTC)", g.next_expected_utc],
+      ["Runs today (IST)", g.runs_today_ist ?? g.runs_today_utc],
+      ["Next run (IST)", fmtIST(g.next_expected_ist || g.next_expected_utc)],
       ["Financial events", s.financial ? s.financial.total_events : "—"],
     ];
     el.opsList.innerHTML = rows.filter((r) => r[1] != null).map((r) =>
@@ -500,7 +516,7 @@ function openFeedback() { el.feedbackDialog.showModal(); el.feedbackText.focus()
 async function copyFeedback() {
   const report = [
     "Bug report - BusinessNews",
-    "Time: " + new Date().toLocaleString(),
+    "Time: " + fmtIST(new Date().toISOString()),
     "Page: " + location.href,
     "Theme: " + document.documentElement.getAttribute("data-theme"),
     "",
@@ -544,9 +560,13 @@ el.topicList.addEventListener("click", (e) => {
   if (!btn) return;
   const slug = btn.dataset.topic || null;
   state.topic = slug === "" ? null : slug;
+  state.unreadOnly = false; state.savedOnly = false;
+  el.unreadToggle.setAttribute("aria-pressed", "false");
+  el.savedToggle.setAttribute("aria-pressed", "false");
   el.topicList.querySelectorAll(".topic-btn").forEach((b) =>
     b.setAttribute("aria-current", String((b.dataset.topic || null) === state.topic)));
   el.feedHeading.textContent = state.topic ? btn.querySelector("span").textContent : "Latest stories";
+  pushViewUrl();
   if (window.innerWidth < 1024) setNav(false);
   fetchStories(true);
 });
@@ -604,13 +624,21 @@ el.searchForm.addEventListener("submit", (e) => e.preventDefault());
 
 el.unreadToggle.addEventListener("click", () => {
   state.unreadOnly = !state.unreadOnly;
+  if (state.unreadOnly) { state.savedOnly = false; state.topic = null; }
   el.unreadToggle.setAttribute("aria-pressed", String(state.unreadOnly));
-  writeUrl(); render();
+  el.savedToggle.setAttribute("aria-pressed", String(state.savedOnly));
+  el.topicList.querySelectorAll(".topic-btn").forEach((b) =>
+    b.setAttribute("aria-current", String(!state.topic && !state.unreadOnly && !state.savedOnly && !b.dataset.topic)));
+  pushViewUrl(); render();
 });
 el.savedToggle.addEventListener("click", () => {
   state.savedOnly = !state.savedOnly;
+  if (state.savedOnly) { state.unreadOnly = false; state.topic = null; }
   el.savedToggle.setAttribute("aria-pressed", String(state.savedOnly));
-  writeUrl(); render();
+  el.unreadToggle.setAttribute("aria-pressed", String(state.unreadOnly));
+  el.topicList.querySelectorAll(".topic-btn").forEach((b) =>
+    b.setAttribute("aria-current", String(!state.topic && !state.unreadOnly && !state.savedOnly && !b.dataset.topic)));
+  pushViewUrl(); render();
 });
 el.notesToggle.addEventListener("click", () => {
   state.view = state.view === "notes" ? "feed" : "notes";
@@ -661,6 +689,18 @@ el.previewSave.addEventListener("click", () => { if (previewId != null) toggleSa
 el.previewShare.addEventListener("click", () => { const s = findStory(previewId); if (s) shareStories([s]); });
 el.previewCopy.addEventListener("click", () => { const s = findStory(previewId); if (s) copyText(s.source_url || location.href); });
 el.previewDialog.addEventListener("close", () => render());
+[el.previewDialog, el.financialDialog, el.opsDialog, el.feedbackDialog, el.installDialog]
+  .filter(Boolean).forEach((dialog) => dialog.addEventListener("click", (event) => {
+    if (event.target === dialog && dialog.open) dialog.close();
+  }));
+window.addEventListener("popstate", () => {
+  readUrl();
+  el.unreadToggle.setAttribute("aria-pressed", String(state.unreadOnly));
+  el.savedToggle.setAttribute("aria-pressed", String(state.savedOnly));
+  el.topicList.querySelectorAll(".topic-btn").forEach((b) =>
+    b.setAttribute("aria-current", String((b.dataset.topic || null) === state.topic)));
+  fetchStories(true);
+});
 el.noteForm.addEventListener("submit", (e) => {
   e.preventDefault();
   if (previewId != null && el.noteInput.value.trim()) { addNote(previewId, el.noteInput.value.trim()); el.noteInput.value = ""; }

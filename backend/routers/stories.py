@@ -104,7 +104,9 @@ async def get_categories():
         rows = conn.execute(
             "SELECT COALESCE(NULLIF(rss_category_slug, ''), 'uncategorized') AS slug, "
             "COUNT(*) AS story_count FROM stories "
-            "WHERE moderation_status = 'approved' GROUP BY slug"
+            "WHERE moderation_status = 'approved' "
+            "AND COALESCE(NULLIF(rss_category_slug, ''), 'uncategorized') != 'uncategorized' "
+            "GROUP BY slug"
         ).fetchall()
     counts = {row[0]: row[1] for row in rows}
     ordered = []
@@ -188,7 +190,10 @@ async def get_stories(
         # matching stories. Search ranking stays outer by design.
         inner_clauses: list = ["s.id <= ?"]
         inner_params: list = [snapshot_max_id]
+        # Unclassified stories stay stored for later review, not in the reader feed.
         _cat_slugs = [s.strip() for s in (categories or category or "").split(",") if s.strip()] if (categories or category) else []
+        if not _cat_slugs or "uncategorized" not in _cat_slugs:
+            inner_clauses.append("COALESCE(NULLIF(s.rss_category_slug, ''), 'uncategorized') != 'uncategorized'")
         # categories param wins over legacy category; split handles both (single value -> one slug)
         if categories and _cat_slugs:
             inner_clauses.append("s.rss_category_slug IN (" + ",".join("?" for _ in _cat_slugs) + ")")
