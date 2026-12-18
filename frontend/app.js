@@ -60,7 +60,7 @@ const el = {};
 /* ---------- storage ---------- */
 
 function loadSet(key) {
-  try { const r = JSON.parse(localStorage.getItem(key) || "[]"); return new Set(Array.isArray(r) ? r : []); }
+  try { const r = JSON.parse(localStorage.getItem(key) || "[]"); return new Set(Array.isArray(r) ? r.map(String) : []); }
   catch { return new Set(); }
 }
 function saveSet(key, set) {
@@ -86,7 +86,7 @@ function parseTimestamp(value) {
   if (value instanceof Date) return value;
   const s = String(value || "").trim();
   if (!s) return null;
-  const d = new Date(/^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}$/.test(s)
+  const d = new Date(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(s)
     ? s.replace(" ", "T") + "Z" : s);
   return Number.isNaN(d.getTime()) ? null : d;
 }
@@ -147,7 +147,8 @@ function readUrl() {
   state.topic = p.get("topic") || null;
   state.industries = new Set((p.get("ind") || "").split(",").filter(Boolean));
   state.sources = new Set((p.get("src") || "").split(",").filter(Boolean));
-  state.dateRange = p.get("range") || null;
+  const range = p.get("range");
+  state.dateRange = ["today", "7d", "30d"].includes(range) ? range : null;
   state.sort = p.get("sort") === "oldest" ? "oldest" : "newest";
   state.unreadOnly = p.get("unread") === "1";
   state.savedOnly = p.get("saved") === "1";
@@ -245,8 +246,8 @@ function showShortQueryPrompt() {
 
 async function fetchStories(reset) {
   if (reset && state.query.trim().length === 1) { showShortQueryPrompt(); writeUrl(); return; }
-  const mySeq = ++fetchSeq;
   if (state.loading && !reset) return;
+  const mySeq = ++fetchSeq;
   state.loading = true; state.error = null;
   if (reset) { state.offset = 0; state.stories = []; state.done = false; renderSkeleton(); }
   setStatus(reset ? "Loading stories…" : "Loading more…");
@@ -279,8 +280,8 @@ async function fetchStories(reset) {
 
 function visibleStories() {
   let rows = state.stories.filter((s) => {
-    if (state.unreadOnly && state.read.has(s.id)) return false;
-    if (state.savedOnly && !state.saved.has(s.id)) return false;
+    if (state.unreadOnly && state.read.has(String(s.id))) return false;
+    if (state.savedOnly && !state.saved.has(String(s.id))) return false;
     return true;
   });
   // The API enforces AND semantics across all search terms.
@@ -413,12 +414,16 @@ async function shareStories(list) {
   if (!list.length) return;
   const text = list.map((s) => s.headline).join("\n");
   const url = list[0].source_url || location.href;
-  if (navigator.share) { try { await navigator.share({ title: list[0].headline, text, url }); return; } catch { /* fall through */ } }
-  await copyText(list.map((s) => s.source_url).filter(Boolean).join("\n"));
-  toast("Links copied to clipboard");
+  if (navigator.share) {
+    try { await navigator.share({ title: list[0].headline, text, url }); return; }
+    catch (error) { if (error && error.name === "AbortError") return; }
+  }
+  const copied = await copyText(list.map((s) => s.source_url || location.href).join("\n"));
+  toast(copied ? "Links copied to clipboard" : "Could not copy links. Check clipboard permissions.");
 }
 async function copyText(t) {
-  try { await navigator.clipboard.writeText(t); } catch { /* ignore */ }
+  try { await navigator.clipboard.writeText(t); return true; }
+  catch { return false; }
 }
 let toastTimer = null;
 let toastUndoFn = null;
@@ -440,7 +445,7 @@ async function openPreview(id) {
   const s = findStory(id);
   if (!s) return;
   previewId = s.id;
-  state.read.add(s.id); saveSet("bn.read", state.read);
+  state.read.add(String(s.id)); saveSet("bn.read", state.read);
   el.previewMeta.textContent = [s.source_name, relativeTime(s.published_at || s.created_at)].filter(Boolean).join(" · ");
   el.previewTitle.textContent = s.headline || "Untitled";
   el.previewSummary.textContent = s.summary_60 || "No summary available.";
@@ -466,6 +471,7 @@ function markRead(id) {
   if (card) card.dataset.read = "true";
 }
 function toggleSave(id) {
+  id = String(id);
   if (state.saved.has(id)) state.saved.delete(id); else state.saved.add(id);
   saveSet("bn.saved", state.saved);
   render();
@@ -698,7 +704,11 @@ el.refreshFeed.addEventListener("click", () => {
 el.previewClose.addEventListener("click", () => el.previewDialog.close());
 el.previewSave.addEventListener("click", () => { if (previewId != null) toggleSave(previewId); });
 el.previewShare.addEventListener("click", () => { const s = findStory(previewId); if (s) shareStories([s]); });
-el.previewCopy.addEventListener("click", () => { const s = findStory(previewId); if (s) copyText(s.source_url || location.href); });
+el.previewCopy.addEventListener("click", async () => {
+  const s = findStory(previewId);
+  if (!s) return;
+  toast(await copyText(s.source_url || location.href) ? "Link copied" : "Could not copy link. Check clipboard permissions.");
+});
 el.previewDialog.addEventListener("close", () => render());
 [el.previewDialog, el.financialDialog, el.opsDialog, el.feedbackDialog, el.installDialog]
   .filter(Boolean).forEach((dialog) => dialog.addEventListener("click", (event) => {
@@ -713,6 +723,12 @@ window.addEventListener("popstate", () => {
   el.savedToggle.setAttribute("aria-pressed", String(state.savedOnly));
   el.topicList.querySelectorAll(".topic-btn").forEach((b) =>
     b.setAttribute("aria-current", String((b.dataset.topic || null) === state.topic)));
+  el.industryList.querySelectorAll(".chip").forEach((chip) => chip.setAttribute("aria-pressed", String(state.industries.has(chip.dataset.value))));
+  el.sourceList.querySelectorAll(".chip").forEach((chip) => chip.setAttribute("aria-pressed", String(state.sources.has(chip.dataset.value))));
+  el.dateRangeList.querySelectorAll(".chip").forEach((chip) => chip.setAttribute("aria-pressed", String(chip.dataset.range === state.dateRange)));
+  el.sortNewest.setAttribute("aria-pressed", String(state.sort === "newest"));
+  el.sortOldest.setAttribute("aria-pressed", String(state.sort === "oldest"));
+  updateFilterCount();
   fetchStories(true);
 });
 el.noteForm.addEventListener("submit", (e) => {
@@ -904,9 +920,18 @@ el.bottomTabs.addEventListener("click", (e) => {
     el.savedToggle.setAttribute("aria-pressed", "false");
     writeUrl(); render();
   }
-  else if (t === "saved") { state.savedOnly = true; el.savedToggle.setAttribute("aria-pressed", "true"); writeUrl(); render(); }
+  else if (t === "saved") {
+    state.view = "feed"; state.savedOnly = true; state.unreadOnly = false; state.topic = null;
+    el.notesToggle.setAttribute("aria-pressed", "false");
+    el.unreadToggle.setAttribute("aria-pressed", "false");
+    el.savedToggle.setAttribute("aria-pressed", "true");
+    el.topicList.querySelectorAll(".topic-btn").forEach((topic) => topic.setAttribute("aria-current", "false"));
+    writeUrl(); render();
+  }
   else if (t === "search") { el.searchInput.focus(); }
   else if (t === "menu") { setNav(el.navToggle.getAttribute("aria-expanded") !== "true"); }
+  el.bottomTabs.querySelectorAll(".tab-btn").forEach((tab) =>
+    tab.setAttribute("aria-pressed", String(tab === b)));
 });
 
 /* Financial banner + new-stories poll removed on request (2026-12-16). */
@@ -922,23 +947,25 @@ function moveCursor(step) {
   list[cursor].querySelector(".card-headline a").focus();
 }
 function focusCard() {
-  const a = document.activeElement && document.activeElement.closest ? document.activeElement.closest(".card") : null;
-  return a || cards()[Math.max(0, cursor)] || null;
+  const active = document.activeElement && document.activeElement.closest ? document.activeElement.closest(".card") : null;
+  return active || (cursor >= 0 ? cards()[cursor] || null : null);
 }
 document.addEventListener("keydown", (e) => {
-  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
+  const target = e.target;
+  const typing = /^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(target.tagName) || target.isContentEditable ||
+    !!target.closest("dialog,[role='dialog']");
   if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
-  if (e.key === "j") { e.preventDefault(); moveCursor(1); }
-  else if (e.key === "k") { e.preventDefault(); moveCursor(-1); }
-  else if (e.key === "Enter") { const c = focusCard(); if (c) openPreview(c.dataset.id); }
-  else if (e.key === "o") { const c = focusCard(); const s = c && findStory(c.dataset.id); if (s && s.source_url) window.open(s.source_url, "_blank", "noopener"); }
-  else if (e.key === "s") { const c = focusCard(); if (c) toggleSave(c.dataset.id); }
-  else if (e.key === "u") { el.unreadToggle.click(); }
-  else if (ggMode) {
+  if (ggMode) {
     ggMode = false;
     if (e.key === "f") { state.view = "feed"; render(); }
     else if (e.key === "s") { state.savedOnly = true; el.savedToggle.setAttribute("aria-pressed", "true"); writeUrl(); render(); }
-  } else if (e.key === "g") { ggMode = true; setTimeout(() => { ggMode = false; }, 800); }
+  } else if (e.key === "j") { e.preventDefault(); moveCursor(1); }
+  else if (e.key === "k") { e.preventDefault(); moveCursor(-1); }
+  else if (e.key === "Enter") { const c = focusCard(); if (c) openPreview(c.dataset.id); }
+  else if (e.key === "o") { const c = focusCard(); const story = c && findStory(c.dataset.id); if (story && story.source_url) window.open(story.source_url, "_blank", "noopener"); }
+  else if (e.key === "s") { const c = focusCard(); if (c) toggleSave(c.dataset.id); }
+  else if (e.key === "u") { el.unreadToggle.click(); }
+  else if (e.key === "g") { ggMode = true; setTimeout(() => { ggMode = false; }, 800); }
 });
 
 /* ---------- boot ---------- */
