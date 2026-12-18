@@ -321,6 +321,13 @@ function renderInner() {
 
   const rows = visibleStories();
   if (state.error) {
+    if (rows.length) {
+      el.feed.innerHTML = renderGrouped(rows) + `<div class="state"><p>${esc(state.error)}</p>
+        <button class="btn btn-primary" type="button" data-action="retry-more">Retry loading more</button></div>`;
+      renderChips();
+      setStatus(rows.length + " stories loaded · more stories failed to load");
+      el.loadMore.hidden = false; el.feedEnd.hidden = true; return;
+    }
     el.feed.innerHTML = `<div class="state"><h3>Couldn't load stories</h3><p>${esc(state.error)}</p>
       <button class="btn btn-primary" type="button" data-action="retry">Try again</button></div>`;
     setStatus("Failed to load stories"); el.loadMore.hidden = true; el.feedEnd.hidden = true; return;
@@ -671,6 +678,7 @@ el.feedbackToggle.addEventListener("click", openFeedback);
 }));
 
 el.feed.addEventListener("click", (e) => {
+  if (e.target.closest('[data-action="retry-more"]')) { fetchStories(false); return; }
   if (e.target.closest('[data-action="retry"]')) { fetchStories(true); return; }
   if (e.target.closest('[data-action="clear"]')) { el.filtersClear.click(); return; }
   const card = e.target.closest(".card");
