@@ -1062,6 +1062,42 @@ el.bottomTabs.addEventListener("click", (e) => {
   syncBottomTabs();
 });
 
+/* Poll the latest feed quietly and preserve the reader's scroll anchor. */
+async function refreshLatestInBackground() {
+  if (!navigator.onLine || document.visibilityState !== "visible" || state.view !== "feed" ||
+      state.loading || state.query.trim().length === 1) return;
+  const seq = fetchSeq;
+  const previousOffset = state.offset, previousSnapshot = state.snapshotMaxId;
+  state.offset = 0; state.snapshotMaxId = null;
+  const path = storyQuery();
+  state.offset = previousOffset; state.snapshotMaxId = previousSnapshot;
+  const anchor = cards().find((card) => card.getBoundingClientRect().bottom > 0);
+  const anchorId = anchor?.dataset.id;
+  const anchorTop = anchor?.getBoundingClientRect().top;
+  try {
+    const list = await api(path, 20000, { cache: "no-cache" });
+    if (seq !== fetchSeq || state.view !== "feed" || !Array.isArray(list)) return;
+    if (list._snapshotMaxId != null) state.snapshotMaxId = list._snapshotMaxId;
+    const existing = new Set(state.stories.map((story) => String(story.id)));
+    const fresh = list.filter((story) => !existing.has(String(story.id)));
+    if (fresh.length) {
+      state.stories = fresh.concat(state.stories);
+      state.offset += fresh.length;
+      render();
+      if (anchorId) {
+        const current = el.feed.querySelector('.card[data-id="' + CSS.escape(anchorId) + '"]');
+        if (current) window.scrollBy(0, current.getBoundingClientRect().top - anchorTop);
+      }
+    }
+    lastFeedUpdate = Date.now(); updateFeedFreshness();
+  } catch { /* Retry silently on the next cycle. */ }
+}
+setInterval(refreshLatestInBackground, 2 * 60 * 1000);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") refreshLatestInBackground();
+});
+setInterval(updateFeedFreshness, 60 * 1000);
+
 /* Financial banner + new-stories poll removed on request (2026-12-16). */
 
 let cursor = -1;
