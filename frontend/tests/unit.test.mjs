@@ -1777,6 +1777,7 @@ ok("feed query sends server sort and saved/unread ID filters without URL leakage
   assert.match(query, /p\.set\("ids", \[\.\.\.state\.saved\]/);
   assert.match(query, /p\.set\("exclude_ids", \[\.\.\.state\.read\]/);
   assert.doesNotMatch(urlWriter, /p\.set\("(ids|exclude_ids)"/);
+  assert.match(query, /p\.set\("sort", state\.sort\)/);
 });
 
 ok("mobile filter sheet overrides are scoped so desktop palette cannot break it", () => {
