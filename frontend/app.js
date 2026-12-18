@@ -307,7 +307,7 @@ function updateFeedFreshness() {
   if (!lastFeedUpdate) { el.feedFreshness.textContent = "Checking for new stories automatically"; return; }
   const age = Math.max(0, Math.floor((Date.now() - lastFeedUpdate) / 60000));
   const label = age < 1 ? "just now" : age < 60 ? age + " min ago" : Math.floor(age / 60) + " hr ago";
-  el.feedFreshness.textContent = "Updated " + label + " · checks every 2 min";
+  el.feedFreshness.textContent = "Checked " + label + " · auto-checks every 2 min";
 }
 function enterFeedView(scrollTop = false) {
   state.view = "feed";
@@ -1065,7 +1065,7 @@ el.bottomTabs.addEventListener("click", (e) => {
 /* Poll the latest feed quietly and preserve the reader's scroll anchor. */
 async function refreshLatestInBackground() {
   if (!navigator.onLine || document.visibilityState !== "visible" || state.view !== "feed" ||
-      state.loading || state.query.trim().length === 1) return;
+      state.loading || !state.stories.length || state.query.trim().length === 1) return;
   const seq = fetchSeq;
   const previousOffset = state.offset, previousSnapshot = state.snapshotMaxId;
   state.offset = 0; state.snapshotMaxId = null;
@@ -1083,6 +1083,7 @@ async function refreshLatestInBackground() {
     if (fresh.length) {
       state.stories = fresh.concat(state.stories);
       state.offset += fresh.length;
+      if (list.length === PAGE_SIZE) state.done = false;
       render();
       if (anchorId) {
         const current = el.feed.querySelector('.card[data-id="' + CSS.escape(anchorId) + '"]');
