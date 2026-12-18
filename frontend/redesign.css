@@ -308,3 +308,213 @@ button, a, summary { -webkit-tap-highlight-color: transparent; }
 @media (prefers-contrast: more) {
   .card, .search, .filters-toggle, #themeToggle { border-width: 2px; }
 }
+
+
+/* ── Newsroom v2: a distinct business-briefing identity ─────────────────────
+   The first pass was too close to a generic editorial template. This layer
+   moves the product toward a modern financial newsroom: ink, paper, signal
+   orange, compact metadata, and a deliberate lead-story hierarchy. */
+:root {
+  --color-primary: #e45b32;
+  --color-primary-text: #b53d1c;
+  --color-secondary: #f0784c;
+  --color-accent: #176b68;
+  --color-background: #f1f0eb;
+  --color-foreground: #182331;
+  --color-card: #fbfaf7;
+  --color-card-foreground: #182331;
+  --color-muted: #e8e7e1;
+  --color-muted-foreground: #596575;
+  --color-border: #d5d5ce;
+  --color-ring: #e45b32;
+  --shadow-sm: 0 1px 2px rgba(20,30,40,.035);
+  --shadow-lg: 0 24px 60px rgba(10,20,30,.22);
+}
+:root[data-theme="dark"] {
+  --color-primary: #ff875f;
+  --color-primary-text: #ff9b7a;
+  --color-secondary: #ffa17f;
+  --color-accent: #7ac8bd;
+  --color-background: #101820;
+  --color-foreground: #edf1f3;
+  --color-card: #18232d;
+  --color-card-foreground: #edf1f3;
+  --color-muted: #24323e;
+  --color-muted-foreground: #b1bdc7;
+  --color-border: #34434e;
+  --color-ring: #ff875f;
+  --shadow-sm: 0 1px 3px rgba(0,0,0,.2);
+  --shadow-lg: 0 24px 60px rgba(0,0,0,.5);
+}
+body { background: var(--color-background); }
+.topbar {
+  min-height: 70px;
+  padding-inline: clamp(18px, 4vw, 64px);
+  background: #172635;
+  color: #f7f6f1;
+  border-bottom: 1px solid rgba(255,255,255,.12);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:root[data-theme="dark"] .topbar { background: #0b1219; }
+.wordmark-btn { color: #f7f6f1; font-family: system-ui, sans-serif; font-size: 23px; font-weight: 820; letter-spacing: -.065em; }
+.wordmark-btn span { color: #ff875f; }
+.nav-toggle, #themeToggle {
+  border: 1px solid rgba(255,255,255,.2);
+  background: rgba(255,255,255,.07);
+  color: #f7f6f1;
+}
+.nav-toggle:hover, #themeToggle:hover { background: rgba(255,255,255,.15); }
+.search {
+  max-width: 500px;
+  border-color: rgba(255,255,255,.16);
+  background: rgba(255,255,255,.09);
+  box-shadow: none;
+}
+.search:focus-within { background: #223544; border-color: #ff875f; box-shadow: 0 0 0 3px rgba(255,135,95,.18); }
+.search input, .search-icon { color: #f7f6f1; }
+.search input::placeholder { color: #c0cbd2; }
+.search-clear { color: #f7f6f1; }
+.topbar-actions .feed-freshness { color: #d4dce1; font-size: 11px; }
+.topbar-actions .feed-freshness::before { background: #67c6a4; box-shadow: 0 0 0 3px rgba(103,198,164,.16); }
+.filters-toggle {
+  border-color: rgba(255,255,255,.2) !important;
+  background: rgba(255,255,255,.08) !important;
+  color: #f7f6f1 !important;
+}
+.main { width: min(100% - 48px, 1120px); padding-top: clamp(34px, 4.5vw, 58px); }
+.toolbar { align-items: flex-end; padding-bottom: 27px; }
+.toolbar-title::before {
+  content: "THE BUSINESS BRIEF";
+  display: block;
+  margin-bottom: 12px;
+  color: var(--color-primary-text);
+  font: 800 10px/1 system-ui, sans-serif;
+  letter-spacing: .2em;
+}
+.toolbar-title h2 {
+  font-family: system-ui, sans-serif;
+  font-size: clamp(34px, 4.2vw, 48px);
+  font-weight: 790;
+  letter-spacing: -.065em;
+  line-height: .98;
+}
+.feed-deck { max-width: 58ch; margin-top: 13px; font-size: 14px; }
+.feed-tools { border-bottom: 1px solid var(--color-border); }
+.sort-group { border-radius: 8px; background: transparent; padding: 2px; }
+.sort-btn { border-radius: 6px; font-size: 12px; }
+.sort-btn[aria-pressed="true"] { background: #172635; color: #fff; box-shadow: none; }
+:root[data-theme="dark"] .sort-btn[aria-pressed="true"] { background: #e6edf2; color: #13202b; }
+.feed { gap: 30px; }
+.day-group { gap: 13px; }
+.day-header {
+  display: flex; align-items: center; gap: 13px;
+  padding: 5px 0 6px;
+  font-size: 10px; letter-spacing: .18em;
+}
+.day-header::after { content: ""; height: 1px; flex: 1; background: var(--color-border); }
+.card {
+  grid-template-columns: minmax(0,1fr) 190px;
+  gap: 24px;
+  padding: 22px 24px;
+  border: 0;
+  border-left: 3px solid transparent;
+  border-bottom: 1px solid var(--color-border);
+  border-radius: 3px;
+  background: var(--color-card);
+  box-shadow: none;
+  transform: none;
+}
+.card:hover {
+  border-left-color: var(--color-primary);
+  border-bottom-color: var(--color-border);
+  box-shadow: 0 8px 24px rgba(20,30,40,.055);
+  transform: none;
+}
+:root[data-theme="dark"] .card:hover { box-shadow: 0 8px 24px rgba(0,0,0,.22); }
+.card-body { gap: 10px; }
+.card-meta { gap: 7px 10px; font-size: 10px; font-weight: 600; }
+.card-source { color: var(--color-primary-text); font-size: 10px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.card-meta > span:not(:first-child)::before { margin-right: 9px; }
+.card-headline {
+  font-family: system-ui, sans-serif;
+  font-size: clamp(19px, 1.75vw, 23px);
+  font-weight: 740;
+  letter-spacing: -.035em;
+  line-height: 1.22;
+}
+.card-headline a:hover { color: var(--color-primary-text); }
+.card-excerpt { max-width: 72ch; font-size: 13px; line-height: 1.62; }
+.card-thumb { height: 126px; border-radius: 4px; filter: saturate(.82); }
+.card-actions { margin-top: 3px; padding-top: 8px; border-top-color: color-mix(in srgb, var(--color-border) 70%, transparent); }
+.card-action { min-height: 36px; border-radius: 6px; font-size: 10px; letter-spacing: .015em; }
+.card-action[data-action="preview"] { color: var(--color-primary-text); font-weight: 800; }
+.card:not(:has(.card-thumb:not([data-broken="true"]))) { grid-template-columns: minmax(0,1fr); }
+
+/* One lead story per day's group: hierarchy comes from scale, not decoration. */
+.day-group:first-child .card:first-of-type {
+  grid-template-columns: minmax(0,1fr) minmax(260px, 38%);
+  align-items: stretch;
+  gap: 30px;
+  padding: 28px;
+  border-left: 4px solid var(--color-primary);
+  background: var(--color-card);
+}
+.day-group:first-child .card:first-of-type .card-body { justify-content: center; gap: 14px; }
+.day-group:first-child .card:first-of-type .card-headline {
+  max-width: 23ch;
+  font-size: clamp(27px, 3vw, 38px);
+  line-height: 1.08;
+  letter-spacing: -.05em;
+}
+.day-group:first-child .card:first-of-type .card-excerpt { font-size: 14px; line-height: 1.7; }
+.day-group:first-child .card:first-of-type .card-thumb {
+  height: 100%;
+  min-height: 230px;
+  max-height: 310px;
+  border-radius: 3px;
+}
+.sidenav { background: var(--color-card); }
+.rail-heading { letter-spacing: .17em; }
+.topic-btn[aria-current="true"] { border-left: 3px solid var(--color-primary); border-radius: 3px; }
+.preview { border-radius: 12px; }
+.preview-title { font-family: system-ui, sans-serif; font-weight: 780; letter-spacing: -.045em; }
+.preview-summary { font-size: 16px; line-height: 1.8; }
+.preview-read-link { background: #172635; border-radius: 6px; }
+:root[data-theme="dark"] .preview-read-link { background: #ff875f; color: #18202a; }
+
+@media (max-width: 767px) {
+  .topbar { min-height: 62px; padding: 8px 12px; gap: 8px; }
+  .wordmark-btn { font-size: 20px; }
+  .search { background: rgba(255,255,255,.09); }
+  .main { width: min(100% - 26px, 660px); padding-top: 30px; }
+  .toolbar-title::before { margin-bottom: 10px; font-size: 9px; }
+  .toolbar-title h2 { font-size: 34px; }
+  .feed-deck { font-size: 12px; line-height: 1.55; }
+  .feed { gap: 23px; }
+  .day-group { gap: 9px; }
+  .card { grid-template-columns: minmax(0,1fr) 96px; gap: 12px; padding: 15px 13px; }
+  .card-headline { font-size: 18px; line-height: 1.22; }
+  .card-excerpt { font-size: 12px; line-height: 1.5; -webkit-line-clamp: 3; }
+  .card-thumb { height: 88px; border-radius: 3px; }
+  .card-action { min-height: 42px; }
+  .day-group:first-child .card:first-of-type {
+    grid-template-columns: minmax(0,1fr);
+    gap: 15px;
+    padding: 18px 15px;
+  }
+  .day-group:first-child .card:first-of-type .card-headline { max-width: 26ch; font-size: 26px; }
+  .day-group:first-child .card:first-of-type .card-thumb { height: auto; min-height: 0; max-height: none; aspect-ratio: 16/9; }
+}
+@media (max-width: 420px) {
+  .topbar { padding-inline: 7px; gap: 5px; }
+  .wordmark-btn { font-size: 18px; }
+  .main { width: calc(100% - 20px); }
+  .toolbar-title h2 { font-size: 31px; }
+  .day-group:first-child .card:first-of-type .card-headline { font-size: 23px; }
+  .card { grid-template-columns: minmax(0,1fr) 78px; gap: 9px; }
+  .card-thumb { height: 74px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .card, .card:hover, .search, .search:focus-within { transition: none; }
+}
