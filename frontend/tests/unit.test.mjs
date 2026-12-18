@@ -1786,3 +1786,19 @@ ok("mobile filter sheet overrides are scoped so desktop palette cannot break it"
   assert.match(css, /\.sidenav\[data-open="true"\] \{\s*z-index: 50/);
   assert.match(css, /max-height: 92dvh/);
 });
+
+
+ok("notes can be edited, deleted, and opened when their story is outside the loaded feed", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(app, /data-action="edit-note"/);
+  assert.match(app, /data-action="delete-note"/);
+  assert.match(app, /if \(!s\) \{\s*try \{\s*s = await api\("\/stories\/" \+ encodeURIComponent\(id\)/);
+  assert.match(app, /state\.notes = state\.notes\.filter/);
+});
+
+ok("source filters use repeated parameters to preserve names containing commas", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  const backend = fs.readFileSync(new URL("../../backend/routers/stories.py", import.meta.url), "utf8");
+  assert.match(app, /p\.append\("source_names", name\)/);
+  assert.match(backend, /source_names: Optional\[List\[str\]\]/);
+});
