@@ -772,6 +772,7 @@ el.notesToggle.addEventListener("click", () => {
   state.view = state.view === "notes" ? "feed" : "notes";
   el.notesToggle.setAttribute("aria-pressed", String(state.view === "notes"));
   syncBottomTabs(); render();
+  if (state.view === "feed") refreshLatestInBackground();
 });
 el.financialToggle.addEventListener("click", openFinancial);
 el.opsToggle.addEventListener("click", openOps);
