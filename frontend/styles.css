@@ -19,6 +19,15 @@
   --success: #6FCF97;
   --warning: #E6B96A;
   --danger: #F87171;
+  --color-background: var(--bg);
+  --color-accent: var(--accent);
+  --color-ring: var(--link);
+  --color-foreground: var(--text);
+  --color-border: var(--border);
+  --color-muted: var(--surface-hover);
+  --color-muted-foreground: var(--muted);
+  --color-primary: var(--accent);
+  --color-primary-text: var(--text);
   --shadow: 0 12px 32px rgba(0,0,0,.32);
   --font: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --mono: "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
@@ -48,6 +57,15 @@
   --success: #247A4B;
   --warning: #95620C;
   --danger: #C83F3F;
+  --color-background: var(--bg);
+  --color-accent: var(--accent);
+  --color-ring: var(--link);
+  --color-foreground: var(--text);
+  --color-border: var(--border);
+  --color-muted: var(--surface-hover);
+  --color-muted-foreground: var(--muted);
+  --color-primary: var(--accent);
+  --color-primary-text: var(--text);
   --shadow: 0 12px 32px rgba(24,39,58,.12);
 }
 
