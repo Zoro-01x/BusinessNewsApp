@@ -20,3 +20,21 @@ services:
         sync: false
       - key: ADMIN_TOKEN
         sync: false
+  - type: worker
+    name: businessnews-ingestion
+    runtime: python
+    region: singapore
+    plan: starter
+    buildCommand: pip install -r requirements.txt
+    startCommand: python scripts/continuous_ingest.py
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.0"
+      - key: BUSINESSNEWS_DB
+        value: turso
+      - key: NEWS_INGEST_INTERVAL_SECONDS
+        value: "30"
+      - key: TURSO_URL
+        sync: false
+      - key: TURSO_TOKEN
+        sync: false
