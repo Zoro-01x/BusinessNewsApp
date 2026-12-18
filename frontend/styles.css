@@ -1194,3 +1194,21 @@ html, body { overscroll-behavior-y: auto; }
   font-size: var(--scale-14);
 }
 .preview-feedback[hidden] { display: none; }
+
+
+/* Safari's collapsing browser chrome changes the visual viewport while scrolling. */
+@supports (height: 100dvh) {
+  .app { min-height: 100dvh; }
+  .filters-body { max-height: 70dvh; }
+  .preview, .preview-inner { max-height: 92dvh; }
+  .panel-dialog { max-height: 88dvh; }
+  .panel-body { max-height: 70dvh; }
+  @media (max-width: 1023px) {
+    .filters-body { max-height: 78dvh; }
+    .preview, .preview-inner { max-height: 92dvh; }
+    .panel-dialog { max-height: 88dvh; }
+  }
+  @media (min-width: 1024px) {
+    .sidenav { min-height: calc(100dvh - 61px); max-height: calc(100dvh - 61px); }
+  }
+}
