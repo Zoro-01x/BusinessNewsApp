@@ -160,9 +160,6 @@ function readUrl() {
 function writeUrl() {
   const p = new URLSearchParams();
   if (state.query) p.set("q", state.query.slice(0, 100));
-  p.set("sort", state.sort);
-  if (state.savedOnly) p.set("ids", [...state.saved].slice(-500).join(","));
-  if (state.unreadOnly) p.set("exclude_ids", [...state.read].slice(-500).join(","));
   if (state.topic) p.set("topic", state.topic);
   if (state.industries.size) p.set("ind", [...state.industries].join(","));
   if (state.sources.size) p.set("src", [...state.sources].join(","));
@@ -224,10 +221,13 @@ function storyQuery() {
   const p = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(state.offset) });
   if (state.snapshotMaxId !== null) p.set("snapshot_max_id", String(state.snapshotMaxId));
   p.set("_refresh", String(state.refreshNonce));
+  p.set("sort", state.sort);
+  if (state.savedOnly) p.set("ids", [...state.saved].slice(-500).join(","));
+  if (state.unreadOnly) p.set("exclude_ids", [...state.read].slice(-500).join(","));
   if (state.topic) p.set("categories", state.topic);
   if (state.industries.size) p.set("industries", [...state.industries].join(","));
   if (state.sources.size) p.set("sources", [...state.sources].join(","));
-  if (state.query) p.set("q", state.query);
+  if (state.query) p.set("q", state.query.slice(0, 100));
   const dr = dateRangeParams(state.dateRange);
   if (dr) { p.set("date_from", dr.from); p.set("date_to", dr.to); }
   return "/stories?" + p.toString();
