@@ -203,7 +203,7 @@ async function loadFacets() {
       (rest.length ? `<details class="chip-more"><summary>More (${rest.length})</summary><div class="chip-row">${rest.map((i) => chipHTML("industry", i.slug, i.name, state.industries.has(i.slug))).join("")}</div></details>` : "");
     el.sourceList.innerHTML = (srcs || []).map((s) => chipHTML("source", s.name, s.name, state.sources.has(s.name))).join("");
     el.dateRangeList.querySelectorAll(".chip").forEach((c) => c.setAttribute("aria-pressed", String(c.dataset.range === state.dateRange)));
-    state.facetsLoaded = true; updateFilterCount();
+    state.facetsLoaded = true; updateFilterCount(); updateFeedHeading();
   })().catch((error) => {
     facetsPromise = null;
     state.facetsError = true;
