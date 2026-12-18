@@ -226,7 +226,7 @@ function storyQuery() {
   if (state.unreadOnly) p.set("exclude_ids", [...state.read].slice(-500).join(","));
   if (state.topic) p.set("categories", state.topic);
   if (state.industries.size) p.set("industries", [...state.industries].join(","));
-  if (state.sources.size) p.set("sources", [...state.sources].join(","));
+  if (state.sources.size) [...state.sources].forEach((name) => p.append("source_names", name));
   if (state.query) p.set("q", state.query.slice(0, 100));
   const dr = dateRangeParams(state.dateRange);
   if (dr) { p.set("date_from", dr.from); p.set("date_to", dr.to); }
