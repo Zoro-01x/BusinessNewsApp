@@ -183,7 +183,7 @@ class StatusSummaryTests(unittest.TestCase):
         self.assertTrue(s["overdue"])
 
         bad_attempt = self._row("garbage", None, "running")
-        good_completed = self._row("2026-12-17 11:40:00", "2026-12-17 11:41:00", "completed")
+        good_completed = self._row("2026-12-17 11:55:00", "2026-12-17 11:56:00", "completed")
         s2 = summarize_ingestion_status(bad_attempt, good_completed, self.NOW)
         self.assertIsNone(s2["next_expected_utc"])
         self.assertFalse(s2["overdue"])
