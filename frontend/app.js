@@ -701,6 +701,9 @@ document.addEventListener("pointerdown", (event) => {
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && el.filters.open) { el.filters.open = false; el.filters.querySelector("summary")?.focus(); }
 });
+window.addEventListener("resize", () => {
+  if (el.filters.open) el.filtersBackdrop.hidden = window.innerWidth >= 768;
+});
 
 el.topicList.addEventListener("click", (e) => {
   const btn = e.target.closest(".topic-btn");
