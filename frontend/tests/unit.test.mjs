@@ -363,13 +363,25 @@ ok("parseURL reads topic/q/unread/saved", () => {
   const s = parseURL("?topic=policy-regulation&q=politics&unread=1&saved=1");
   assert.equal(s.topic, "policy-regulation");
   assert.equal(s.search, "politics");
-  assert.equal(s.unreadOnly, true);
+  assert.equal(s.unreadOnly, false);
   assert.equal(s.savedOnly, true);
+  assert.equal(s.topic, "__ALL__");
 });
 
 ok("serializeURL omits empty / __ALL__", () => {
   const s = serializeURL({ topic: "__ALL__", search: "", subtopic: null, source: null, unreadOnly: false, savedOnly: false });
   assert.equal(s, "");
+});
+
+ok("URL parser and serializer never emit contradictory unread and saved modes", () => {
+  const parsed = parseURL("?unread=1&saved=1&topic=policy-regulation");
+  assert.equal(parsed.savedOnly, true);
+  assert.equal(parsed.unreadOnly, false);
+  assert.equal(parsed.topic, "__ALL__");
+  const serialized = serializeURL({ topic: "__ALL__", unreadOnly: true, savedOnly: true });
+  const params = new URLSearchParams(serialized);
+  assert.equal(params.get("saved"), "1");
+  assert.equal(params.get("unread"), null);
 });
 
 ok("serializeURL encodes active filters", () => {
@@ -1600,8 +1612,16 @@ ok("applyNavSelection feed and saved set topic and savedOnly", () => {
   const saved = applyNavSelection(navFixture(), "saved");
   assert.equal(saved.topic, "__ALL__");
   assert.equal(saved.savedOnly, true);
+  assert.equal(saved.unreadOnly, false);
   assert.equal(saved.search, "");
   assert.equal(saved.dateRange, "7d");
+  const unread = applyNavSelection(navFixture(), "unread");
+  assert.equal(unread.unreadOnly, true);
+  assert.equal(unread.savedOnly, false);
+  assert.equal(unread.topic, "__ALL__");
+  const topic = applyNavSelection(navFixture(), "topic");
+  assert.equal(topic.unreadOnly, false);
+  assert.equal(topic.savedOnly, false);
 });
 
 ok("applyNavSelection search changes nothing and logo resets all filters", () => {
@@ -1647,7 +1667,7 @@ ok("subtopicOptions falls back to loaded stories and dedupes by slug", () => {
 ok("applyNavSelection is immutable and idempotent", () => {
   const start = navFixture();
   const snapshot = JSON.stringify(start);
-  for (const nav of ["feed", "saved", "search", "logo"]) {
+  for (const nav of ["feed", "saved", "unread", "topic", "search", "logo"]) {
     const once = applyNavSelection(start, nav);
     assert.notEqual(once, start);
     assert.deepEqual(applyNavSelection(once, nav), once);

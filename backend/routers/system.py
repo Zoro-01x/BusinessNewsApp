@@ -196,6 +196,9 @@ async def ops_status():
             "overdue": overdue,
             "runs_today_ist": runs_today,
             "next_expected_ist": next_expected_ist,
+            # Retain UTC fields for API clients during the display-timezone transition.
+            "runs_today_utc": runs_today,
+            "next_expected_utc": next_expected,
         },
         "financial": {
             "configured_sources": ["NSE", "BSE", "RBI"],

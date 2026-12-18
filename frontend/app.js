@@ -141,7 +141,7 @@ function readUrl() {
   state.savedOnly = p.get("saved") === "1";
   if (state.savedOnly) { state.unreadOnly = false; state.topic = null; }
   else if (state.unreadOnly) state.topic = null;
-  if (state.query) el.searchInput.value = state.query;
+  el.searchInput.value = state.query;
   el.searchClear.hidden = !state.query;
 }
 function writeUrl() {
@@ -695,6 +695,9 @@ el.previewDialog.addEventListener("close", () => render());
   }));
 window.addEventListener("popstate", () => {
   readUrl();
+  el.feedHeading.textContent = state.topic
+    ? (el.topicList.querySelector('[data-topic="' + CSS.escape(state.topic) + '"] span')?.textContent || state.topic)
+    : "Latest stories";
   el.unreadToggle.setAttribute("aria-pressed", String(state.unreadOnly));
   el.savedToggle.setAttribute("aria-pressed", String(state.savedOnly));
   el.topicList.querySelectorAll(".topic-btn").forEach((b) =>
