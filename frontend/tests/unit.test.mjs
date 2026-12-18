@@ -1769,6 +1769,17 @@ ok("frontend regression guards: stable saved IDs, guarded pagination, safe keybo
   assert.match(app, /new Date\(\/\^\\d\{4\}/);
 });
 
+ok("feed query sends server sort and saved/unread ID filters without URL leakage", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  const query = app.slice(app.indexOf("function storyQuery()"), app.indexOf("function sortStories"));
+  const urlWriter = app.slice(app.indexOf("function writeUrl()"), app.indexOf("function pushViewUrl"));
+  assert.match(query, /p\.set\("sort", state\.sort\)/);
+  assert.match(query, /p\.set\("ids", \[\.\.\.state\.saved\]/);
+  assert.match(query, /p\.set\("exclude_ids", \[\.\.\.state\.read\]/);
+  assert.doesNotMatch(urlWriter, /p\.set\("(ids|exclude_ids)"/);
+  assert.match(query, /p\.set\("sort", state\.sort\)/);
+});
+
 ok("mobile filter sheet overrides are scoped so desktop palette cannot break it", () => {
   const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
   assert.match(css, /@media \(min-width: 768px\) \{\s*\.filters-body \{ width:min\(92vw,440px\)/);
