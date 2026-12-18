@@ -81,6 +81,8 @@ SURPRISE_TERMS = ["loss", "miss", "plunge", "guidance cut", "profit alert", "dow
 
 def ensure_table(conn) -> None:
     conn.execute(FINANCIAL_EVENTS_DDL)
+    # Indexed newest-first reads keep the events panel responsive as rows grow.
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_financial_events_detected ON financial_events(detected_at DESC, id DESC)")
     conn.commit()
 
 
