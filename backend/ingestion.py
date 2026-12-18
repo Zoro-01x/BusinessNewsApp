@@ -82,30 +82,68 @@ CATEGORY_KEYWORDS = {
     "markets-investing": [
         "stock", "share", "invest", "ipo", "funding", "merger", "acquisition",
         "market", "trade", "nasdaq", "nyse", "sensex", "nifty", "crude", "gold",
+        # added 2026-12-16: close the uncategorized gap on market headlines
+        "dow", "dow jones", "s&p", "bourse", "equity", "equities", "bond",
+        "yield", "dividend", "brokerage", "wall street", "rally", "selloff",
+        "bear", "bull", "valuation", "billionaire", "wealth", "net worth",
+        "epf", "pension", "mutual fund", "etf", "portfolio",
     ],
     "policy-regulation": [
         "tax", "regulation", "law", "policy", "government", "minister",
         "parliament", "bill", "act", "commission", "authority",
+        # added 2026-12-16
+        "rule", "rules", "ban", "ban on", "duty", "tariff", "subsidy",
+        "scheme", "yojana", " ordinance", "court", "high court", "supreme",
+        "petition", "verdict", "ruling", "complaint", "defamation", "probe",
+        "circular", "notification", "gazette", "reform",
     ],
     "industry-infrastructure": [
         "factory", "plant", "infrastructure", "manufacturing",
         "construction", "real estate", "logistics", "supply chain",
+        # added 2026-12-16
+        "railway", "rail", "metro", "highway", "airport", "port", "power",
+        "energy", "solar", "electric", "ev", "cement", "steel", "mining",
+        "mine", "coal", "pharma", "automobile", "auto", "textile", "office",
+        "coworking", "warehouse",
     ],
     "leadership-people": [
         "ceo", "cfo", "board", "director", "founder", "resign", "appoint",
         "executive", "leadership", "management",
+        # added 2026-12-16
+        "chairman", "md", "managing director", "coo", "cto", "promote",
+        "promotion", "hire", "hires", "layoff", "job cut", "successor",
+        "retire", "retirement", "stake", "shareholding",
     ],
     "technology-innovation": [
         "ai", "artificial intelligence", "software", "tech", "startup",
         "fintech", "cybersecurity", "automation", "saas", "digital",
+        # added 2026-12-16
+        "cyber", "hack", "data breach", "chip", "semiconductor", "cloud",
+        "platform", "app", "online", "internet", "5g", "robot", "drone",
+        "space", "satellite", "launch",
     ],
     "global-economy": [
         "economy", "gdp", "inflation", "federal reserve", "central bank",
         "currency", "dollar", "rupee", "trade", "export", "import",
+        # added 2026-12-16
+        "recession", "growth", "forecast", "pov", "poverty", "unemployment",
+        "wage", "salary", "cost of living", "demand", "consumption", "remittance",
+        "fdi", "fpi", "current account", "fiscal", "deficit",
     ],
     "entrepreneurship": [
         "startup", "entrepreneur", "small business", "venture", "seed",
         "series a", "incubator", "bootstrap",
+        # added 2026-12-16
+        "msohme", "udami", "sme", "msme", "shopkeeper", "merchant", "d2c",
+        "direct-to-consumer", "franchise", "micro", "kickstarter", "crowdforce",
+    ],
+    # added 2026-12-16: sports was entirely missing from the taxonomy
+    "sports-business": [
+        "cricket", "ipl", "psl", "match", "series", "captain", "coach",
+        "player", "players", "team", "league", "tournament", "transfer",
+        "auction", "sponsor", "sponsorship", "broadcast", "rights", "networth",
+        "olympics", "world cup", "fifa", "football", "soccer", "tennis",
+        "kabaddi", "badminton", "hockey", "marathon", "esports", "gaming",
     ],
 }
 
