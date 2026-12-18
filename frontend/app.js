@@ -39,7 +39,7 @@ let facetsPromise = null;
 
 const el = { main: document.getElementById("main") };
 [
-  "navToggle", "sidenav", "navBackdrop", "searchForm", "searchInput", "searchClear", "feedFreshness", "filtersBackdrop",
+  "navToggle", "sidenav", "navBackdrop", "searchForm", "searchInput", "searchClear", "feedFreshness", "filtersBackdrop", "metricStories", "metricUnread", "metricSaved", "metricTopics", "topicChart",
   "themeToggle", "topicList", "unreadToggle", "savedToggle", "notesToggle",
   "financialToggle", "opsToggle", "feedbackToggle", "feedHeading", "status",
   "feed", "feedEnd", "loadMore", "feedFoot", "feedTools", "toolbarControls", "filters", "filtersClear", "filterClose", "filterCount",
@@ -336,6 +336,28 @@ function updateFeedHeading() {
     el.feedHeading.textContent = topic?.textContent || state.topic;
   } else el.feedHeading.textContent = "Latest stories";
 }
+function renderDashboardSummary() {
+  const loaded = state.stories.length;
+  const unread = state.stories.reduce((n, story) => n + (state.read.has(String(story.id)) ? 0 : 1), 0);
+  const topicButtons = el.topicList.querySelectorAll(".topic-btn");
+  if (el.metricStories) el.metricStories.textContent = loaded.toLocaleString("en-IN");
+  if (el.metricUnread) el.metricUnread.textContent = unread.toLocaleString("en-IN");
+  if (el.metricSaved) el.metricSaved.textContent = state.saved.size.toLocaleString("en-IN");
+  if (el.metricTopics) el.metricTopics.textContent = Math.max(0, topicButtons.length - 1).toLocaleString("en-IN");
+  if (!el.topicChart) return;
+  const counts = new Map();
+  state.stories.forEach((story) => {
+    const name = String(story.category_name || "Uncategorized");
+    counts.set(name, (counts.get(name) || 0) + 1);
+  });
+  const top = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
+  const max = Math.max(1, ...top.map(([, count]) => count));
+  el.topicChart.innerHTML = top.length ? top.map(([name, count]) =>
+    '<div class="chart-row"><span class="chart-name" title="' + esc(name) + '">' + esc(name) +
+    '</span><span class="chart-track"><span class="chart-bar" style="width:' + (count / max * 100).toFixed(1) + '%"></span></span>' +
+    '<strong class="chart-count">' + count.toLocaleString("en-IN") + '</strong></div>'
+  ).join("") : '<p class="chart-empty">Topic breakdown appears when stories load.</p>';
+}
 function renderSkeleton() {
   el.feed.innerHTML = Array.from({ length: 4 }, () => '<div class="skeleton-card"></div>').join("");
   el.feedEnd.hidden = true; el.loadMore.hidden = true;
@@ -379,6 +401,7 @@ function renderInner() {
   el.feed.hidden = false;
 
   const rows = visibleStories();
+  renderDashboardSummary();
   if (state.error) {
     if (rows.length) {
       el.feed.innerHTML = renderGrouped(rows) + `<div class="state"><p>${esc(state.error)}</p>
