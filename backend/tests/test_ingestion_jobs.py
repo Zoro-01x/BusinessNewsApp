@@ -71,6 +71,11 @@ class JobAssociationTests(unittest.TestCase):
             (job_id,),
         ).fetchone()
 
+    def test_job_creation_returns_database_id_without_cursor_lastrowid(self):
+        job_id = cloud_ingest._create_job(self.conn)
+        self.assertIsInstance(job_id, int)
+        self.assertEqual(self._finish_row(job_id)["status"], "running")
+
     def test_overlapping_equal_timestamps_do_not_cross_count(self):
         t = "2026-12-17 08:00:00"
         job1, job2 = self._job(t), self._job(t)
