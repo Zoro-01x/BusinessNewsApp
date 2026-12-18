@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: businessnewsapp
+    runtime: python
+    region: singapore
+    plan: starter
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn backend.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.0"
+      - key: BUSINESSNEWS_DB
+        value: turso
+      - key: BUSINESSNEWS_DISABLE_POLLER
+        value: "1"
+      - key: TURSO_URL
+        sync: false
+      - key: TURSO_TOKEN
+        sync: false
+      - key: ADMIN_TOKEN
+        sync: false
