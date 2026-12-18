@@ -584,6 +584,17 @@ function setNav(open) {
   el.navToggle.setAttribute("aria-label", open ? "Close topics menu" : "Open topics menu");
   el.navBackdrop.hidden = !open;
   document.body.style.overflow = window.innerWidth >= 1024 && open ? "hidden" : "";
+  syncBottomTabs();
+}
+function syncBottomTabs() {
+  if (!el.bottomTabs) return;
+  const activeTab = state.view === "notes" ? null : state.savedOnly ? "saved" : "feed";
+  el.bottomTabs.querySelectorAll(".tab-btn").forEach((tab) => {
+    const active = tab.dataset.tab === activeTab ||
+      (tab.dataset.tab === "menu" && el.navToggle.getAttribute("aria-expanded") === "true") ||
+      (tab.dataset.tab === "search" && document.activeElement === el.searchInput);
+    tab.setAttribute("aria-pressed", String(active));
+  });
 }
 window.addEventListener("resize", () => {
   document.body.style.overflow =
@@ -653,7 +664,9 @@ el.filtersClear.addEventListener("click", () => {
   el.industryList.querySelectorAll(".chip").forEach((c) => c.setAttribute("aria-pressed", "false"));
   el.sourceList.querySelectorAll(".chip").forEach((c) => c.setAttribute("aria-pressed", "false"));
   el.dateRangeList.querySelectorAll(".chip").forEach((c) => c.setAttribute("aria-pressed", "false"));
-  updateFilterCount(); fetchStories(true);
+  state.view = "feed";
+  el.notesToggle.setAttribute("aria-pressed", "false");
+  updateFilterCount(); pushViewUrl(); fetchStories(true);
 });
 
 el.searchInput.addEventListener("input", () => {
@@ -672,6 +685,7 @@ el.searchForm.addEventListener("submit", (e) => e.preventDefault());
 el.unreadToggle.addEventListener("click", () => {
   state.unreadOnly = !state.unreadOnly;
   if (state.unreadOnly) { state.savedOnly = false; state.topic = null; }
+  state.view = "feed"; el.notesToggle.setAttribute("aria-pressed", "false");
   el.unreadToggle.setAttribute("aria-pressed", String(state.unreadOnly));
   el.savedToggle.setAttribute("aria-pressed", String(state.savedOnly));
   el.topicList.querySelectorAll(".topic-btn").forEach((b) =>
@@ -681,6 +695,7 @@ el.unreadToggle.addEventListener("click", () => {
 el.savedToggle.addEventListener("click", () => {
   state.savedOnly = !state.savedOnly;
   if (state.savedOnly) { state.unreadOnly = false; state.topic = null; }
+  state.view = "feed"; el.notesToggle.setAttribute("aria-pressed", "false");
   el.savedToggle.setAttribute("aria-pressed", String(state.savedOnly));
   el.unreadToggle.setAttribute("aria-pressed", String(state.unreadOnly));
   el.topicList.querySelectorAll(".topic-btn").forEach((b) =>
@@ -690,7 +705,7 @@ el.savedToggle.addEventListener("click", () => {
 el.notesToggle.addEventListener("click", () => {
   state.view = state.view === "notes" ? "feed" : "notes";
   el.notesToggle.setAttribute("aria-pressed", String(state.view === "notes"));
-  render();
+  syncBottomTabs(); render();
 });
 el.financialToggle.addEventListener("click", openFinancial);
 el.opsToggle.addEventListener("click", openOps);
@@ -769,6 +784,7 @@ el.previewDialog.addEventListener("close", () => render());
   }));
 window.addEventListener("popstate", () => {
   readUrl();
+  state.view = "feed"; el.notesToggle.setAttribute("aria-pressed", "false");
   el.feedHeading.textContent = state.topic
     ? (el.topicList.querySelector('[data-topic="' + CSS.escape(state.topic) + '"] span')?.textContent || state.topic)
     : "Latest stories";
@@ -781,7 +797,7 @@ window.addEventListener("popstate", () => {
   el.dateRangeList.querySelectorAll(".chip").forEach((chip) => chip.setAttribute("aria-pressed", String(chip.dataset.range === state.dateRange)));
   el.sortNewest.setAttribute("aria-pressed", String(state.sort === "newest"));
   el.sortOldest.setAttribute("aria-pressed", String(state.sort === "oldest"));
-  updateFilterCount();
+  updateFilterCount(); syncBottomTabs();
   fetchStories(true);
 });
 el.noteForm.addEventListener("submit", (e) => {
@@ -947,9 +963,17 @@ function renderChips() {
 el.chipStrip.addEventListener("click", (e) => {
   const b = e.target.closest("[data-chip]");
   if (!b) return;
-  if (b.dataset.chip === "clear") { el.filtersClear.click(); state.topic = null; loadFacets().catch(() => {}); fetchStories(true); return; }
+  if (b.dataset.chip === "clear") { el.filtersClear.click(); return; }
   const c = (el.chipStrip._chips || [])[+b.dataset.chip];
-  if (c) { c.clear(); loadFacets().catch(() => {}); fetchStories(true); }
+  if (c) {
+    c.clear();
+    el.topicList.querySelectorAll(".topic-btn").forEach((topic) =>
+      topic.setAttribute("aria-current", String((topic.dataset.topic || null) === state.topic)));
+    el.industryList.querySelectorAll(".chip").forEach((chip) => chip.setAttribute("aria-pressed", String(state.industries.has(chip.dataset.value))));
+    el.sourceList.querySelectorAll(".chip").forEach((chip) => chip.setAttribute("aria-pressed", String(state.sources.has(chip.dataset.value))));
+    el.dateRangeList.querySelectorAll(".chip").forEach((chip) => chip.setAttribute("aria-pressed", String(chip.dataset.range === state.dateRange)));
+    updateFilterCount(); pushViewUrl(); fetchStories(true);
+  }
 });
 
 function resetAll() {
@@ -973,7 +997,7 @@ el.bottomTabs.addEventListener("click", (e) => {
   const t = b.dataset.tab;
   if (t === "feed") {
     state.view = "feed";
-    state.savedOnly = false;
+    state.savedOnly = false; state.unreadOnly = false;
     el.notesToggle.setAttribute("aria-pressed", "false");
     el.savedToggle.setAttribute("aria-pressed", "false");
     pushViewUrl(); fetchStories(true);
@@ -988,8 +1012,7 @@ el.bottomTabs.addEventListener("click", (e) => {
   }
   else if (t === "search") { el.searchInput.focus(); }
   else if (t === "menu") { setNav(el.navToggle.getAttribute("aria-expanded") !== "true"); }
-  el.bottomTabs.querySelectorAll(".tab-btn").forEach((tab) =>
-    tab.setAttribute("aria-pressed", String(tab === b)));
+  syncBottomTabs();
 });
 
 /* Financial banner + new-stories poll removed on request (2026-12-16). */
