@@ -1749,6 +1749,11 @@ ok("notes: sanitizeNotes drops invalid rows and coerces fields", () => {
   assert.deepEqual(sanitizeNotes("nope"), []);
 });
 
+ok("notes and feed obey hidden state despite display grid", () => {
+  const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+  assert.match(css, /\\.feed\\[hidden\\],\\s*\\.notes-view\\[hidden\\]\\s*\\{\\s*display:\\s*none\\s*!important;/);
+});
+
 /* ---------- summary ---------- */
 console.log("\n" + passed + " passed, " + failed + " failed");
 process.exit(failed > 0 ? 1 : 0);
