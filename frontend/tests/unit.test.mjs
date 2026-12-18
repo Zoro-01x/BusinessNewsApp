@@ -1755,6 +1755,29 @@ ok("notes and feed obey hidden state despite display grid", () => {
 });
 
 /* ---------- summary ---------- */
+ok("story reader opens at the top and exposes a labelled 60-word summary", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  assert.match(html, /previewSummaryHeading[^>]*>60-word summary/);
+  assert.match(html, /class="preview-summary" id="previewSummary"/);
+  assert.match(app, /previewContent\.scrollTop = 0/);
+  assert.match(app, /previewDialog\.scrollTop = 0/);
+});
+
+ok("story reader locks background scrolling and releases the lock on close", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+  assert.match(app, /document\.body\.classList\.add\("story-preview-open"\)/);
+  assert.match(app, /document\.body\.classList\.remove\("story-preview-open"\)/);
+  assert.match(css, /body\.story-preview-open\s*\{\s*overflow:\s*hidden/);
+});
+
+ok("story reader backdrop is neutral black, not warm red", () => {
+  const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+  assert.match(css, /\.preview::backdrop\s*\{\s*background:\s*rgba\(0,\s*0,\s*0,\s*0\.58\)/);
+  assert.doesNotMatch(css, /\.preview::backdrop\s*\{\s*background:\s*rgba\(20,\s*8,\s*8/);
+});
+
 console.log("\n" + passed + " passed, " + failed + " failed");
 process.exit(failed > 0 ? 1 : 0);
 

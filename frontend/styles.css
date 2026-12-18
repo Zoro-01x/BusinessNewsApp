@@ -571,7 +571,7 @@ a { color: var(--color-accent); }
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-lg);
 }
-.preview::backdrop { background: rgba(20, 8, 8, 0.55); }
+.preview::backdrop { background: rgba(0, 0, 0, 0.58); }
 .preview-inner {
   display: grid;
   gap: var(--space-md);
@@ -596,6 +596,14 @@ a { color: var(--color-accent); }
   height: auto;
   border-radius: var(--radius-sm);
   background: var(--color-muted);
+}
+.preview-summary-block h3 {
+  margin: 0 0 var(--space-xs);
+  color: var(--color-muted-foreground);
+  font-size: var(--scale-12);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 .preview-summary {
   margin: 0;
@@ -1677,3 +1685,7 @@ html, body { overscroll-behavior-y: auto; }
   .card:not(:has(.card-thumb:not([data-broken="true"]))) { grid-template-columns: minmax(0,1fr); }
 }
 #themeToggle { flex: 0 0 auto; margin-left: 2px; }
+
+
+/* A story reader has one scroll container: its content, not the page behind it. */
+body.story-preview-open { overflow: hidden; }

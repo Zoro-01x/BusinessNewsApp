@@ -570,6 +570,12 @@ async function openPreview(id) {
     el.previewImage.src = s.image_url; el.previewImage.hidden = false;
     el.previewImage.onerror = () => { el.previewImage.hidden = true; };
   }
+  // A previous story may have left the reader scrolled halfway down.
+  // Reset the single content scroller before each opening so the headline and summary are visible.
+  const previewContent = el.previewDialog.querySelector(".preview-inner");
+  if (previewContent) previewContent.scrollTop = 0;
+  el.previewDialog.scrollTop = 0;
+  document.body.classList.add("story-preview-open");
   el.previewDialog.showModal();
   markRead(id);
   /* Keep the in-app reader focused: the brief and publisher link are the reading experience.
@@ -884,7 +890,10 @@ el.previewCopy.addEventListener("click", async () => {
   if (!s) return;
   showPreviewFeedback(await copyText(storyPermalink(s)) ? "Link copied to clipboard." : "Could not copy link. Check clipboard permissions.");
 });
-el.previewDialog.addEventListener("close", () => render());
+el.previewDialog.addEventListener("close", () => {
+  document.body.classList.remove("story-preview-open");
+  render();
+});
 [el.previewDialog, el.financialDialog, el.opsDialog, el.feedbackDialog, el.installDialog]
   .filter(Boolean).forEach((dialog) => dialog.addEventListener("click", (event) => {
     if (event.target === dialog && dialog.open) dialog.close();
