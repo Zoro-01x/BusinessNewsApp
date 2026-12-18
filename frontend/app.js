@@ -39,7 +39,7 @@ let facetsPromise = null;
 
 const el = { main: document.getElementById("main") };
 [
-  "navToggle", "sidenav", "navBackdrop", "searchForm", "searchInput", "searchClear", "feedFreshness", "filtersBackdrop", "metricStories", "metricUnread", "metricSaved", "metricTopics", "topicChart",
+  "navToggle", "sidenav", "navBackdrop", "searchForm", "searchInput", "searchClear", "feedFreshness", "filtersBackdrop", "metricStories", "metricUnread", "metricSaved", "metricTopics", "topicChart", "dashboardOverview", "feedTableHead",
   "themeToggle", "topicList", "unreadToggle", "savedToggle", "notesToggle",
   "financialToggle", "opsToggle", "feedbackToggle", "feedHeading", "status",
   "feed", "feedEnd", "loadMore", "feedFoot", "feedTools", "toolbarControls", "filters", "filtersClear", "filterClose", "filterCount",
@@ -199,7 +199,7 @@ async function loadFacets() {
     const cats = await api("/categories", 12000);
     const topics = [{ slug: null, name: "All topics" }, ...(cats || []).filter((t) =>
       t && t.slug !== "uncategorized" && String(t.name || "").toLowerCase() !== "uncategorized")];
-    el.topicList.innerHTML = topics.map((t) => `<li><button class="topic-btn" type="button" data-topic="${esc(t.slug || "")}" aria-current="${state.topic === t.slug ? "true" : "false"}"><span>${esc(t.name)}</span></button></li>`).join("");
+    el.topicList.innerHTML = topics.map((t) => `<li><button class="topic-btn" type="button" data-topic="${esc(t.slug || "")}" aria-current="${state.topic === t.slug ? "true" : "false"}"><span class="topic-label">${esc(t.name)}</span>${t.slug ? `<span class="topic-count">${Number(t.story_count || 0).toLocaleString("en-IN")}</span>` : ""}</button></li>`).join("");
     const [inds, srcs] = await Promise.all([api("/industries"), api("/sources")]);
     const sorted = [...(inds || [])].sort((a, b) => (b.story_count || 0) - (a.story_count || 0));
     const top = sorted.slice(0, 8), rest = sorted.slice(8);
@@ -308,10 +308,10 @@ function visibleStories() {
 function setStatus(t) { el.status.textContent = t; }
 let lastFeedUpdate = null;
 function updateFeedFreshness() {
-  if (!lastFeedUpdate) { el.feedFreshness.textContent = "Checking for new stories automatically"; return; }
+  if (!lastFeedUpdate) { el.feedFreshness.textContent = "Checking feed"; return; }
   const age = Math.max(0, Math.floor((Date.now() - lastFeedUpdate) / 1000));
   const label = age < 5 ? "just now" : age < 60 ? age + " sec ago" : Math.floor(age / 60) + " min ago";
-  el.feedFreshness.textContent = "Live · checked " + label;
+  el.feedFreshness.textContent = "Checked " + label;
 }
 function enterFeedView(scrollTop = false) {
   state.view = "feed";
@@ -332,7 +332,7 @@ function updateFeedHeading() {
   if (state.savedOnly) el.feedHeading.textContent = "Saved stories";
   else if (state.unreadOnly) el.feedHeading.textContent = "Unread stories";
   else if (state.topic) {
-    const topic = el.topicList.querySelector('[data-topic="' + CSS.escape(state.topic) + '"] span');
+    const topic = el.topicList.querySelector('[data-topic="' + CSS.escape(state.topic) + '"] .topic-label');
     el.feedHeading.textContent = topic?.textContent || state.topic;
   } else el.feedHeading.textContent = "Latest stories";
 }
@@ -385,6 +385,8 @@ function renderInner() {
   el.notesView.hidden = state.view !== "notes";
   if (state.view === "notes") {
     el.feedHeading.textContent = "My notes";
+    if (el.dashboardOverview) el.dashboardOverview.hidden = true;
+    if (el.feedTableHead) el.feedTableHead.hidden = true;
     el.feed.hidden = true;
     el.chipStrip.hidden = true;
     el.feedTools.hidden = true;
@@ -396,6 +398,8 @@ function renderInner() {
     return;
   }
   updateFeedHeading();
+  if (el.dashboardOverview) el.dashboardOverview.hidden = false;
+  if (el.feedTableHead) el.feedTableHead.hidden = false;
   el.feedTools.hidden = false;
   el.toolbarControls.hidden = false;
   el.feed.hidden = false;
@@ -1083,7 +1087,7 @@ function renderGrouped(rows) {
 function renderChips() {
   const chips = [];
   if (state.topic) {
-    const topic = el.topicList.querySelector('[data-topic="' + CSS.escape(state.topic) + '"] span')?.textContent || state.topic;
+    const topic = el.topicList.querySelector('[data-topic="' + CSS.escape(state.topic) + '"] .topic-label')?.textContent || state.topic;
     chips.push({ label: topic, clear: () => { state.topic = null; } });
   }
   state.industries.forEach((v) => chips.push({ label: v, clear: () => state.industries.delete(v) }));
@@ -1232,8 +1236,7 @@ document.addEventListener("keydown", (e) => {
 
 /* ---------- boot ---------- */
 
-applyTheme(localStorage.getItem("bn.theme") ||
-  (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+applyTheme(localStorage.getItem("bn.theme") || "dark");
 readUrl();
 updateFeedHeading();
 updateFeedFreshness();
