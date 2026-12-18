@@ -1438,3 +1438,8 @@ html, body { overscroll-behavior-y: auto; }
 .notes-view .note-row > a { color: var(--color-foreground); font-weight: 600; text-decoration: none; }
 .notes-view .note-row > a:hover { color: var(--color-primary-text); }
 .notes-view .note-row > span { color: var(--color-muted-foreground); line-height: 1.55; }
+
+@media (min-width: 1024px) {
+  .sidenav .rail-close { display: inline-flex; }
+  .sidenav .rail-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+}
