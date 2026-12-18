@@ -1,6 +1,8 @@
 /* BusinessNews Feed — front-end only, full feature parity with the legacy app.
    Design tokens: design-system/businessnews-feed/MASTER.md (+ pages/feed.md). */
 
+import { fmtIST } from "./lib/date.mjs";
+
 const API = localStorage.getItem("bn.api") ||
   ((location.protocol === "http:" || location.protocol === "https:") ? location.origin : "https://business-news-app.vercel.app");
 const PAGE_SIZE = 50;
@@ -86,14 +88,6 @@ function parseTimestamp(value) {
   const d = new Date(/^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}$/.test(s)
     ? s.replace(" ", "T") + "Z" : s);
   return Number.isNaN(d.getTime()) ? null : d;
-}
-function fmtIST(value) {
-  const d = parseTimestamp(value);
-  if (!d) return "—";
-  return new Intl.DateTimeFormat("en-IN", {
-    timeZone: "Asia/Kolkata", day: "2-digit", month: "short", year: "numeric",
-    hour: "2-digit", minute: "2-digit", hour12: false,
-  }).format(d) + " IST";
 }
 function relativeTime(v) {
   const d = parseTimestamp(v);

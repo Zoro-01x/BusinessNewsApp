@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {
   fmtDateLocal,
+  fmtIST,
   dateKey,
   relativeTime,
   readingTime,
@@ -145,6 +146,11 @@ ok("same story gets a different label when only now changes", () => {
   assert.notEqual(atDec19[0].label, "Today");
   assert.notEqual(atDec19[0].label, "Yesterday");
   assert.match(atDec19[0].label, /5/);
+});
+
+ok("IST formatter crosses UTC midnight at the correct Indian calendar boundary", () => {
+  assert.match(fmtIST("2026-12-05T18:30:00Z"), /06 Dec 2026, 00:00:00 IST/);
+  assert.match(fmtIST("2026-12-05T18:29:59Z"), /05 Dec 2026, 23:59:59 IST/);
 });
 
 ok("relativeTime uses the supplied now", () => {
