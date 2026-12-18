@@ -191,6 +191,7 @@ async def get_stories(
     industries: Optional[str] = Query(None, description="Comma-separated industry slugs"),
     impact: Optional[str] = Query(None, description="Impact dimension slug filter"),
     sources: Optional[str] = Query(None, description="Comma-separated source names"),
+    source_names: Optional[List[str]] = Query(None, description="Exact source names; repeat this parameter to preserve commas"),
     source: Optional[str] = Query(None, description="Source name (legacy)"),
     date_from: Optional[str] = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$", description="Published-from date YYYY-MM-DD (inclusive)"),
     date_to: Optional[str] = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$", description="Published-to date YYYY-MM-DD (inclusive)"),
@@ -276,7 +277,11 @@ async def get_stories(
                 "JOIN impact_dimensions d2 ON d2.id = sit2.dimension_id WHERE d2.slug = ?)"
             )
             inner_params.append(impact)
-        _src_names_inner = [s.strip() for s in (sources or source or "").split(",") if s.strip()]
+        _src_names_inner = (
+            [name.strip() for name in source_names if name and name.strip()]
+            if source_names is not None
+            else [name.strip() for name in (sources or source or "").split(",") if name.strip()]
+        )
         if _src_names_inner:
             inner_clauses.append("s.source_name IN (" + ",".join("?" for _ in _src_names_inner) + ")")
             inner_params.extend(_src_names_inner)

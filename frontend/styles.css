@@ -952,7 +952,7 @@ body { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
 #noteInput { font-size: 16px; }
 
 /* --- Scroll safety: never let a fixed overlay strand the page --- */
-html, body { overscroll-behavior-y: contain; }
+html, body { overscroll-behavior-y: auto; }
 .sidenav { overscroll-behavior: contain; }
 .filters-body { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 
@@ -1175,4 +1175,11 @@ html, body { overscroll-behavior-y: contain; }
   .search input { min-width: 0; padding-left: 34px; }
   .get-app-btn { display: none; }
   .card-actions { flex-wrap: wrap; }
+}
+
+/* Notes controls and resilient small-screen layout. */
+.note-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.note-actions .card-action { min-height: 32px; padding: 4px 10px; }
+@media (min-width: 1024px) {
+  .main { width: 100%; max-width: 1440px; margin-inline: auto; }
 }
