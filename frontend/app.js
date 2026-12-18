@@ -38,7 +38,7 @@ let facetsPromise = null;
 
 const el = { main: document.getElementById("main") };
 [
-  "navToggle", "sidenav", "navBackdrop", "searchForm", "searchInput", "searchClear", "feedFreshness",
+  "navToggle", "sidenav", "navBackdrop", "searchForm", "searchInput", "searchClear", "feedFreshness", "filtersBackdrop",
   "themeToggle", "topicList", "unreadToggle", "savedToggle", "notesToggle",
   "financialToggle", "opsToggle", "feedbackToggle", "feedHeading", "status",
   "feed", "feedEnd", "loadMore", "filters", "filtersClear", "filterCount",
@@ -619,7 +619,7 @@ function setNav(open) {
   el.navToggle.setAttribute("aria-expanded", String(open));
   el.navToggle.setAttribute("aria-label", open ? "Close topics menu" : "Open topics menu");
   el.navBackdrop.hidden = !open;
-  document.body.style.overflow = window.innerWidth >= 1024 && open ? "hidden" : "";
+  document.body.style.overflow = open ? "hidden" : "";
   syncBottomTabs();
 }
 function syncBottomTabs() {
@@ -633,8 +633,7 @@ function syncBottomTabs() {
   });
 }
 window.addEventListener("resize", () => {
-  document.body.style.overflow =
-    window.innerWidth >= 1024 && el.navToggle.getAttribute("aria-expanded") === "true" ? "hidden" : "";
+  document.body.style.overflow = el.navToggle.getAttribute("aria-expanded") === "true" ? "hidden" : "";
 });
 
 /* ---------- events ---------- */
@@ -644,9 +643,8 @@ el.navBackdrop.addEventListener("click", () => setNav(false));
 if (el.railClose) el.railClose.addEventListener("click", () => { setNav(false); el.navToggle.focus(); });
 el.themeToggle.addEventListener("click", () =>
   applyTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark"));
-document.addEventListener("pointerdown", (event) => {
-  if (el.filters.open && (event.target === el.filters || !el.filters.contains(event.target))) el.filters.open = false;
-});
+el.filters.addEventListener("toggle", () => { el.filtersBackdrop.hidden = !el.filters.open; });
+el.filtersBackdrop.addEventListener("click", () => { el.filters.open = false; });
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && el.filters.open) { el.filters.open = false; el.filters.querySelector("summary")?.focus(); }
 });
@@ -664,7 +662,7 @@ el.topicList.addEventListener("click", (e) => {
     b.setAttribute("aria-current", String((b.dataset.topic || null) === state.topic)));
   updateFeedHeading();
   pushViewUrl();
-  if (window.innerWidth < 1024) setNav(false);
+  setNav(false);
   fetchStories(true);
 });
 
