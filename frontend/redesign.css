@@ -518,3 +518,8 @@ body { background: var(--color-background); }
 @media (prefers-reduced-motion: reduce) {
   .card, .card:hover, .search, .search:focus-within { transition: none; }
 }
+
+/* Keep the lead layout balanced when a publisher supplies no thumbnail. */
+.day-group:first-child .card:first-of-type:not(:has(.card-thumb:not([data-broken="true"]))) {
+  grid-template-columns: minmax(0,1fr);
+}
