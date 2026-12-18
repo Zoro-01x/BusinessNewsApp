@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>BusinessNews — 60-word business news for entrepreneurs</title>
+<title>BusinessNews — Business intelligence feed</title>
 <meta name="description" content="Business and startup news condensed to 60 words per story. Filter by topic, industry and source. Built for entrepreneurs who read fast.">
-<meta name="theme-color" content="#F4F7F9" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0A0A0A" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F4F6F8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0B0D10" media="(prefers-color-scheme: dark)">
 <meta property="og:type" content="website">
 <meta property="og:title" content="BusinessNews — 60-word business news">
 <meta property="og:description" content="Business and startup news condensed to 60 words per story.">
@@ -16,15 +16,14 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23DC2626'/><text x='16' y='23' font-family='serif' font-size='20' font-weight='700' fill='white' text-anchor='middle'>B</text></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:wght@400;500;600;700&family=Roboto:wght@300;400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/styles.css?v=13">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;650;700;750;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="/assets/styles.css?v=15">
 <script>
 /* Runs before first paint so the saved theme never flashes. */
 (function () {
   var saved = null;
   try { saved = localStorage.getItem("bn.theme"); } catch (e) {}
-  var dark = saved === "dark" ||
-    (saved !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  var dark = saved !== "light";
   document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
 })();
 </script>
@@ -70,7 +69,7 @@
     </button>
 
     <div class="topbar-actions" id="toolbarControls">
-      <span class="feed-freshness" id="feedFreshness" aria-live="polite" title="News is updated as publisher feeds are ingested">Live updates</span>
+      <span class="feed-freshness" id="feedFreshness" aria-live="polite" title="Time since the last successful feed check">Checking feed</span>
       <details class="filters" id="filters">
           <summary class="btn btn-ghost filters-toggle" id="filtersToggle">
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
@@ -156,6 +155,18 @@
       </div>
     </div>
 
+    <section class="dashboard-overview" id="dashboardOverview" aria-label="Feed overview">
+      <div class="dashboard-metrics">
+        <article class="metric-card"><span class="metric-label">Loaded</span><strong class="metric-value" id="metricStories">—</strong><span class="metric-note">Current page</span></article>
+        <article class="metric-card"><span class="metric-label">Unread</span><strong class="metric-value" id="metricUnread">—</strong><span class="metric-note">Not opened</span></article>
+        <article class="metric-card"><span class="metric-label">Saved</span><strong class="metric-value" id="metricSaved">—</strong><span class="metric-note">This device</span></article>
+        <article class="metric-card"><span class="metric-label">Topics</span><strong class="metric-value" id="metricTopics">—</strong><span class="metric-note">Available categories</span></article>
+      </div>
+      <section class="topic-distribution" aria-labelledby="topicDistributionTitle">
+        <div class="distribution-head"><div><span class="eyebrow">FEED COMPOSITION</span><h3 id="topicDistributionTitle">Stories by topic</h3></div><span class="distribution-scope">Current page</span></div>
+        <div id="topicChart" class="topic-chart"><p class="chart-empty">Waiting for feed data…</p></div>
+      </section>
+    </section>
     <div class="feed-tools" id="feedTools">
       <div class="sort-group" role="group" aria-label="Sort order">
         <button class="sort-btn" id="sortNewest" type="button" data-sort="newest" aria-pressed="true">Newest</button>
@@ -165,6 +176,7 @@
 
     <div class="chip-strip" id="chipStrip" hidden></div>
 
+    <div class="feed-table-head" id="feedTableHead" aria-hidden="true"><span>STORY / SOURCE</span><span>PUBLISHED</span><span>ACTIONS</span></div>
     <div class="feed" id="feed" aria-labelledby="feedHeading"></div>
     <section class="notes-view" id="notesView" hidden aria-labelledby="notesHeading">
       <p class="notes-intro" id="notesHeading">Your notes</p>
@@ -302,6 +314,6 @@
   </button>
 </nav>
 
-<script type="module" src="/assets/app.js?v=9"></script>
+<script type="module" src="/assets/app.js?v=11"></script>
 </body>
 </html>

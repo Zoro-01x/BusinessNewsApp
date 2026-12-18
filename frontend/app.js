@@ -39,7 +39,7 @@ let facetsPromise = null;
 
 const el = { main: document.getElementById("main") };
 [
-  "navToggle", "sidenav", "navBackdrop", "searchForm", "searchInput", "searchClear", "feedFreshness", "filtersBackdrop",
+  "navToggle", "sidenav", "navBackdrop", "searchForm", "searchInput", "searchClear", "feedFreshness", "filtersBackdrop", "metricStories", "metricUnread", "metricSaved", "metricTopics", "topicChart", "dashboardOverview", "feedTableHead",
   "themeToggle", "topicList", "unreadToggle", "savedToggle", "notesToggle",
   "financialToggle", "opsToggle", "feedbackToggle", "feedHeading", "status",
   "feed", "feedEnd", "loadMore", "feedFoot", "feedTools", "toolbarControls", "filters", "filtersClear", "filterClose", "filterCount",
@@ -199,7 +199,7 @@ async function loadFacets() {
     const cats = await api("/categories", 12000);
     const topics = [{ slug: null, name: "All topics" }, ...(cats || []).filter((t) =>
       t && t.slug !== "uncategorized" && String(t.name || "").toLowerCase() !== "uncategorized")];
-    el.topicList.innerHTML = topics.map((t) => `<li><button class="topic-btn" type="button" data-topic="${esc(t.slug || "")}" aria-current="${state.topic === t.slug ? "true" : "false"}"><span>${esc(t.name)}</span></button></li>`).join("");
+    el.topicList.innerHTML = topics.map((t) => `<li><button class="topic-btn" type="button" data-topic="${esc(t.slug || "")}" aria-current="${state.topic === t.slug ? "true" : "false"}"><span class="topic-label">${esc(t.name)}</span>${t.slug ? `<span class="topic-count">${Number(t.story_count || 0).toLocaleString("en-IN")}</span>` : ""}</button></li>`).join("");
     const [inds, srcs] = await Promise.all([api("/industries"), api("/sources")]);
     const sorted = [...(inds || [])].sort((a, b) => (b.story_count || 0) - (a.story_count || 0));
     const top = sorted.slice(0, 8), rest = sorted.slice(8);
@@ -308,10 +308,10 @@ function visibleStories() {
 function setStatus(t) { el.status.textContent = t; }
 let lastFeedUpdate = null;
 function updateFeedFreshness() {
-  if (!lastFeedUpdate) { el.feedFreshness.textContent = "Checking for new stories automatically"; return; }
+  if (!lastFeedUpdate) { el.feedFreshness.textContent = "Checking feed"; return; }
   const age = Math.max(0, Math.floor((Date.now() - lastFeedUpdate) / 1000));
   const label = age < 5 ? "just now" : age < 60 ? age + " sec ago" : Math.floor(age / 60) + " min ago";
-  el.feedFreshness.textContent = "Live · checked " + label;
+  el.feedFreshness.textContent = "Checked " + label;
 }
 function enterFeedView(scrollTop = false) {
   state.view = "feed";
@@ -332,9 +332,31 @@ function updateFeedHeading() {
   if (state.savedOnly) el.feedHeading.textContent = "Saved stories";
   else if (state.unreadOnly) el.feedHeading.textContent = "Unread stories";
   else if (state.topic) {
-    const topic = el.topicList.querySelector('[data-topic="' + CSS.escape(state.topic) + '"] span');
+    const topic = el.topicList.querySelector('[data-topic="' + CSS.escape(state.topic) + '"] .topic-label');
     el.feedHeading.textContent = topic?.textContent || state.topic;
   } else el.feedHeading.textContent = "Latest stories";
+}
+function renderDashboardSummary() {
+  const loaded = state.stories.length;
+  const unread = state.stories.reduce((n, story) => n + (state.read.has(String(story.id)) ? 0 : 1), 0);
+  const topicButtons = el.topicList.querySelectorAll(".topic-btn");
+  if (el.metricStories) el.metricStories.textContent = loaded.toLocaleString("en-IN");
+  if (el.metricUnread) el.metricUnread.textContent = unread.toLocaleString("en-IN");
+  if (el.metricSaved) el.metricSaved.textContent = state.saved.size.toLocaleString("en-IN");
+  if (el.metricTopics) el.metricTopics.textContent = Math.max(0, topicButtons.length - 1).toLocaleString("en-IN");
+  if (!el.topicChart) return;
+  const counts = new Map();
+  state.stories.forEach((story) => {
+    const name = String(story.category_name || "Uncategorized");
+    counts.set(name, (counts.get(name) || 0) + 1);
+  });
+  const top = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
+  const max = Math.max(1, ...top.map(([, count]) => count));
+  el.topicChart.innerHTML = top.length ? top.map(([name, count]) =>
+    '<div class="chart-row"><span class="chart-name" title="' + esc(name) + '">' + esc(name) +
+    '</span><span class="chart-track"><span class="chart-bar" style="width:' + (count / max * 100).toFixed(1) + '%"></span></span>' +
+    '<strong class="chart-count">' + count.toLocaleString("en-IN") + '</strong></div>'
+  ).join("") : '<p class="chart-empty">Topic breakdown appears when stories load.</p>';
 }
 function renderSkeleton() {
   el.feed.innerHTML = Array.from({ length: 4 }, () => '<div class="skeleton-card"></div>').join("");
@@ -363,6 +385,8 @@ function renderInner() {
   el.notesView.hidden = state.view !== "notes";
   if (state.view === "notes") {
     el.feedHeading.textContent = "My notes";
+    if (el.dashboardOverview) el.dashboardOverview.hidden = true;
+    if (el.feedTableHead) el.feedTableHead.hidden = true;
     el.feed.hidden = true;
     el.chipStrip.hidden = true;
     el.feedTools.hidden = true;
@@ -374,11 +398,14 @@ function renderInner() {
     return;
   }
   updateFeedHeading();
+  if (el.dashboardOverview) el.dashboardOverview.hidden = false;
+  if (el.feedTableHead) el.feedTableHead.hidden = false;
   el.feedTools.hidden = false;
   el.toolbarControls.hidden = false;
   el.feed.hidden = false;
 
   const rows = visibleStories();
+  renderDashboardSummary();
   if (state.error) {
     if (rows.length) {
       el.feed.innerHTML = renderGrouped(rows) + `<div class="state"><p>${esc(state.error)}</p>
@@ -425,32 +452,35 @@ function cardHTML(s) {
   const isRead = state.read.has(String(s.id));
   const isSaved = state.saved.has(String(s.id));
   const title = esc(s.headline || "Untitled");
+  const published = s.published_at || s.created_at || "";
   const meta = [
     `<span class="card-source">${esc(s.source_name || "Unknown source")}</span>`,
-    `<span>${esc(relativeTime(s.published_at || s.created_at))}</span>`,
     s.category_name ? `<span class="badge badge-topic">${esc(s.category_name)}</span>` : "",
-    s.is_breaking ? '<span class="badge">Breaking</span>' : "",
+    s.is_breaking ? '<span class="badge badge-breaking">Breaking</span>' : "",
     notesFor(s.id).length ? '<span class="note-dot" title="Has notes">●</span>' : "",
   ].join("");
   const image = s.image_url
-    ? `<img class="card-thumb" src="${esc(s.image_url)}" alt="" width="320" height="180" loading="lazy" decoding="async" onerror="this.dataset.broken='true'">`
-    : "";
+    ? `<img class="card-thumb" src="${esc(s.image_url)}" alt="" width="96" height="64" loading="lazy" decoding="async" onerror="this.dataset.broken='true'">`
+    : '<span class="card-thumb card-thumb-empty" aria-hidden="true"></span>';
   const actions = `
         <div class="card-actions">
           <button class="card-action" type="button" data-action="preview">Read</button>
-          <button class="card-action save-action ${isSaved ? "is-saved" : ""}" type="button" data-action="save" aria-pressed="${isSaved ? "true" : "false"}">${isSaved ? '<span aria-hidden="true">✓</span> Saved to list' : '<span aria-hidden="true">＋</span> Save'}</button>
+          <button class="card-action save-action ${isSaved ? "is-saved" : ""}" type="button" data-action="save" aria-pressed="${isSaved ? "true" : "false"}">${isSaved ? '<span aria-hidden="true">✓</span> Saved' : '<span aria-hidden="true">＋</span> Save'}</button>
           <button class="card-action" type="button" data-action="share">Share</button>
           <a class="card-action" href="${esc(s.source_url || "#")}" target="_blank" rel="noopener noreferrer">Original</a>
         </div>`;
   return `
     <article class="card" data-id="${esc(s.id)}" data-read="${isRead ? "true" : "false"}" tabindex="0" aria-label="Open summary: ${title}">
-      <div class="card-body">
-        <div class="card-meta">${meta}</div>
-        <h3 class="card-headline"><a href="#story-${esc(s.id)}" data-action="preview">${title}</a></h3>
-        ${s.summary_60 ? `<p class="card-excerpt">${esc(summaryUnderLimit(s.summary_60))}</p>` : ""}
-        ${actions}
+      <div class="card-main">
+        <div class="card-content">
+          <div class="card-meta">${meta}</div>
+          <h3 class="card-headline"><a href="#story-${esc(s.id)}" data-action="preview">${title}</a></h3>
+          ${s.summary_60 ? `<p class="card-excerpt">${esc(summaryUnderLimit(s.summary_60))}</p>` : ""}
+        </div>
+        ${image}
       </div>
-      ${image}
+      <time class="card-published" datetime="${esc(published)}" title="${esc(published)}">${esc(relativeTime(published))}</time>
+      ${actions}
     </article>`;
 }
 
@@ -1057,7 +1087,7 @@ function renderGrouped(rows) {
 function renderChips() {
   const chips = [];
   if (state.topic) {
-    const topic = el.topicList.querySelector('[data-topic="' + CSS.escape(state.topic) + '"] span')?.textContent || state.topic;
+    const topic = el.topicList.querySelector('[data-topic="' + CSS.escape(state.topic) + '"] .topic-label')?.textContent || state.topic;
     chips.push({ label: topic, clear: () => { state.topic = null; } });
   }
   state.industries.forEach((v) => chips.push({ label: v, clear: () => state.industries.delete(v) }));
@@ -1206,8 +1236,7 @@ document.addEventListener("keydown", (e) => {
 
 /* ---------- boot ---------- */
 
-applyTheme(localStorage.getItem("bn.theme") ||
-  (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+applyTheme(localStorage.getItem("bn.theme") || "dark");
 readUrl();
 updateFeedHeading();
 updateFeedFreshness();
