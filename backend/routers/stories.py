@@ -22,6 +22,7 @@ from fastapi import APIRouter, HTTPException, Query, Response
 
 from database import db_connection
 from rss_taxonomy import CATEGORY_NAMES, SUBCATEGORY_NAMES, TAXONOMY, UNCATEGORIZED, slugify
+from summarization import get_configured_summarizer, validate_summary_word_count
 
 router = APIRouter()
 
@@ -456,6 +457,22 @@ async def get_story(story_id: int):
         raise HTTPException(status_code=404, detail="Story not found")
 
     story = _hydrate_story(row)
+    # The scheduled ingestion hot path deliberately skips maintenance. Generate a
+    # bounded extractive brief on demand for legacy stories with no stored summary.
+    if not (story.get("summary_60") or "").strip():
+        try:
+            content = (story.get("content") or story.get("description") or "").strip()
+            if content:
+                summarizer = get_configured_summarizer()
+                generated = validate_summary_word_count(
+                    summarizer.summarize(story.get("headline") or "", content, story.get("source_name") or ""),
+                    max_words=summarizer.max_words,
+                )
+                if len(generated.split()) >= 9 and generated.strip().lower() != (story.get("headline") or "").strip().lower():
+                    story["summary_60"] = generated
+        except Exception:
+            # A summary failure must never prevent the reader from opening a story.
+            pass
     # The feed uses the RSS taxonomy; apply the same mapping to detail views
     # so a story never loses its category when opened.
     category_slug = story.get("rss_category_slug") or story.get("category_slug")
