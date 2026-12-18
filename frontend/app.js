@@ -311,7 +311,7 @@ function updateFeedFreshness() {
   if (!lastFeedUpdate) { el.feedFreshness.textContent = "Checking for new stories automatically"; return; }
   const age = Math.max(0, Math.floor((Date.now() - lastFeedUpdate) / 1000));
   const label = age < 5 ? "just now" : age < 60 ? age + " sec ago" : Math.floor(age / 60) + " min ago";
-  el.feedFreshness.textContent = "Live · checked " + label;
+  el.feedFreshness.textContent = "Last feed request " + label;
 }
 function enterFeedView(scrollTop = false) {
   state.view = "feed";
@@ -727,7 +727,7 @@ el.topicList.addEventListener("click", (e) => {
     b.setAttribute("aria-current", String((b.dataset.topic || null) === state.topic)));
   updateFeedHeading();
   pushViewUrl();
-  setNav(false);
+  // Keep the topics rail open so users can continue browsing topics.
   fetchStories(true);
 });
 
@@ -1080,14 +1080,12 @@ function renderChips() {
   el.chipStrip.hidden = chips.length === 0;
   el.chipStrip.innerHTML = chips.length
     ? '<span class="active-filter-caption">Filtering by</span>' +
-      chips.map((c, i) => `<button class="active-filter-chip" type="button" data-chip="${i}" aria-label="Remove ${esc(c.label)} filter"><span>${esc(c.label)}</span><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>`).join("") +
-      '<button class="active-filter-clear" type="button" data-chip="clear">Clear filters</button>'
+      chips.map((c, i) => `<button class="active-filter-chip" type="button" data-chip="${i}" aria-label="Remove ${esc(c.label)} filter">${esc(c.label)}</button>`).join("")
     : "";
 }
 el.chipStrip.addEventListener("click", (e) => {
   const b = e.target.closest("[data-chip]");
   if (!b) return;
-  if (b.dataset.chip === "clear") { el.filtersClear.click(); return; }
   const c = (el.chipStrip._chips || [])[+b.dataset.chip];
   if (c) {
     enterFeedView();
