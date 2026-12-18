@@ -1876,7 +1876,7 @@ ok("manual refresh is replaced with automatic feed freshness and polling", () =>
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   assert.doesNotMatch(html, /id="refreshFeed"/);
   assert.match(html, /id="feedFreshness"/);
-  assert.match(app, /setInterval\(refreshLatestInBackground, 2 \* 60 \* 1000\)/);
+  assert.match(app, /setInterval\(refreshLatestInBackground, 15 \* 1000\)/);
   assert.match(app, /state\.stories = fresh\.concat\(state\.stories\)/);
 });
 
