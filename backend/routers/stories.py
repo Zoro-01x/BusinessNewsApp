@@ -431,6 +431,29 @@ async def get_stories(
     return stories
 
 
+@router.get("/stories/freshness", response_model=dict)
+async def get_story_freshness():
+    """Return database-backed ingestion and article freshness; never infer it from browser polling."""
+    with db_connection() as conn:
+        try:
+            job = conn.execute(
+                "SELECT completed_at, status FROM ingestion_jobs "
+                "WHERE completed_at IS NOT NULL ORDER BY completed_at DESC LIMIT 1"
+            ).fetchone()
+        except Exception:
+            job = None
+        latest = conn.execute(
+            "SELECT MAX(created_at), MAX(published_at) FROM stories "
+            "WHERE moderation_status = 'approved'"
+        ).fetchone()
+    return {
+        "last_ingestion_completed_at": job["completed_at"] if job else None,
+        "last_ingestion_status": job["status"] if job else None,
+        "latest_story_created_at": latest[0] if latest else None,
+        "latest_story_published_at": latest[1] if latest else None,
+    }
+
+
 @router.get("/stories/{story_id}", response_model=dict)
 async def get_story(story_id: int):
     """Get a single story by ID."""
