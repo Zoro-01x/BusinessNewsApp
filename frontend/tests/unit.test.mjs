@@ -1953,10 +1953,10 @@ ok("editorial redesign stylesheet is loaded and included in the service-worker s
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const css = fs.readFileSync(new URL("../redesign.css", import.meta.url), "utf8");
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(html, /\/assets\/redesign\.css\?v=1/);
+  assert.match(html, /\/assets\/redesign\.css\?v=2/);
   assert.match(html, /class="feed-deck"/);
-  assert.match(sw, /bn-shell-v8/);
-  assert.match(sw, /\/assets\/redesign\.css\?v=1/);
+  assert.match(sw, /bn-shell-v9/);
+  assert.match(sw, /\/assets\/redesign\.css\?v=2/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
   assert.match(css, /@media \(prefers-reduced-transparency: reduce\)/);
 });
@@ -1978,4 +1978,15 @@ ok("feed freshness describes API auto-refresh rather than claiming instant publi
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
   assert.match(app, /Auto-refresh · checked /);
   assert.match(app, /setInterval\(refreshLatestInBackground, 15 \* 1000\)/);
+});
+
+
+ok("mobile reader controls meet minimum touch sizing and use system fonts", () => {
+  const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const css = fs.readFileSync(new URL("../redesign.css", import.meta.url), "utf8");
+  assert.doesNotMatch(html, /fonts\.googleapis\.com/);
+  assert.match(css, /font-family: system-ui, -apple-system/);
+  assert.match(css, /\.card-action \{ min-height: 44px/);
+  assert.match(css, /\.chip, \.sort-btn \{ min-height: 44px/);
+  assert.match(css, /#themeToggle \{ width: 44px; height: 44px;/);
 });
