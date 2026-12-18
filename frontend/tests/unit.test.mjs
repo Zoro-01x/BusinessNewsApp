@@ -1758,7 +1758,7 @@ ok("notes and feed obey hidden state despite display grid", () => {
 ok("story reader opens at the top and exposes a labelled 60-word summary", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
-  assert.match(html, /previewSummaryHeading[^>]*>60-word summary/);
+  assert.match(html, /previewSummaryHeading[^>]*>Article summary/);
   assert.match(html, /class="preview-summary" id="previewSummary"/);
   assert.match(app, /previewContent\.scrollTop = 0/);
   assert.match(app, /previewDialog\.scrollTop = 0/);
