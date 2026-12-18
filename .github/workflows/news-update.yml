@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: db-updates
@@ -31,14 +31,6 @@ jobs:
           TURSO_URL: ${{ secrets.TURSO_URL }}
           TURSO_TOKEN: ${{ secrets.TURSO_TOKEN }}
         run: python scripts/cloud_ingest.py
-      - name: Commit updated database if changed
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/businessnews.db
-          if git diff --cached --quiet; then
-            echo "No database changes."
-          else
-            git commit -m "chore: scheduled news update $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-            git push
-          fi
+      # No DB commit step: production ingestion writes to Turso (above), so
+      # data/businessnews.db in the runner never changes. Pushing it to
+      # master would also violate the Protect master ruleset.

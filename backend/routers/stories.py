@@ -1,12 +1,24 @@
 """Story feed, category, industry, and impact-dimension endpoints."""
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from email.utils import parsedate_to_datetime
+
+try:
+    from zoneinfo import ZoneInfo
+
+    IST = ZoneInfo("Asia/Kolkata")
+except Exception:  # Windows without tzdata: India has no DST, fixed offset is equivalent.
+    IST = timezone(timedelta(hours=5, minutes=30), name="IST")
+
+
+def ist_day_start_utc(day: date) -> str:
+    """Start of an IST calendar day as UTC '%Y-%m-%d %H:%M:%S' (storage format)."""
+    return datetime.combine(day, time.min, tzinfo=IST).astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
 import json
 import re
 from typing import Any, List, Optional
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Response
 
 from database import db_connection
 from rss_taxonomy import CATEGORY_NAMES, SUBCATEGORY_NAMES, TAXONOMY, UNCATEGORIZED, slugify
@@ -92,7 +104,11 @@ async def get_categories():
         rows = conn.execute(
             "SELECT COALESCE(NULLIF(rss_category_slug, ''), 'uncategorized') AS slug, "
             "COUNT(*) AS story_count FROM stories "
-            "WHERE moderation_status = 'approved' GROUP BY slug"
+            "WHERE moderation_status = 'approved' "
+            "AND COALESCE(NULLIF(rss_category_slug, ''), " 
+            "(SELECT MIN(c2.slug) FROM story_categories sc2 JOIN categories c2 ON c2.id = sc2.category_id WHERE sc2.story_id = stories.id), "
+            "'uncategorized') != 'uncategorized' "
+            "GROUP BY slug"
         ).fetchall()
     counts = {row[0]: row[1] for row in rows}
     ordered = []
@@ -146,6 +162,7 @@ async def get_impact_dimensions():
 
 @router.get("/stories", response_model=List[dict])
 async def get_stories(
+    response: Response,
     category: Optional[str] = Query(None, description="Category slug filter (legacy)"),
     categories: Optional[str] = Query(None, description="Comma-separated category slugs"),
     industry: Optional[str] = Query(None, description="Industry slug filter (legacy)"),
@@ -158,15 +175,32 @@ async def get_stories(
     q: Optional[str] = Query(None, description="Free-text search across headline, summary, source"),
     limit: int = Query(50, ge=1, le=500, description="Maximum number of stories"),
     offset: int = Query(0, ge=0, description="Offset for pagination"),
+    snapshot_max_id: Optional[int] = Query(None, ge=0, description="Maximum story ID captured when the feed was refreshed"),
 ):
     """Get stories with optional category, industry, impact, and search filters."""
     with db_connection() as conn:
+        # Stable feed snapshot (Dec 16 UI): capture the max approved id once
+        # and pin pagination to it until the user explicitly refreshes.
+        if snapshot_max_id is None:
+            snapshot_row = conn.execute(
+                "SELECT COALESCE(MAX(id), 0) FROM stories WHERE moderation_status = 'approved'"
+            ).fetchone()
+            snapshot_max_id = int(snapshot_row[0] or 0)
+        response.headers["X-Feed-Snapshot-Max-Id"] = str(snapshot_max_id)
+
         # Push row filters into the CTE so dedupe windowing only runs over
-        # matching stories (outer filters below are kept as a harmless
-        # re-check; search ranking stays outer by design).
-        inner_clauses: list = []
-        inner_params: list = []
+        # matching stories. Search ranking stays outer by design.
+        inner_clauses: list = ["s.id <= ?"]
+        inner_params: list = [snapshot_max_id]
+        # Unclassified stories stay stored for later review, not in the reader feed.
         _cat_slugs = [s.strip() for s in (categories or category or "").split(",") if s.strip()] if (categories or category) else []
+        if not _cat_slugs or "uncategorized" not in _cat_slugs:
+            inner_clauses.append(
+                "COALESCE(NULLIF(s.rss_category_slug, ''), "
+                "(SELECT MIN(c2.slug) FROM story_categories sc2 "
+                "JOIN categories c2 ON c2.id = sc2.category_id WHERE sc2.story_id = s.id), "
+                "'uncategorized') != 'uncategorized'"
+            )
         # categories param wins over legacy category; split handles both (single value -> one slug)
         if categories and _cat_slugs:
             inner_clauses.append("s.rss_category_slug IN (" + ",".join("?" for _ in _cat_slugs) + ")")
@@ -191,19 +225,25 @@ async def get_stories(
         if _src_names_inner:
             inner_clauses.append("s.source_name IN (" + ",".join("?" for _ in _src_names_inner) + ")")
             inner_params.extend(_src_names_inner)
+        # Frontend sends IST calendar dates; storage is UTC, so convert
+        # day boundaries (IST midnight = 18:30 UTC previous day).
+        start_utc = ist_day_start_utc(date.fromisoformat(date_from)) if date_from else None
+        end_utc = (
+            ist_day_start_utc(date.fromisoformat(date_to) + timedelta(days=1))
+            if date_to else None
+        )
         if date_from:
             inner_clauses.append(
                 f"COALESCE(NULLIF({sort_key_sql('s.published_at')}, ''), "
                 f"{sort_key_sql('s.created_at')}) >= ?"
             )
-            inner_params.append(date_from + " 00:00:00")
+            inner_params.append(start_utc)
         if date_to:
-            _end_excl_inner = date.fromisoformat(date_to) + timedelta(days=1)
             inner_clauses.append(
                 f"COALESCE(NULLIF({sort_key_sql('s.published_at')}, ''), "
                 f"{sort_key_sql('s.created_at')}) < ?"
             )
-            inner_params.append(_end_excl_inner.isoformat() + " 00:00:00")
+            inner_params.append(end_utc)
         inner_where = (" AND " + " AND ".join(inner_clauses)) if inner_clauses else ""
 
         query = f"""
@@ -250,54 +290,9 @@ async def get_stories(
         )
         params: list = list(inner_params)
 
-        # Category/subcategory filters now run on the RSS taxonomy columns
-        # assigned at ingest (Sam's map), not the legacy join tables.
-        if categories:
-            slugs = [s.strip() for s in categories.split(",") if s.strip()]
-            if slugs:
-                placeholders = ",".join("?" for _ in slugs)
-                query += f" AND rss_category_slug IN ({placeholders})"
-                params.extend(slugs)
-        elif category:
-            query += " AND rss_category_slug = ?"
-            params.append(category)
-
-        if industries:
-            slugs = [s.strip() for s in industries.split(",") if s.strip()]
-            if slugs:
-                placeholders = ",".join("?" for _ in slugs)
-                query += f" AND rss_subcategory_slug IN ({placeholders})"
-                params.extend(slugs)
-        elif industry:
-            query += " AND rss_subcategory_slug = ?"
-            params.append(industry)
-
-        if impact:
-            query += (
-                " AND id IN (SELECT sit.story_id FROM story_impact_tags sit "
-                "JOIN impact_dimensions d ON d.id = sit.dimension_id WHERE d.slug = ?)"
-            )
-            params.append(impact)
-
-        source_names = [s.strip() for s in (sources or source or "").split(",") if s.strip()]
-        if source_names:
-            placeholders = ",".join("?" for _ in source_names)
-            query += f" AND source_name IN ({placeholders})"
-            params.extend(source_names)
-
-        if date_from:
-            query += (
-                f" AND COALESCE(NULLIF({sort_key_sql('published_at')}, ''), "
-                f"{sort_key_sql('created_at')}) >= ?"
-            )
-            params.append(date_from + " 00:00:00")
-        if date_to:
-            end_exclusive = date.fromisoformat(date_to) + timedelta(days=1)
-            query += (
-                f" AND COALESCE(NULLIF({sort_key_sql('published_at')}, ''), "
-                f"{sort_key_sql('created_at')}) < ?"
-            )
-            params.append(end_exclusive.isoformat() + " 00:00:00")
+        # Category/industry/impact/source/date filters are applied once,
+        # inside the CTE above (they were previously re-applied here as a
+        # redundant outer re-check with identical predicates).
 
         # Relevance ranking for free-text search (Sam, 11 Dec: OR + recency
         # put unrelated newest matches first, e.g. a promo page for
@@ -403,4 +398,15 @@ async def get_story(story_id: int):
     if not row:
         raise HTTPException(status_code=404, detail="Story not found")
 
-    return _hydrate_story(row)
+    story = _hydrate_story(row)
+    # The feed uses the RSS taxonomy; apply the same mapping to detail views
+    # so a story never loses its category when opened.
+    category_slug = story.get("rss_category_slug") or story.get("category_slug")
+    industry_slug = story.get("rss_subcategory_slug") or story.get("industry_slug")
+    if category_slug in CATEGORY_NAMES:
+        story["category_slug"] = category_slug
+        story["category_name"] = CATEGORY_NAMES[category_slug]
+    if industry_slug in SUBCATEGORY_NAMES:
+        story["industry_slug"] = industry_slug
+        story["industry_name"] = SUBCATEGORY_NAMES[industry_slug]
+    return story

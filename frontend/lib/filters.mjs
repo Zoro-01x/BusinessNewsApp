@@ -102,9 +102,13 @@ export function applyNavSelection(state, nav) {
   const base = state || {};
   switch (nav) {
     case "feed":
-      return { ...base, topic: "__ALL__", savedOnly: false, search: "" };
+      return { ...base, topic: "__ALL__", unreadOnly: false, savedOnly: false, search: "" };
+    case "unread":
+      return { ...base, topic: "__ALL__", unreadOnly: true, savedOnly: false, search: "" };
     case "saved":
-      return { ...base, topic: "__ALL__", savedOnly: true, search: "" };
+      return { ...base, topic: "__ALL__", unreadOnly: false, savedOnly: true, search: "" };
+    case "topic":
+      return { ...base, topic: base.selectedTopic || "__ALL__", unreadOnly: false, savedOnly: false };
     case "logo":
       return {
         ...base,

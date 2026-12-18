@@ -1,6 +1,7 @@
 """Regression test suite for BusinessNewsApp bug fixes and API contracts."""
 
 from contextlib import closing
+import os
 from pathlib import Path
 import shutil
 import sqlite3
@@ -31,9 +32,14 @@ class BusinessNewsAppTests(unittest.TestCase):
         database.DB_PATH = str(self.db_path)
         database.init_app_db()
         self._seed_sample_stories()
-        self.client = TestClient(main.app)
+        # Write endpoints require X-Admin-Token == $ADMIN_TOKEN (fail-closed
+        # when unset); authenticate the test client for POST calls.
+        self._env_patch = patch.dict(os.environ, {"ADMIN_TOKEN": "test-admin-token"})
+        self._env_patch.start()
+        self.client = TestClient(main.app, headers={"X-Admin-Token": "test-admin-token"})
 
     def tearDown(self) -> None:
+        self._env_patch.stop()
         database.DB_PATH = self._orig_db_path
         self._tmp.cleanup()
 
@@ -114,13 +120,19 @@ class BusinessNewsAppTests(unittest.TestCase):
         self.assertEqual(app_resp.status_code, 200)
         self.assertIn("/assets/styles.css", app_resp.text)
         self.assertIn("/assets/app.js", app_resp.text)
-        self.assertIn('id="bmMenuItem"', app_resp.text)
+        # Dec 16 UI restored as the visual baseline: topbar search, side topic
+        # nav, notes view and PWA assets (see frontend/index.html).
+        self.assertIn('id="searchInput"', app_resp.text)
+        self.assertIn('id="topicList"', app_resp.text)
+        self.assertIn('id="notesToggle"', app_resp.text)
+        self.assertIn("manifest.webmanifest", app_resp.text)
 
         css_resp = self.client.get("/assets/styles.css")
         self.assertEqual(css_resp.status_code, 200)
-        self.assertIn("--red:", css_resp.text)
-        self.assertIn("--red2:", css_resp.text)
-        self.assertIn("--red2-ink:", css_resp.text)
+        # Dec 16 semantic tokens (see styles.css :root).
+        self.assertIn("--color-background:", css_resp.text)
+        self.assertIn("--color-accent:", css_resp.text)
+        self.assertIn("--color-ring:", css_resp.text)
 
         js_resp = self.client.get("/assets/app.js")
         self.assertEqual(js_resp.status_code, 200)

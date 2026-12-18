@@ -1,8 +1,9 @@
 """One scheduled general-news ingestion pass (used by GitHub Actions).
 
-Runs the existing poller core once against data/businessnews.db, checkpoints
-the WAL so the committed DB file is consistent, and prints run statistics.
-Exits non-zero only if the pass itself crashes outside per-source handling.
+Runs the existing poller core once against the configured DB (Turso in
+production, local SQLite otherwise), records one job-level row per pass in
+ingestion_jobs, and prints run statistics. Exits non-zero only if the pass
+itself crashes outside per-source handling.
 """
 
 import sys
@@ -11,8 +12,38 @@ from pathlib import Path
 BACKEND_DIR = Path(__file__).resolve().parent.parent / "backend"
 sys.path.insert(0, str(BACKEND_DIR))
 
-from database import USE_TURSO, backfill_rss_taxonomy, db_connection, init_app_db  # noqa: E402
+from database import USE_TURSO, backfill_rss_taxonomy, db_connection, ensure_ingestion_jobs, init_app_db  # noqa: E402
 from poller import poll_once  # noqa: E402
+
+
+def _finish_job(conn, job_id, status_override=None, error_details=None) -> str:
+    """Finalize an ingestion_jobs row from ITS per-feed runs (job_id only, never timestamps)."""
+    agg = conn.execute(
+        "SELECT COALESCE(SUM(articles_found), 0), COALESCE(SUM(articles_processed), 0), "
+        "COALESCE(SUM(errors_count), 0), "
+        "COALESCE(SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END), 0), "
+        "COALESCE(SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END), 0), "
+        "COALESCE(SUM(CASE WHEN status = 'running' THEN 1 ELSE 0 END), 0) "
+        "FROM ingestion_runs WHERE job_id = ?",
+        (job_id,),
+    ).fetchone()
+    found, processed, errors, failed_runs, completed_runs, running_runs = (int(v or 0) for v in agg)
+    if status_override:
+        status = status_override
+    elif errors or failed_runs or running_runs:
+        status = "partial" if completed_runs else "failed"
+    else:
+        status = "completed"
+    if error_details is None and failed_runs:
+        error_details = f"{failed_runs} feed run(s) failed"
+    conn.execute(
+        "UPDATE ingestion_jobs SET completed_at = datetime('now'), status = ?, "
+        "articles_found = ?, articles_processed = ?, errors_count = ?, error_details = ? "
+        "WHERE id = ?",
+        (status, found, processed, errors, error_details, job_id),
+    )
+    conn.commit()
+    return status
 
 
 def main() -> int:
@@ -20,7 +51,19 @@ def main() -> int:
     # init there trips "duplicate column" migrations.
     if not USE_TURSO:
         init_app_db()
-    poll_once()
+    with db_connection() as conn:
+        ensure_ingestion_jobs(conn)
+        cur = conn.execute(
+            "INSERT INTO ingestion_jobs (started_at, status) VALUES (datetime('now'), 'running')"
+        )
+        job_id = cur.lastrowid
+        conn.commit()
+    try:
+        poll_once(job_id=job_id)
+    except Exception as exc:
+        with db_connection() as conn:
+            _finish_job(conn, job_id, status_override="failed", error_details=str(exc)[:500])
+        raise
     # Self-heal older rows whose taxonomy is stale or missing (Sam, 16 Dec:
     # "majority of news is still uncategorized"). Idempotent; only touches
     # rows below the current TAXONOMY_VERSION.
@@ -30,6 +73,9 @@ def main() -> int:
             conn.commit()
     except Exception as exc:
         print(f"taxonomy backfill skipped: {exc}")
+    with db_connection() as conn:
+        job_status = _finish_job(conn, job_id)
+    print(f"ingestion_job={job_id} status={job_status}")
     try:
         with db_connection() as conn:
             conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")

@@ -70,7 +70,7 @@ def backfill_missing_content(limit: int = 50) -> int:
     return filled
 
 
-def poll_once() -> None:
+def poll_once(job_id=None) -> None:
     """Run one ingestion cycle across enabled sources, then fill missing summaries."""
     try:
         with db_connection() as conn:
@@ -85,7 +85,7 @@ def poll_once() -> None:
 
     for source in sources:
         try:
-            result = ingest_feed(source["id"], source["rss_url"], source["name"])
+            result = ingest_feed(source["id"], source["rss_url"], source["name"], job_id=job_id)
             _logger.info(
                 "[poller] %s: found=%d processed=%d errors=%d",
                 source["name"],
@@ -122,15 +122,21 @@ def poll_once() -> None:
             prepared.append((row["id"], row["headline"], content, row["source_name"] or ""))
 
         summ = get_configured_summarizer()
+        stored = 0
         with db_connection() as conn:
             for story_id, headline, content, source_name in prepared:
                 summary = validate_summary_word_count(
                     summ.summarize(headline, content, source_name),
                     max_words=summ.max_words,
                 )
-                upsert_story_summary(conn, story_id, summary, summ)
+                # Empty = no sentence-boundary summary within the limit;
+                # leave summary_60 empty for a later retry instead of
+                # storing an empty article_summaries row every cycle.
+                if summary:
+                    upsert_story_summary(conn, story_id, summary, summ)
+                    stored += 1
             conn.commit()
-        _logger.info("[poller] summarized %d stories", len(prepared))
+        _logger.info("[poller] summarized %d stories", stored)
     except Exception as exc:
         _logger.warning("[poller] summarize failed: %s", exc)
 

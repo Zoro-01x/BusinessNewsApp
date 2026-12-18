@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {
   fmtDateLocal,
+  fmtIST,
   dateKey,
   relativeTime,
   readingTime,
@@ -145,6 +146,11 @@ ok("same story gets a different label when only now changes", () => {
   assert.notEqual(atDec19[0].label, "Today");
   assert.notEqual(atDec19[0].label, "Yesterday");
   assert.match(atDec19[0].label, /5/);
+});
+
+ok("IST formatter crosses UTC midnight at the correct Indian calendar boundary", () => {
+  assert.match(fmtIST("2026-12-05T18:30:00Z"), /06 Dec 2026, 00:00:00 IST/);
+  assert.match(fmtIST("2026-12-05T18:29:59Z"), /05 Dec 2026, 23:59:59 IST/);
 });
 
 ok("relativeTime uses the supplied now", () => {
@@ -361,10 +367,11 @@ ok("applyClientFilters with no query returns all (search handled by backend)", (
 /* ---------- URL round-trip ---------- */
 ok("parseURL reads topic/q/unread/saved", () => {
   const s = parseURL("?topic=policy-regulation&q=politics&unread=1&saved=1");
-  assert.equal(s.topic, "policy-regulation");
+  assert.equal(s.topic, "__ALL__");
   assert.equal(s.search, "politics");
-  assert.equal(s.unreadOnly, true);
+  assert.equal(s.unreadOnly, false);
   assert.equal(s.savedOnly, true);
+  assert.equal(s.topic, "__ALL__");
 });
 
 ok("serializeURL omits empty / __ALL__", () => {
@@ -372,10 +379,21 @@ ok("serializeURL omits empty / __ALL__", () => {
   assert.equal(s, "");
 });
 
+ok("URL parser and serializer never emit contradictory unread and saved modes", () => {
+  const parsed = parseURL("?unread=1&saved=1&topic=policy-regulation");
+  assert.equal(parsed.savedOnly, true);
+  assert.equal(parsed.unreadOnly, false);
+  assert.equal(parsed.topic, "__ALL__");
+  const serialized = serializeURL({ topic: "__ALL__", unreadOnly: true, savedOnly: true });
+  const params = new URLSearchParams(serialized);
+  assert.equal(params.get("saved"), "1");
+  assert.equal(params.get("unread"), null);
+});
+
 ok("serializeURL encodes active filters", () => {
   const s = serializeURL({ topic: "policy-regulation", search: "politics", subtopic: null, source: null, unreadOnly: true, savedOnly: false });
   const p = new URLSearchParams(s);
-  assert.equal(p.get("topic"), "policy-regulation");
+  assert.equal(p.get("topic"), null);
   assert.equal(p.get("q"), "politics");
   assert.equal(p.get("unread"), "1");
   assert.equal(p.get("saved"), null);
@@ -384,7 +402,7 @@ ok("serializeURL encodes active filters", () => {
 ok("URL round-trip preserves state", () => {
   const state = { topic: "markets-investing", search: "ai", subtopic: ["hiring-cost-talent", "tariff-cross-border-cost"], source: ["Fortune", "Wired"], unreadOnly: true, savedOnly: false, dateRange: "7d" };
   const rt = roundTrip(state);
-  assert.equal(rt.topic, "markets-investing");
+  assert.equal(rt.topic, "__ALL__");
   assert.equal(rt.search, "ai");
   assert.equal(rt.dateRange, "7d");
   assert.deepEqual(rt.subtopic, ["hiring-cost-talent", "tariff-cross-border-cost"]);
@@ -1556,8 +1574,8 @@ ok("plural merge turns chips and chip into one term; ss/us/is words stay whole",
   assert.equal(themes.terms.some((t) => t.term === "chips"), false);
 });
 
-/* ---------- KESTREL-55 COMMIT 1: height chain ---------- */
-ok("styles.css height chain constrains the feed scroller", () => {
+/* ---------- Dec 16 UI: page-level scrolling, full-width main, side nav ---------- */
+ok("styles.css uses page-level scrolling with a full-width main and side nav", () => {
   const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
   const ruleBody = (selector) => {
     const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -1565,10 +1583,18 @@ ok("styles.css height chain constrains the feed scroller", () => {
     assert.ok(m, selector + " rule must exist");
     return m[2];
   };
-  assert.match(ruleBody("html"), /height:\s*100%/);
-  assert.match(ruleBody(".app-shell"), /height:\s*100vh/);
-  assert.match(ruleBody(".app-shell"), /height:\s*100dvh/);
-  assert.match(ruleBody(".feed"), /overflow-y:\s*auto/);
+  // Window is the single scroller: body does not lock overflow/height, the
+  // app shell keeps only a min-height, main uses the full width (no centred
+  // narrow column), and the nav stays a fixed side rail on desktop.
+  assert.doesNotMatch(ruleBody("body"), /overflow:\s*hidden/);
+  assert.doesNotMatch(ruleBody("body"), /height:\s*100vh/);
+  assert.match(ruleBody(".app"), /min-height:\s*100vh/);
+  assert.match(ruleBody(".main"), /width:\s*100%/);
+  assert.doesNotMatch(ruleBody(".main"), /max-width:/);
+  // Nav is a sticky side column on desktop (grid rail), a drawer on mobile.
+  assert.match(css, /\.sidenav \{\s*display:\s*block;\s*position:\s*sticky/s);
+  assert.match(css, /@media \(min-width: 1024px\)/);
+  assert.match(css, /grid-template-columns:\s*var\(--rail\)\s*1fr/);
 });
 
 /* ---------- KESTREL-55 COMMIT 2: rail navigation ---------- */
@@ -1592,8 +1618,16 @@ ok("applyNavSelection feed and saved set topic and savedOnly", () => {
   const saved = applyNavSelection(navFixture(), "saved");
   assert.equal(saved.topic, "__ALL__");
   assert.equal(saved.savedOnly, true);
+  assert.equal(saved.unreadOnly, false);
   assert.equal(saved.search, "");
   assert.equal(saved.dateRange, "7d");
+  const unread = applyNavSelection(navFixture(), "unread");
+  assert.equal(unread.unreadOnly, true);
+  assert.equal(unread.savedOnly, false);
+  assert.equal(unread.topic, "__ALL__");
+  const topic = applyNavSelection(navFixture(), "topic");
+  assert.equal(topic.unreadOnly, false);
+  assert.equal(topic.savedOnly, false);
 });
 
 ok("applyNavSelection search changes nothing and logo resets all filters", () => {
@@ -1639,7 +1673,7 @@ ok("subtopicOptions falls back to loaded stories and dedupes by slug", () => {
 ok("applyNavSelection is immutable and idempotent", () => {
   const start = navFixture();
   const snapshot = JSON.stringify(start);
-  for (const nav of ["feed", "saved", "search", "logo"]) {
+  for (const nav of ["feed", "saved", "unread", "topic", "search", "logo"]) {
     const once = applyNavSelection(start, nav);
     assert.notEqual(once, start);
     assert.deepEqual(applyNavSelection(once, nav), once);
@@ -1647,7 +1681,7 @@ ok("applyNavSelection is immutable and idempotent", () => {
   assert.equal(JSON.stringify(start), snapshot);
 });
 
-ok("mobile interaction styles: pass-through day pill, content-visibility cards, 44px coarse targets", () => {
+ok("Dec 16 interaction styles: day headers, 44px coarse targets, no inner feed scroller", () => {
   const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
   const ruleBody = (selector) => {
     const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -1655,11 +1689,11 @@ ok("mobile interaction styles: pass-through day pill, content-visibility cards, 
     assert.ok(m, selector + " rule must exist");
     return m[2];
   };
-  assert.match(ruleBody(".day-header"), /pointer-events:\s*none/);
-  assert.match(ruleBody(".card"), /content-visibility:\s*auto/);
-  assert.match(ruleBody(".feed"), /touch-action:\s*pan-y/);
-  assert.match(css, /\.action-btn \{[^}]*min-height:\s*44px/);
-  assert.match(css, /\.icon-btn \{[^}]*min-height:\s*44px/);
+  assert.match(ruleBody(".day-header"), /text-transform:\s*uppercase/);
+  assert.doesNotMatch(ruleBody(".feed"), /overflow-y:\s*auto/);
+  // Coarse-pointer targets use the shared --tap (44px) token.
+  assert.match(css, /--tap:\s*44px/);
+  assert.match(css, /@media \(pointer: coarse\) \{[^}]*min-height:\s*var\(--tap\)/s);
 });
 
 ok("notes: formatNoteDate pads YYYY-MM-DD HH:MM:SS", () => {
