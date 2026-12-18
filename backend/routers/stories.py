@@ -105,7 +105,9 @@ async def get_categories():
             "SELECT COALESCE(NULLIF(rss_category_slug, ''), 'uncategorized') AS slug, "
             "COUNT(*) AS story_count FROM stories "
             "WHERE moderation_status = 'approved' "
-            "AND COALESCE(NULLIF(rss_category_slug, ''), 'uncategorized') != 'uncategorized' "
+            "AND COALESCE(NULLIF(rss_category_slug, ''), " 
+            "(SELECT MIN(c2.slug) FROM story_categories sc2 JOIN categories c2 ON c2.id = sc2.category_id WHERE sc2.story_id = stories.id), "
+            "'uncategorized') != 'uncategorized' "
             "GROUP BY slug"
         ).fetchall()
     counts = {row[0]: row[1] for row in rows}
@@ -193,7 +195,12 @@ async def get_stories(
         # Unclassified stories stay stored for later review, not in the reader feed.
         _cat_slugs = [s.strip() for s in (categories or category or "").split(",") if s.strip()] if (categories or category) else []
         if not _cat_slugs or "uncategorized" not in _cat_slugs:
-            inner_clauses.append("COALESCE(NULLIF(s.rss_category_slug, ''), 'uncategorized') != 'uncategorized'")
+            inner_clauses.append(
+                "COALESCE(NULLIF(s.rss_category_slug, ''), "
+                "(SELECT MIN(c2.slug) FROM story_categories sc2 "
+                "JOIN categories c2 ON c2.id = sc2.category_id WHERE sc2.story_id = s.id), "
+                "'uncategorized') != 'uncategorized'"
+            )
         # categories param wins over legacy category; split handles both (single value -> one slug)
         if categories and _cat_slugs:
             inner_clauses.append("s.rss_category_slug IN (" + ",".join("?" for _ in _cat_slugs) + ")")

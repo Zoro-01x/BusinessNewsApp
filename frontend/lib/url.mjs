@@ -17,8 +17,8 @@ export function parseURL(search) {
   if (st) state.subtopic = st.split(",").map((s) => s.trim()).filter(Boolean);
   const so = params.get("source");
   if (so) state.source = so.split(",").map((s) => s.trim()).filter(Boolean);
-  if (params.get("saved")) state.savedOnly = true;
-  else if (params.get("unread")) state.unreadOnly = true;
+  if (params.get("saved")) { state.savedOnly = true; state.topic = "__ALL__"; }
+  else if (params.get("unread")) { state.unreadOnly = true; state.topic = "__ALL__"; }
   const s = params.get("sort");
   if (s) state.sort = s;
   const d = params.get("date");
