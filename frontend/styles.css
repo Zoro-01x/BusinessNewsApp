@@ -57,23 +57,23 @@
 
 [data-theme="dark"] {
   --color-primary: #F87171;
-  --color-on-primary: #2A0A0A;
-  --color-primary-text: #F87171;
+  --color-on-primary: #17191D;
+  --color-primary-text: #FCA5A5;
   --color-secondary: #FCA5A5;
   --color-accent: #93B4FF;
   --color-on-accent: #0B1430;
-  /* Sam (2026-12-16): dark mode is a true near-black neutral, not a warm tint. */
-  --color-background: #101113;
+  /* Neutral black/charcoal surfaces; no blue or warm tint in the canvas. */
+  --color-background: #0B0D10;
   --color-foreground: #ECEEF1;
-  --color-card: #1A1B1E;
+  --color-card: #15181D;
   --color-card-foreground: #ECEEF1;
-  --color-muted: #232529;
+  --color-muted: #20242A;
   --color-muted-foreground: #A1A1AA;
-  --color-border: #2A2C30;
+  --color-border: #30353D;
   --color-destructive: #F87171;
   --color-ring: #F87171;
-  --shadow-md: 0 4px 6px rgba(0, 0, 0, 0.4);
-  --shadow-lg: 0 10px 15px rgba(0, 0, 0, 0.5);
+  --shadow-md: 0 4px 6px rgba(0, 0, 0, 0.48);
+  --shadow-lg: 0 10px 15px rgba(0, 0, 0, 0.58);
 }
 
 *, *::before, *::after { box-sizing: border-box; }
