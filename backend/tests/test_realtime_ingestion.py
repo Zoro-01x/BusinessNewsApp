@@ -1,5 +1,9 @@
+import sys
 import unittest
+from pathlib import Path
 from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from ingestion import resolve_story_image
 from database import _source_name_from_url
