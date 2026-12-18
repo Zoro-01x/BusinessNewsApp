@@ -543,12 +543,15 @@ function findStory(id) { return state.stories.find((s) => String(s.id) === Strin
 
 async function openPreview(id) {
   let s = findStory(id);
-  if (!s) {
-    try {
-      s = await api("/stories/" + encodeURIComponent(id), 25000);
-      if (!s || String(s.id) !== String(id)) throw new Error("Story not found");
-      state.stories.push(s);
-    } catch {
+  try {
+    // Always load the detail record: feed rows intentionally omit full content
+    // and may contain stale/empty summary fields.
+    const detail = await api("/stories/" + encodeURIComponent(id), 25000, { cache: "no-store" });
+    if (!detail || String(detail.id) !== String(id)) throw new Error("Story not found");
+    if (s) Object.assign(s, detail);
+    else { s = detail; state.stories.push(s); }
+  } catch (error) {
+    if (!s) {
       toast("Could not load this story. It may have been removed or is no longer available.");
       return;
     }
@@ -557,7 +560,7 @@ async function openPreview(id) {
   state.read.add(String(s.id)); saveSet("bn.read", state.read);
   el.previewMeta.textContent = [s.source_name, relativeTime(s.published_at || s.created_at)].filter(Boolean).join(" · ");
   el.previewTitle.textContent = s.headline || "Untitled";
-  el.previewSummary.textContent = summaryUnderLimit(s.summary_60 || "Summary unavailable.", 59);
+  el.previewSummary.textContent = s.summary_60 ? summaryUnderLimit(s.summary_60, 59) : "A summary is not available for this story yet.";
   el.previewOpen.href = s.source_url || "#";
   el.previewOpen.textContent = "Read the full article on " + (s.source_name || "the publisher") + " ↗";
   el.previewSave.setAttribute("aria-pressed", state.saved.has(String(s.id)) ? "true" : "false");
@@ -695,12 +698,12 @@ if (el.railClose) el.railClose.addEventListener("click", () => { setNav(false); 
 el.themeToggle.addEventListener("click", () =>
   applyTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark"));
 el.filters.addEventListener("toggle", () => {
-  el.filtersBackdrop.hidden = !el.filters.open || window.innerWidth >= 768;
+  el.filtersBackdrop.hidden = !el.filters.open;
 });
 el.filtersBackdrop.addEventListener("click", () => { el.filters.open = false; });
 el.filterClose.addEventListener("click", () => { el.filters.open = false; el.filters.querySelector("summary")?.focus(); });
 document.addEventListener("pointerdown", (event) => {
-  if (el.filters.open && window.innerWidth >= 768 && !el.filters.contains(event.target)) {
+  if (el.filters.open && !el.filters.contains(event.target)) {
     el.filters.open = false;
   }
 });
@@ -708,7 +711,7 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && el.filters.open) { el.filters.open = false; el.filters.querySelector("summary")?.focus(); }
 });
 window.addEventListener("resize", () => {
-  if (el.filters.open) el.filtersBackdrop.hidden = window.innerWidth >= 768;
+  if (el.filters.open) el.filtersBackdrop.hidden = false;
 });
 
 el.topicList.addEventListener("click", (e) => {
