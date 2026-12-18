@@ -294,9 +294,8 @@ async def get_stories(
         # inside the CTE above (they were previously re-applied here as a
         # redundant outer re-check with identical predicates).
 
-        # Relevance ranking for free-text search (Sam, 11 Dec: OR + recency
-        # put unrelated newest matches first, e.g. a promo page for
-        # "interest rates"). Candidates still match ANY word, but ORDER BY
+        # Relevance ranking for free-text search. Every token must match at least one
+        # searchable column; this ranking then favors headline and summary hits.
         # ranks by matched-word count first (all-words matches lead), then
         # headline/summary/source hits (headline weighted double), then
         # recency. Score = matchedWords * 10 + weighted hits.
