@@ -1835,3 +1835,12 @@ ok("preview share and copy feedback stays inside the modal", () => {
   assert.match(app, /shareStories\(\[s\], true\)/);
   assert.match(app, /showPreviewFeedback\(await copyText/);
 });
+
+
+ok("dialog and sheet heights track the dynamic mobile viewport", () => {
+  const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+  assert.match(css, /@supports \(height: 100dvh\)/);
+  assert.match(css, /\.preview, \.preview-inner \{ max-height: 92dvh/);
+  assert.match(css, /\.panel-dialog \{ max-height: 88dvh/);
+  assert.match(css, /\.sidenav \{ min-height: calc\(100dvh - 61px\)/);
+});
