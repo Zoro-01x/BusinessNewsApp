@@ -88,8 +88,30 @@ def _parse_json_list(raw: Any) -> list:
         return []
 
 
+def _safe_http_url(value: Any) -> Optional[str]:
+    """Only expose navigable HTTP(S) URLs from untrusted scraped records."""
+    if not value:
+        return None
+    from urllib.parse import urlsplit
+
+    raw = str(value).strip()
+    try:
+        parsed = urlsplit(raw)
+        if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
+            return None
+    except ValueError:
+        return None
+    return raw
+
+
 def _hydrate_story(row: Any) -> dict:
     story = dict(row)
+    for key in ("source_url", "image_url"):
+        if key in story:
+            story[key] = _safe_http_url(story.get(key))
+    # Detail records may contain scraped full-text. Keep the reader payload bounded.
+    if story.get("content") is not None:
+        story["content"] = str(story["content"])[:4000]
     raw_dims = story.get("impact_dim_slugs")
     story["impact_dims"] = [x for x in (raw_dims or "").split(",") if x]
     story["tags"] = _parse_json_list(story.get("tags"))
@@ -390,7 +412,7 @@ async def get_story(story_id: int):
                      JOIN impact_dimensions d ON d.id = sit.dimension_id
                      WHERE sit.story_id = s.id) AS impact_dim_slugs
                FROM stories s
-               WHERE s.id = ?""",
+               WHERE s.id = ? AND s.moderation_status = 'approved'""",
             (story_id,),
         ).fetchone()
 

@@ -51,6 +51,14 @@ class AdminAuthTests(unittest.TestCase):
             )
             self.assertNotEqual(resp.status_code, 401)
 
+    def test_ops_status_requires_admin_token(self):
+        with patch.dict(os.environ, {"ADMIN_TOKEN": "test-token-123"}):
+            self.assertEqual(self.client.get("/ops/status").status_code, 401)
+            response = self.client.get(
+                "/ops/status", headers={"x-admin-token": "test-token-123"}
+            )
+            self.assertNotEqual(response.status_code, 401)
+
     def test_fail_closed_when_token_unset(self):
         with patch.dict(os.environ, {"ADMIN_TOKEN": ""}):
             resp = self.client.post("/sources", json={})
