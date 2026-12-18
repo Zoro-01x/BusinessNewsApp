@@ -854,7 +854,7 @@ el.installClose.addEventListener("click", () => el.installDialog.close());
 el.installDismiss.addEventListener("click", () => { markInstallDismissed(); el.installDialog.close(); });
 
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("/assets/sw.js", { scope: "/assets/" }).catch(() => { /* SW optional */ });
+  navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => { /* SW optional */ });
 }
 showInstallButton();
 window.matchMedia("(display-mode: standalone)").addEventListener("change", showInstallButton);
