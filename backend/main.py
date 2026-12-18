@@ -143,7 +143,7 @@ async def _story_event_stream(request: Request):
         cursor = 0
     if cursor <= 0:
         cursor = await asyncio.to_thread(latest_id)
-    yield "retry: 3000\\n\\n"
+    yield "retry: 3000\n\n"
     last_heartbeat = asyncio.get_running_loop().time()
     while not await request.is_disconnected():
         try:
@@ -160,14 +160,14 @@ async def _story_event_stream(request: Request):
             if ids:
                 cursor = ids[-1]
                 payload = json.dumps({"ids": ids}, separators=(",", ":"))
-                yield f"id: {cursor}\\nevent: stories\\ndata: {payload}\\n\\n"
+                yield f"id: {cursor}\nevent: stories\ndata: {payload}\n\n"
             now = asyncio.get_running_loop().time()
             if now - last_heartbeat >= 15:
-                yield ": keep-alive\\n\\n"
+                yield ": keep-alive\n\n"
                 last_heartbeat = now
         except Exception:
             # Keep the connection recoverable; EventSource reconnects automatically.
-            yield "event: stream-error\\ndata: {}\\n\\n"
+            yield "event: stream-error\ndata: {}\n\n"
         await asyncio.sleep(5)
 
 
