@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:wght@400;500;600;700&family=Roboto:wght@300;400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/styles.css?v=12">
+<link rel="stylesheet" href="/assets/styles.css?v=13">
 <script>
 /* Runs before first paint so the saved theme never flashes. */
 (function () {
@@ -69,6 +69,44 @@
       Get the app
     </button>
 
+    <div class="topbar-actions" id="toolbarControls">
+      <span class="feed-freshness" id="feedFreshness" aria-live="polite" title="News is updated as publisher feeds are ingested">Live updates</span>
+      <details class="filters" id="filters">
+          <summary class="btn btn-ghost filters-toggle" id="filtersToggle">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+              <path d="M4 6h16M7 12h10M10 18h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+            Filters<span class="filter-count" id="filterCount" hidden></span>
+          </summary>
+
+          <div class="filters-body">
+            <div class="filter-panel-head"><div><span class="filter-panel-eyebrow">PERSONALIZE YOUR FEED</span><h3>Refine stories</h3></div><button class="icon-btn filter-close" id="filterClose" type="button" aria-label="Close filters">×</button></div>
+            <fieldset class="filter-group">
+              <legend>Industry</legend>
+              <div class="chip-row" id="industryList"></div>
+            </fieldset>
+
+            <fieldset class="filter-group">
+              <legend>Source</legend>
+              <div class="chip-row" id="sourceList"></div>
+            </fieldset>
+
+            <fieldset class="filter-group">
+              <legend>Date range</legend>
+              <div class="chip-row" id="dateRangeList">
+                <button class="chip" type="button" data-range="today" aria-pressed="false">Today</button>
+                <button class="chip" type="button" data-range="7d" aria-pressed="false">Last 7 days</button>
+                <button class="chip" type="button" data-range="30d" aria-pressed="false">Last 30 days</button>
+              </div>
+            </fieldset>
+
+            <div class="filter-actions">
+              <button class="filter-reset" id="filtersClear" type="button"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M4 5v4h4M5.2 8a6 6 0 1 1-.2 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Reset all filters</span></button>
+            </div>
+          </div>
+        </details>
+      <div class="filters-backdrop" id="filtersBackdrop" hidden></div>
+    </div>
     <button class="icon-btn" id="themeToggle" type="button" aria-pressed="false" aria-label="Switch to dark theme">
       <svg class="icon-sun" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
         <circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/>
@@ -117,48 +155,6 @@
         <p class="status visually-hidden" id="status" role="status" aria-live="polite">Loading stories…</p>
       </div>
 
-      <div class="toolbar-controls" id="toolbarControls">
-        <p class="feed-freshness" id="feedFreshness" aria-live="polite">Checking for new stories automatically</p>
-        <details class="filters" id="filters">
-          <summary class="btn btn-ghost filters-toggle" id="filtersToggle">
-            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
-              <path d="M4 6h16M7 12h10M10 18h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-            </svg>
-            Filters<span class="filter-count" id="filterCount" hidden></span>
-          </summary>
-
-          <div class="filters-body">
-            <fieldset class="filter-group">
-              <legend>Industry</legend>
-              <div class="chip-row" id="industryList"></div>
-            </fieldset>
-
-            <fieldset class="filter-group">
-              <legend>Source</legend>
-              <div class="chip-row" id="sourceList"></div>
-            </fieldset>
-
-            <fieldset class="filter-group">
-              <legend>Date range</legend>
-              <div class="chip-row" id="dateRangeList">
-                <button class="chip" type="button" data-range="today" aria-pressed="false">Today</button>
-                <button class="chip" type="button" data-range="7d" aria-pressed="false">Last 7 days</button>
-                <button class="chip" type="button" data-range="30d" aria-pressed="false">Last 30 days</button>
-              </div>
-            </fieldset>
-
-            <div class="filter-actions">
-              <button class="btn btn-ghost" id="filtersClear" type="button">Clear filters</button>
-            </div>
-          </div>
-        </details>
-        <div class="filters-backdrop" id="filtersBackdrop" hidden></div>
-      </div>
-    </div>
-
-    <div class="chip-strip" id="chipStrip" hidden></div>
-
-    <!-- Sort + selection live with the feed, not the top bar -->
     <div class="feed-tools" id="feedTools">
       <div class="sort-group" role="group" aria-label="Sort order">
         <button class="sort-btn" id="sortNewest" type="button" data-sort="newest" aria-pressed="true">Newest</button>
@@ -166,21 +162,25 @@
       </div>
     </div>
 
+    <div class="chip-strip" id="chipStrip" hidden></div>
+
     <div class="feed" id="feed" aria-labelledby="feedHeading"></div>
     <section class="notes-view" id="notesView" hidden aria-labelledby="notesHeading">
-      <p class="notes-intro" id="notesHeading">Your notes, saved on this device.</p>
+      <p class="notes-intro" id="notesHeading">Your notes</p>
+      <p class="notes-subtitle">Saved on this device.</p>
       <div id="notesList"></div>
     </section>
 
     <p class="feed-end" id="feedEnd" hidden></p>
 
-    <div class="feed-foot">
+    <div class="feed-foot" id="feedFoot">
       <button class="btn btn-primary" id="loadMore" type="button" hidden>Load more stories</button>
     </div>
   </main>
 </div>
 
 <!-- Story preview -->
+
 <dialog class="preview" id="previewDialog" aria-labelledby="previewTitle">
   <article class="preview-inner">
     <header class="preview-head">
@@ -194,6 +194,7 @@
     <h2 class="preview-title" id="previewTitle"></h2>
     <img class="preview-image" id="previewImage" alt="" width="720" height="405" hidden>
     <p class="preview-summary" id="previewSummary"></p>
+    <a class="preview-read-link" id="previewOpen" href="#" target="_blank" rel="noopener noreferrer">Read the full article <span aria-hidden="true">↗</span></a>
     <p class="preview-feedback" id="previewFeedback" role="status" aria-live="polite" hidden></p>
     <section class="preview-why" id="previewWhy" hidden>
       <h3>Why it matters</h3>
@@ -213,7 +214,6 @@
       </form>
     </section>
     <footer class="preview-foot">
-      <a class="btn btn-primary" id="previewOpen" href="#" target="_blank" rel="noopener noreferrer">Read original</a>
       <button class="btn btn-ghost" id="previewSave" type="button" aria-pressed="false">Save</button>
       <button class="btn btn-ghost" id="previewShare" type="button">Share</button>
       <button class="btn btn-ghost" id="previewCopy" type="button">Copy link</button>
