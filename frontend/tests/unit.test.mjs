@@ -1825,3 +1825,13 @@ ok("navigation state remains synchronized across Notes, Saved, browser Back and 
   assert.match(app, /window\.addEventListener\("popstate", \(\) => \{\s*readUrl\(\);\s*state\.view = "feed"/);
   assert.match(app, /updateFilterCount\(\); pushViewUrl\(\); fetchStories\(true\)/);
 });
+
+
+ok("preview share and copy feedback stays inside the modal", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  assert.match(html, /id="previewFeedback" role="status"/);
+  assert.match(app, /function showPreviewFeedback\(message\)/);
+  assert.match(app, /shareStories\(\[s\], true\)/);
+  assert.match(app, /showPreviewFeedback\(await copyText/);
+});
