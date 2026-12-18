@@ -1778,6 +1778,16 @@ ok("story reader backdrop is neutral black, not warm red", () => {
   assert.doesNotMatch(css, /\.preview::backdrop\s*\{\s*background:\s*rgba\(20,\s*8,\s*8/);
 });
 
+ok("story reader assets are versioned and the service worker rotates its app-shell cache", () => {
+  const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
+  assert.match(html, /styles\.css\?v=14/);
+  assert.match(html, /app\.js\?v=10/);
+  assert.match(sw, /const SHELL = "bn-shell-v8"/);
+  assert.match(sw, /styles\.css\?v=14/);
+  assert.match(sw, /app\.js\?v=10/);
+});
+
 console.log("\n" + passed + " passed, " + failed + " failed");
 process.exit(failed > 0 ? 1 : 0);
 
