@@ -1049,9 +1049,14 @@ el.chipStrip.addEventListener("click", (e) => {
 });
 
 function resetAll() {
+  enterFeedView(true);
   state.topic = null; state.query = ""; el.searchInput.value = ""; el.searchClear.hidden = true;
   state.dateRange = null; state.industries.clear(); state.sources.clear();
-  el.feedHeading.textContent = "Latest stories";
+  state.savedOnly = false; state.unreadOnly = false;
+  el.savedToggle.setAttribute("aria-pressed", "false");
+  el.unreadToggle.setAttribute("aria-pressed", "false");
+  el.topicList.querySelectorAll(".topic-btn").forEach((b) => b.setAttribute("aria-current", String(!b.dataset.topic)));
+  updateFeedHeading(); updateFilterCount(); pushViewUrl();
   loadFacets().catch(() => {});
   fetchStories(true);
 }
