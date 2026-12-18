@@ -433,26 +433,32 @@ async def get_stories(
 
 @router.get("/stories/freshness", response_model=dict)
 async def get_story_freshness():
-    """Return database-backed ingestion and article freshness; never infer it from browser polling."""
+    """Return the latest completed feed run, falling back to the parent job record."""
     with db_connection() as conn:
-        try:
-            job = conn.execute(
-                "SELECT completed_at, status FROM ingestion_jobs "
-                "WHERE completed_at IS NOT NULL ORDER BY completed_at DESC LIMIT 1"
-            ).fetchone()
-        except Exception:
-            job = None
+        # Per-feed runs are the reliable source of completion timestamps: older
+        # Turso job rows may lack completed_at even after their feeds finish.
+        run = conn.execute(
+            "SELECT completed_at, status FROM ingestion_runs "
+            "WHERE completed_at IS NOT NULL ORDER BY completed_at DESC LIMIT 1"
+        ).fetchone()
+        if run is None:
+            try:
+                run = conn.execute(
+                    "SELECT completed_at, status FROM ingestion_jobs "
+                    "WHERE completed_at IS NOT NULL ORDER BY completed_at DESC LIMIT 1"
+                ).fetchone()
+            except Exception:
+                run = None
         latest = conn.execute(
             "SELECT MAX(created_at), MAX(published_at) FROM stories "
             "WHERE moderation_status = 'approved'"
         ).fetchone()
     return {
-        "last_ingestion_completed_at": job["completed_at"] if job else None,
-        "last_ingestion_status": job["status"] if job else None,
+        "last_ingestion_completed_at": run["completed_at"] if run else None,
+        "last_ingestion_status": run["status"] if run else None,
         "latest_story_created_at": latest[0] if latest else None,
         "latest_story_published_at": latest[1] if latest else None,
     }
-
 
 @router.get("/stories/{story_id}", response_model=dict)
 async def get_story(story_id: int):
@@ -481,8 +487,14 @@ async def get_story(story_id: int):
 
     story = _hydrate_story(row)
     # The scheduled ingestion hot path deliberately skips maintenance. Generate a
-    # bounded extractive brief on demand for legacy stories with no stored summary.
-    if not (story.get("summary_60") or "").strip():
+    # bounded extractive brief when the stored summary is missing or unusably short.
+    existing_summary = (story.get("summary_60") or "").strip()
+    headline = (story.get("headline") or "").strip()
+    summary_is_usable = (
+        len(existing_summary.split()) >= 9
+        and existing_summary.lower() != headline.lower()
+    )
+    if not summary_is_usable:
         try:
             content = (story.get("content") or story.get("description") or "").strip()
             if content:
