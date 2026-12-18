@@ -448,32 +448,35 @@ function cardHTML(s) {
   const isRead = state.read.has(String(s.id));
   const isSaved = state.saved.has(String(s.id));
   const title = esc(s.headline || "Untitled");
+  const published = s.published_at || s.created_at || "";
   const meta = [
     `<span class="card-source">${esc(s.source_name || "Unknown source")}</span>`,
-    `<span>${esc(relativeTime(s.published_at || s.created_at))}</span>`,
     s.category_name ? `<span class="badge badge-topic">${esc(s.category_name)}</span>` : "",
-    s.is_breaking ? '<span class="badge">Breaking</span>' : "",
+    s.is_breaking ? '<span class="badge badge-breaking">Breaking</span>' : "",
     notesFor(s.id).length ? '<span class="note-dot" title="Has notes">●</span>' : "",
   ].join("");
   const image = s.image_url
-    ? `<img class="card-thumb" src="${esc(s.image_url)}" alt="" width="320" height="180" loading="lazy" decoding="async" onerror="this.dataset.broken='true'">`
-    : "";
+    ? `<img class="card-thumb" src="${esc(s.image_url)}" alt="" width="96" height="64" loading="lazy" decoding="async" onerror="this.dataset.broken='true'">`
+    : '<span class="card-thumb card-thumb-empty" aria-hidden="true"></span>';
   const actions = `
         <div class="card-actions">
           <button class="card-action" type="button" data-action="preview">Read</button>
-          <button class="card-action save-action ${isSaved ? "is-saved" : ""}" type="button" data-action="save" aria-pressed="${isSaved ? "true" : "false"}">${isSaved ? '<span aria-hidden="true">✓</span> Saved to list' : '<span aria-hidden="true">＋</span> Save'}</button>
+          <button class="card-action save-action ${isSaved ? "is-saved" : ""}" type="button" data-action="save" aria-pressed="${isSaved ? "true" : "false"}">${isSaved ? '<span aria-hidden="true">✓</span> Saved' : '<span aria-hidden="true">＋</span> Save'}</button>
           <button class="card-action" type="button" data-action="share">Share</button>
           <a class="card-action" href="${esc(s.source_url || "#")}" target="_blank" rel="noopener noreferrer">Original</a>
         </div>`;
   return `
     <article class="card" data-id="${esc(s.id)}" data-read="${isRead ? "true" : "false"}" tabindex="0" aria-label="Open summary: ${title}">
-      <div class="card-body">
-        <div class="card-meta">${meta}</div>
-        <h3 class="card-headline"><a href="#story-${esc(s.id)}" data-action="preview">${title}</a></h3>
-        ${s.summary_60 ? `<p class="card-excerpt">${esc(summaryUnderLimit(s.summary_60))}</p>` : ""}
-        ${actions}
+      <div class="card-main">
+        <div class="card-content">
+          <div class="card-meta">${meta}</div>
+          <h3 class="card-headline"><a href="#story-${esc(s.id)}" data-action="preview">${title}</a></h3>
+          ${s.summary_60 ? `<p class="card-excerpt">${esc(summaryUnderLimit(s.summary_60))}</p>` : ""}
+        </div>
+        ${image}
       </div>
-      ${image}
+      <time class="card-published" datetime="${esc(published)}" title="${esc(published)}">${esc(relativeTime(published))}</time>
+      ${actions}
     </article>`;
 }
 
