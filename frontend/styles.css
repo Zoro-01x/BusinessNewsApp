@@ -1760,3 +1760,21 @@ body.story-preview-open { overflow: hidden; }
   --color-border: #2B3A44;
   --color-ring: #82BBD6;
 }
+
+
+/* One scrollbar inside the reader; the dialog itself never scrolls. */
+.preview {
+  overflow: hidden !important;
+  max-height: min(86dvh, 820px) !important;
+}
+.preview-inner {
+  min-height: 0;
+  max-height: min(86dvh, 820px) !important;
+  overflow-x: hidden;
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+}
+
+/* Keep the Filters drawer and its backdrop in one predictable stacking context. */
+.topbar-actions .filters { position: relative !important; }
+.topbar-actions .filters[open] { position: relative !important; z-index: 92 !important; }
