@@ -223,7 +223,7 @@ button, a, summary { -webkit-tap-highlight-color: transparent; }
   color: var(--color-primary-text); background: color-mix(in srgb, var(--color-primary) 9%, transparent);
   border: 1px solid color-mix(in srgb, var(--color-primary) 24%, var(--color-border));
 }
-.card:focus-visible { outline: 3px solid var(--color-ring); outline-offset: 3px; }
+.card:not(:has(.card-thumb:not([data-broken="true"]))) { grid-template-columns: minmax(0,1fr); }\n.card:focus-visible { outline: 3px solid var(--color-ring); outline-offset: 3px; }
 
 /* Filters are a compact, readable control surface, not a wall of chips. */
 .topbar-actions .filters-body {
