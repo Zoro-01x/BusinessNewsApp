@@ -46,7 +46,7 @@ const el = {};
   "notesView", "notesHeading", "notesList",
   "previewDialog", "previewClose", "previewMeta", "previewTitle", "previewImage",
   "previewSummary", "previewWhy", "previewWhyText", "previewBody", "previewBodyText",
-  "previewNotes", "previewNoteList", "noteForm", "noteInput",
+  "previewNotes", "previewNoteList", "previewFeedback", "noteForm", "noteInput",
   "previewOpen", "previewSave", "previewShare", "previewCopy",
   "financialDialog", "financialClose", "financialList",
   "opsDialog", "opsClose", "opsList",
@@ -433,16 +433,20 @@ function renderNotes() {
 
 /* ---------- share / copy ---------- */
 
-async function shareStories(list) {
+async function shareStories(list, inPreview = false) {
   if (!list.length) return;
   const text = list.map((s) => s.headline).join("\n");
   const url = list[0].source_url || location.href;
   if (navigator.share) {
-    try { await navigator.share({ title: list[0].headline, text, url }); return; }
-    catch (error) { if (error && error.name === "AbortError") return; }
+    try {
+      await navigator.share({ title: list[0].headline, text, url });
+      if (inPreview) showPreviewFeedback("Shared successfully.");
+      return;
+    } catch (error) { if (error && error.name === "AbortError") return; }
   }
   const copied = await copyText(list.map((s) => s.source_url || location.href).join("\n"));
-  toast(copied ? "Links copied to clipboard" : "Could not copy links. Check clipboard permissions.");
+  const message = copied ? "Link copied to clipboard." : "Could not copy link. Check clipboard permissions.";
+  if (inPreview) showPreviewFeedback(message); else toast(message);
 }
 async function copyText(t) {
   try { await navigator.clipboard.writeText(t); return true; }
@@ -459,6 +463,10 @@ function toast(msg, undoFn) {
   toastTimer = setTimeout(hideToast, 4000);
 }
 function hideToast() { el.toast.hidden = true; toastUndoFn = null; }
+function showPreviewFeedback(message) {
+  el.previewFeedback.textContent = message;
+  el.previewFeedback.hidden = false;
+}
 
 /* ---------- preview ---------- */
 
@@ -485,6 +493,7 @@ async function openPreview(id) {
   el.previewSave.setAttribute("aria-pressed", state.saved.has(s.id) ? "true" : "false");
   el.previewSave.textContent = state.saved.has(s.id) ? "Saved" : "Save";
   el.previewWhy.hidden = true; el.previewBody.hidden = true; el.previewImage.hidden = true;
+  el.previewFeedback.hidden = true; el.previewFeedback.textContent = "";
   renderPreviewNotes(s.id);
   if (s.image_url) {
     el.previewImage.src = s.image_url; el.previewImage.hidden = false;
@@ -771,11 +780,11 @@ el.refreshFeed.addEventListener("click", () => {
 });
 el.previewClose.addEventListener("click", () => el.previewDialog.close());
 el.previewSave.addEventListener("click", () => { if (previewId != null) toggleSave(previewId); });
-el.previewShare.addEventListener("click", () => { const s = findStory(previewId); if (s) shareStories([s]); });
+el.previewShare.addEventListener("click", () => { const s = findStory(previewId); if (s) shareStories([s], true); });
 el.previewCopy.addEventListener("click", async () => {
   const s = findStory(previewId);
   if (!s) return;
-  toast(await copyText(s.source_url || location.href) ? "Link copied" : "Could not copy link. Check clipboard permissions.");
+  showPreviewFeedback(await copyText(s.source_url || location.href) ? "Link copied to clipboard." : "Could not copy link. Check clipboard permissions.");
 });
 el.previewDialog.addEventListener("close", () => render());
 [el.previewDialog, el.financialDialog, el.opsDialog, el.feedbackDialog, el.installDialog]
