@@ -1623,7 +1623,7 @@ html, body { overscroll-behavior-y: auto; }
 .card-thumb { border-radius: 12px; }
 @media (min-width: 1024px) {
   .card { grid-template-columns: minmax(0,1fr) 240px; align-items: center; }
-  .card:has(.card-thumb:only-child) { grid-template-columns: minmax(0,1fr); }
+  .card:not(:has(.card-thumb:not([data-broken="true"]))) { grid-template-columns: minmax(0,1fr); }
 }
 .card-actions { align-items: center; gap: 10px; flex-wrap: wrap; }
 .save-action.is-saved {
@@ -1672,3 +1672,8 @@ html, body { overscroll-behavior-y: auto; }
   .main { padding: 16px; }
   .card { border-radius: 14px; }
 }
+
+@media (min-width: 1024px) {
+  .card:not(:has(.card-thumb:not([data-broken="true"]))) { grid-template-columns: minmax(0,1fr); }
+}
+#themeToggle { flex: 0 0 auto; margin-left: 2px; }
