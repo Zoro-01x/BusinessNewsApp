@@ -606,7 +606,10 @@ button, summary { -webkit-tap-highlight-color: transparent; }
   .wordmark { grid-column: 2; grid-row: 1; }
   #themeToggle { grid-column: 3; grid-row: 1; }
   .search { grid-column: 1 / -1; grid-row: 2; width: 100%; max-width: none; }
-  .topbar-actions { display: none; }
+  .topbar-actions { display: flex; position: absolute; top: 10px; right: 53px; gap: 5px; }
+  .feed-freshness { display: none; }
+  .filters { position: relative; }
+  .filters-toggle { position: static; min-height: 32px; padding: 0 8px; opacity: 1; pointer-events: auto; }
   .get-app-btn { display: none; }
   .main { padding: 15px 10px 86px; }
   .toolbar { align-items: center; margin-bottom: 12px; }
@@ -652,9 +655,9 @@ button, summary { -webkit-tap-highlight-color: transparent; }
     border-radius: 12px 12px 0 0 !important; box-shadow: 0 -14px 40px rgba(0,0,0,.42) !important;
   }
   .filters-backdrop:not([hidden]) { display: block; position: fixed; inset: 0; z-index: 90; background: rgba(0,0,0,.58); }
-  .filters { position: fixed; }
+  .filters { position: relative; z-index: 92; }
   .filters[open] { z-index: 92; }
-  .filters-toggle { position: fixed; right: 10px; top: 8px; z-index: 93; opacity: 0; pointer-events: none; }
+  .filters-toggle { position: static; z-index: auto; opacity: 1; pointer-events: auto; }
   .filter-close { display: inline-flex; }
   .preview-inner { padding: 17px; }
   .preview-title { font-size: 19px; }
