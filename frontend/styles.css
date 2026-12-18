@@ -1398,3 +1398,43 @@ html, body { overscroll-behavior-y: auto; }
 
 /* The explicit backdrop element replaces the old pseudo-element overlay. */
 .filters[open]::before { display: none !important; }
+
+/* Notes is a dedicated view, not a feed with unrelated controls left above it. */
+.notes-intro {
+  margin: 6px 0 24px;
+  color: var(--color-muted-foreground);
+  font-size: var(--scale-14);
+}
+.notes-empty {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  max-width: 520px;
+  margin: 48px auto;
+  padding: 42px 28px;
+  text-align: center;
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  background: var(--color-card);
+}
+.notes-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: var(--color-muted);
+  color: var(--color-primary-text);
+  font-size: 26px;
+}
+.notes-empty h3 { margin: 4px 0 0; font-family: var(--font-heading, inherit); font-size: var(--scale-20); }
+.notes-empty p { max-width: 380px; margin: 0 0 8px; color: var(--color-muted-foreground); font-size: var(--scale-14); line-height: 1.6; }
+.notes-view .note-row {
+  display: grid;
+  gap: 8px;
+  padding: 18px 0;
+  border-bottom: 1px solid var(--color-border);
+}
+.notes-view .note-row > a { color: var(--color-foreground); font-weight: 600; text-decoration: none; }
+.notes-view .note-row > a:hover { color: var(--color-primary-text); }
+.notes-view .note-row > span { color: var(--color-muted-foreground); line-height: 1.55; }
