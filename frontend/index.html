@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:wght@400;500;600;700&family=Roboto:wght@300;400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/styles.css?v=11">
+<link rel="stylesheet" href="/assets/styles.css?v=12">
 <script>
 /* Runs before first paint so the saved theme never flashes. */
 (function () {
@@ -117,13 +117,8 @@
         <p class="status visually-hidden" id="status" role="status" aria-live="polite">Loading stories…</p>
       </div>
 
-      <div class="toolbar-controls">
-        <button class="btn btn-ghost refresh-btn" id="refreshFeed" type="button" aria-label="Refresh stories">
-          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
-            <path d="M20 7v5h-5M4 17v-5h5M5.6 9a7 7 0 0 1 11.8-2L20 12M4 12l2.6 5a7 7 0 0 0 11.8-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
-          Refresh
-        </button>
+      <div class="toolbar-controls" id="toolbarControls">
+        <p class="feed-freshness" id="feedFreshness" aria-live="polite">Checking for new stories automatically</p>
         <details class="filters" id="filters">
           <summary class="btn btn-ghost filters-toggle" id="filtersToggle">
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
@@ -157,13 +152,14 @@
             </div>
           </div>
         </details>
+        <div class="filters-backdrop" id="filtersBackdrop" hidden></div>
       </div>
     </div>
 
     <div class="chip-strip" id="chipStrip" hidden></div>
 
     <!-- Sort + selection live with the feed, not the top bar -->
-    <div class="feed-tools">
+    <div class="feed-tools" id="feedTools">
       <div class="sort-group" role="group" aria-label="Sort order">
         <button class="sort-btn" id="sortNewest" type="button" data-sort="newest" aria-pressed="true">Newest</button>
         <button class="sort-btn" id="sortOldest" type="button" data-sort="oldest" aria-pressed="false">Oldest</button>
@@ -172,7 +168,7 @@
 
     <div class="feed" id="feed" aria-labelledby="feedHeading"></div>
     <section class="notes-view" id="notesView" hidden aria-labelledby="notesHeading">
-      <h2 id="notesHeading">My notes</h2>
+      <p class="notes-intro" id="notesHeading">Your notes, saved on this device.</p>
       <div id="notesList"></div>
     </section>
 

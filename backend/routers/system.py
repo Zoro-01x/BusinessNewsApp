@@ -98,22 +98,22 @@ def _parse_db_timestamp(value):
 def summarize_ingestion_status(latest_attempt, latest_completed, now_utc):
     """Scheduler health from job rows. Only status='completed' counts as success.
 
-    - next_expected_utc: latest attempt's start + 15 min (None if missing/invalid).
+    - next_expected_utc: latest attempt's start + 10 min (None if missing/invalid).
     - overdue: True unless a fully completed job finished within the last
-      30 minutes (two schedule intervals). Missing/invalid completion
+      20 minutes (two schedule intervals). Missing/invalid completion
       history therefore reports overdue, never a false healthy status.
     `now_utc` is a naive UTC datetime (DB timestamps are naive UTC).
     """
     attempt_started = _parse_db_timestamp(_db_row_get(latest_attempt, "started_at"))
     next_expected = (
-        (attempt_started + timedelta(minutes=15)).strftime("%Y-%m-%d %H:%M:%S")
+        (attempt_started + timedelta(minutes=10)).strftime("%Y-%m-%d %H:%M:%S")
         if attempt_started else None
     )
     completed_at = (
         _parse_db_timestamp(_db_row_get(latest_completed, "completed_at"))
         if latest_completed else None
     )
-    overdue = completed_at is None or (now_utc - completed_at) > timedelta(minutes=30)
+    overdue = completed_at is None or (now_utc - completed_at) > timedelta(minutes=20)
     return {"next_expected_utc": next_expected, "overdue": overdue}
 
 
@@ -199,7 +199,7 @@ async def ops_status():
     return {
         "database": {"ok": db_ok, "stories_total": stories_total},
         "general": {
-            "schedule": "Every 15 minutes (displayed in IST; scheduler uses UTC internally)",
+            "schedule": "Every 10 minutes (displayed in IST; scheduler uses UTC internally)",
             "timezone_display": "IST (Asia/Kolkata)",
             "last_run": last_run,
             "latest_attempted_run": last_run,

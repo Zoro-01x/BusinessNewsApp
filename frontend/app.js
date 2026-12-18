@@ -36,12 +36,12 @@ let fetchSeq = 0;
 let previewId = null;
 let facetsPromise = null;
 
-const el = {};
+const el = { main: document.getElementById("main") };
 [
-  "navToggle", "sidenav", "navBackdrop", "searchForm", "searchInput", "searchClear", "refreshFeed",
+  "navToggle", "sidenav", "navBackdrop", "searchForm", "searchInput", "searchClear", "feedFreshness", "filtersBackdrop",
   "themeToggle", "topicList", "unreadToggle", "savedToggle", "notesToggle",
   "financialToggle", "opsToggle", "feedbackToggle", "feedHeading", "status",
-  "feed", "feedEnd", "loadMore", "filters", "filtersClear", "filterCount",
+  "feed", "feedEnd", "loadMore", "feedTools", "toolbarControls", "filters", "filtersClear", "filterCount",
   "industryList", "sourceList", "dateRangeList", "sortNewest", "sortOldest",
   "notesView", "notesHeading", "notesList",
   "previewDialog", "previewClose", "previewMeta", "previewTitle", "previewImage",
@@ -203,7 +203,7 @@ async function loadFacets() {
       (rest.length ? `<details class="chip-more"><summary>More (${rest.length})</summary><div class="chip-row">${rest.map((i) => chipHTML("industry", i.slug, i.name, state.industries.has(i.slug))).join("")}</div></details>` : "");
     el.sourceList.innerHTML = (srcs || []).map((s) => chipHTML("source", s.name, s.name, state.sources.has(s.name))).join("");
     el.dateRangeList.querySelectorAll(".chip").forEach((c) => c.setAttribute("aria-pressed", String(c.dataset.range === state.dateRange)));
-    state.facetsLoaded = true; updateFilterCount();
+    state.facetsLoaded = true; updateFilterCount(); updateFeedHeading();
   })().catch((error) => {
     facetsPromise = null;
     state.facetsError = true;
@@ -267,6 +267,7 @@ async function fetchStories(reset, forceFresh = false) {
     state.offset += rows.length;
     state.done = rows.length < PAGE_SIZE;
     state._retried = false;
+    lastFeedUpdate = Date.now(); updateFeedFreshness();
     render(); writeUrl();
   } catch (e) {
     if (mySeq !== fetchSeq) return;
@@ -301,6 +302,35 @@ function visibleStories() {
 /* ---------- render ---------- */
 
 function setStatus(t) { el.status.textContent = t; }
+let lastFeedUpdate = null;
+function updateFeedFreshness() {
+  if (!lastFeedUpdate) { el.feedFreshness.textContent = "Checking for new stories automatically"; return; }
+  const age = Math.max(0, Math.floor((Date.now() - lastFeedUpdate) / 60000));
+  const label = age < 1 ? "just now" : age < 60 ? age + " min ago" : Math.floor(age / 60) + " hr ago";
+  el.feedFreshness.textContent = "Checked " + label + " · auto-checks every 2 min";
+}
+function enterFeedView(scrollTop = false) {
+  state.view = "feed";
+  el.notesToggle.setAttribute("aria-pressed", "false");
+  el.notesView.hidden = true;
+  el.feed.hidden = false;
+  el.feedTools.hidden = false;
+  el.toolbarControls.hidden = false;
+  el.chipStrip.hidden = !el.chipStrip._chips?.length;
+  syncBottomTabs();
+  if (scrollTop) {
+    window.scrollTo({ top: 0, behavior: "instant" });
+    el.main?.scrollTo?.({ top: 0, behavior: "instant" });
+  }
+}
+function updateFeedHeading() {
+  if (state.savedOnly) el.feedHeading.textContent = "Saved stories";
+  else if (state.unreadOnly) el.feedHeading.textContent = "Unread stories";
+  else if (state.topic) {
+    const topic = el.topicList.querySelector('[data-topic="' + CSS.escape(state.topic) + '"] span');
+    el.feedHeading.textContent = topic?.textContent || state.topic;
+  } else el.feedHeading.textContent = "Latest stories";
+}
 function renderSkeleton() {
   el.feed.innerHTML = Array.from({ length: 4 }, () => '<div class="skeleton-card"></div>').join("");
   el.feedEnd.hidden = true; el.loadMore.hidden = true;
@@ -326,7 +356,20 @@ function render() {
 function renderInner() {
   if (!state.facetsLoaded && !state.facetsError) loadFacets().catch(() => {});
   el.notesView.hidden = state.view !== "notes";
-  if (state.view === "notes") { renderNotes(); return; }
+  if (state.view === "notes") {
+    el.feedHeading.textContent = "My notes";
+    el.feed.hidden = true;
+    el.chipStrip.hidden = true;
+    el.feedTools.hidden = true;
+    el.toolbarControls.hidden = true;
+    el.feedEnd.hidden = true;
+    el.loadMore.hidden = true;
+    renderNotes();
+    return;
+  }
+  updateFeedHeading();
+  el.feedTools.hidden = false;
+  el.toolbarControls.hidden = false;
   el.feed.hidden = false;
 
   const rows = visibleStories();
@@ -428,7 +471,13 @@ function renderNotes() {
         <button class="card-action" type="button" data-action="delete-note" data-note-id="${esc(n.id)}">Delete</button>
       </div>
     </div>`;
-  }).join("") : '<p>No notes yet. Open a story and add one.</p>';
+  }).join("") : `
+    <div class="notes-empty">
+      <div class="notes-empty-icon" aria-hidden="true">✎</div>
+      <h3>No notes yet</h3>
+      <p>When a story gives you an idea, add a note from its reading view. Your notes will collect here.</p>
+      <button class="btn btn-primary" type="button" data-action="browse-feed">Browse stories</button>
+    </div>`;
 }
 
 /* ---------- share / copy ---------- */
@@ -592,7 +641,7 @@ function setNav(open) {
   el.navToggle.setAttribute("aria-expanded", String(open));
   el.navToggle.setAttribute("aria-label", open ? "Close topics menu" : "Open topics menu");
   el.navBackdrop.hidden = !open;
-  document.body.style.overflow = window.innerWidth >= 1024 && open ? "hidden" : "";
+  document.body.style.overflow = open ? "hidden" : "";
   syncBottomTabs();
 }
 function syncBottomTabs() {
@@ -606,8 +655,7 @@ function syncBottomTabs() {
   });
 }
 window.addEventListener("resize", () => {
-  document.body.style.overflow =
-    window.innerWidth >= 1024 && el.navToggle.getAttribute("aria-expanded") === "true" ? "hidden" : "";
+  document.body.style.overflow = el.navToggle.getAttribute("aria-expanded") === "true" ? "hidden" : "";
 });
 
 /* ---------- events ---------- */
@@ -617,7 +665,8 @@ el.navBackdrop.addEventListener("click", () => setNav(false));
 if (el.railClose) el.railClose.addEventListener("click", () => { setNav(false); el.navToggle.focus(); });
 el.themeToggle.addEventListener("click", () =>
   applyTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark"));
-document.addEventListener("pointerdown", (event) => { if (el.filters.open && !el.filters.contains(event.target)) el.filters.open = false; });
+el.filters.addEventListener("toggle", () => { el.filtersBackdrop.hidden = !el.filters.open; });
+el.filtersBackdrop.addEventListener("click", () => { el.filters.open = false; });
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && el.filters.open) { el.filters.open = false; el.filters.querySelector("summary")?.focus(); }
 });
@@ -626,15 +675,16 @@ el.topicList.addEventListener("click", (e) => {
   const btn = e.target.closest(".topic-btn");
   if (!btn) return;
   const slug = btn.dataset.topic || null;
+  enterFeedView(true);
   state.topic = slug === "" ? null : slug;
   state.unreadOnly = false; state.savedOnly = false;
   el.unreadToggle.setAttribute("aria-pressed", "false");
   el.savedToggle.setAttribute("aria-pressed", "false");
   el.topicList.querySelectorAll(".topic-btn").forEach((b) =>
     b.setAttribute("aria-current", String((b.dataset.topic || null) === state.topic)));
-  el.feedHeading.textContent = state.topic ? btn.querySelector("span").textContent : "Latest stories";
+  updateFeedHeading();
   pushViewUrl();
-  if (window.innerWidth < 1024) setNav(false);
+  setNav(false);
   fetchStories(true);
 });
 
@@ -643,6 +693,7 @@ el.sourceList.addEventListener("click", (e) => toggleChip(e, state.sources));
 function toggleChip(e, set) {
   const chip = e.target.closest(".chip");
   if (!chip) return;
+  enterFeedView();
   const v = chip.dataset.value;
   if (set.has(v)) set.delete(v); else set.add(v);
   chip.setAttribute("aria-pressed", set.has(v) ? "true" : "false");
@@ -652,6 +703,7 @@ function toggleChip(e, set) {
 el.dateRangeList.addEventListener("click", (e) => {
   const chip = e.target.closest(".chip");
   if (!chip) return;
+  enterFeedView();
   const v = chip.dataset.range;
   state.dateRange = state.dateRange === v ? null : v;
   el.dateRangeList.querySelectorAll(".chip").forEach((c) =>
@@ -660,6 +712,7 @@ el.dateRangeList.addEventListener("click", (e) => {
 });
 
 el.filtersClear.addEventListener("click", () => {
+  enterFeedView();
   state.industries.clear(); state.sources.clear(); state.dateRange = null;
   /* Clear means EVERYTHING: also leave unread/saved-only views, otherwise
      "Clear filters" on an empty saved view does nothing visible. */
@@ -679,6 +732,7 @@ el.filtersClear.addEventListener("click", () => {
 });
 
 el.searchInput.addEventListener("input", () => {
+  enterFeedView();
   el.searchClear.hidden = !el.searchInput.value;
   clearTimeout(searchTimer);
   state.query = el.searchInput.value.trim();
@@ -686,12 +740,14 @@ el.searchInput.addEventListener("input", () => {
   searchTimer = setTimeout(() => { state.query = el.searchInput.value.trim(); fetchStories(true); }, 350);
 });
 el.searchClear.addEventListener("click", () => {
+  enterFeedView();
   el.searchInput.value = ""; el.searchClear.hidden = true; state.query = "";
   el.searchInput.focus(); fetchStories(true);
 });
 el.searchForm.addEventListener("submit", (e) => e.preventDefault());
 
 el.unreadToggle.addEventListener("click", () => {
+  enterFeedView();
   state.unreadOnly = !state.unreadOnly;
   if (state.unreadOnly) { state.savedOnly = false; state.topic = null; }
   state.view = "feed"; el.notesToggle.setAttribute("aria-pressed", "false");
@@ -699,9 +755,10 @@ el.unreadToggle.addEventListener("click", () => {
   el.savedToggle.setAttribute("aria-pressed", String(state.savedOnly));
   el.topicList.querySelectorAll(".topic-btn").forEach((b) =>
     b.setAttribute("aria-current", String(!state.topic && !state.unreadOnly && !state.savedOnly && !b.dataset.topic)));
-  pushViewUrl(); fetchStories(true);
+  updateFeedHeading(); pushViewUrl(); fetchStories(true);
 });
 el.savedToggle.addEventListener("click", () => {
+  enterFeedView();
   state.savedOnly = !state.savedOnly;
   if (state.savedOnly) { state.unreadOnly = false; state.topic = null; }
   state.view = "feed"; el.notesToggle.setAttribute("aria-pressed", "false");
@@ -709,22 +766,24 @@ el.savedToggle.addEventListener("click", () => {
   el.unreadToggle.setAttribute("aria-pressed", String(state.unreadOnly));
   el.topicList.querySelectorAll(".topic-btn").forEach((b) =>
     b.setAttribute("aria-current", String(!state.topic && !state.unreadOnly && !state.savedOnly && !b.dataset.topic)));
-  pushViewUrl(); fetchStories(true);
+  updateFeedHeading(); pushViewUrl(); fetchStories(true);
 });
 el.notesToggle.addEventListener("click", () => {
   state.view = state.view === "notes" ? "feed" : "notes";
   el.notesToggle.setAttribute("aria-pressed", String(state.view === "notes"));
   syncBottomTabs(); render();
+  if (state.view === "feed") refreshLatestInBackground();
 });
 el.financialToggle.addEventListener("click", openFinancial);
 el.opsToggle.addEventListener("click", openOps);
 el.feedbackToggle.addEventListener("click", openFeedback);
 
 [el.sortNewest, el.sortOldest].forEach((b) => b.addEventListener("click", () => {
+  enterFeedView();
   state.sort = b.dataset.sort;
   el.sortNewest.setAttribute("aria-pressed", String(state.sort === "newest"));
   el.sortOldest.setAttribute("aria-pressed", String(state.sort === "oldest"));
-  pushViewUrl(); fetchStories(true);
+  updateFeedHeading(); pushViewUrl(); fetchStories(true);
 }));
 
 el.feed.addEventListener("click", (e) => {
@@ -749,6 +808,9 @@ el.topicList.addEventListener("click", (event) => {
   }
 });
 el.notesList.addEventListener("click", (e) => {
+  if (e.target.closest('[data-action="browse-feed"]')) {
+    enterFeedView(true); render(); return;
+  }
   const edit = e.target.closest('[data-action="edit-note"]');
   if (edit) {
     const note = state.notes.find((n) => String(n.id) === String(edit.dataset.noteId));
@@ -774,10 +836,6 @@ el.notesList.addEventListener("click", (e) => {
 });
 
 el.loadMore.addEventListener("click", () => fetchStories(false));
-el.refreshFeed.addEventListener("click", () => {
-  state.snapshotMaxId = null;
-  fetchStories(true, true);
-});
 el.previewClose.addEventListener("click", () => el.previewDialog.close());
 el.previewSave.addEventListener("click", () => { if (previewId != null) toggleSave(previewId); });
 el.previewShare.addEventListener("click", () => { const s = findStory(previewId); if (s) shareStories([s], true); });
@@ -958,16 +1016,21 @@ function renderGrouped(rows) {
 
 function renderChips() {
   const chips = [];
-  if (state.topic) chips.push({ label: state.topic, clear: () => { state.topic = null; } });
+  if (state.topic) {
+    const topic = el.topicList.querySelector('[data-topic="' + CSS.escape(state.topic) + '"] span')?.textContent || state.topic;
+    chips.push({ label: topic, clear: () => { state.topic = null; } });
+  }
   state.industries.forEach((v) => chips.push({ label: v, clear: () => state.industries.delete(v) }));
   state.sources.forEach((v) => chips.push({ label: v, clear: () => state.sources.delete(v) }));
-  if (state.dateRange) chips.push({ label: state.dateRange, clear: () => { state.dateRange = null; } });
-  if (state.query) chips.push({ label: '"' + state.query + '"', clear: () => { state.query = ""; el.searchInput.value = ""; el.searchClear.hidden = true; } });
+  if (state.dateRange) chips.push({ label: state.dateRange === "today" ? "Today" : state.dateRange === "7d" ? "Last 7 days" : "Last 30 days", clear: () => { state.dateRange = null; } });
+  if (state.query) chips.push({ label: 'Search: "' + state.query + '"', clear: () => { state.query = ""; el.searchInput.value = ""; el.searchClear.hidden = true; } });
   el.chipStrip._chips = chips;
   el.chipStrip.hidden = chips.length === 0;
-  el.chipStrip.innerHTML = chips.map((c, i) =>
-    `<button class="chip chip-active" type="button" data-chip="${i}">${esc(c.label)} ×</button>`).join("") +
-    (chips.length ? '<button class="chip chip-clear" type="button" data-chip="clear">Clear all</button>' : "");
+  el.chipStrip.innerHTML = chips.length
+    ? '<span class="active-filter-caption">Filtering by</span>' +
+      chips.map((c, i) => `<button class="active-filter-chip" type="button" data-chip="${i}" aria-label="Remove ${esc(c.label)} filter"><span>${esc(c.label)}</span><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>`).join("") +
+      '<button class="active-filter-clear" type="button" data-chip="clear">Clear filters</button>'
+    : "";
 }
 el.chipStrip.addEventListener("click", (e) => {
   const b = e.target.closest("[data-chip]");
@@ -975,20 +1038,26 @@ el.chipStrip.addEventListener("click", (e) => {
   if (b.dataset.chip === "clear") { el.filtersClear.click(); return; }
   const c = (el.chipStrip._chips || [])[+b.dataset.chip];
   if (c) {
+    enterFeedView();
     c.clear();
     el.topicList.querySelectorAll(".topic-btn").forEach((topic) =>
       topic.setAttribute("aria-current", String((topic.dataset.topic || null) === state.topic)));
     el.industryList.querySelectorAll(".chip").forEach((chip) => chip.setAttribute("aria-pressed", String(state.industries.has(chip.dataset.value))));
     el.sourceList.querySelectorAll(".chip").forEach((chip) => chip.setAttribute("aria-pressed", String(state.sources.has(chip.dataset.value))));
     el.dateRangeList.querySelectorAll(".chip").forEach((chip) => chip.setAttribute("aria-pressed", String(chip.dataset.range === state.dateRange)));
-    updateFilterCount(); pushViewUrl(); fetchStories(true);
+    updateFeedHeading(); updateFilterCount(); pushViewUrl(); fetchStories(true);
   }
 });
 
 function resetAll() {
+  enterFeedView(true);
   state.topic = null; state.query = ""; el.searchInput.value = ""; el.searchClear.hidden = true;
   state.dateRange = null; state.industries.clear(); state.sources.clear();
-  el.feedHeading.textContent = "Latest stories";
+  state.savedOnly = false; state.unreadOnly = false;
+  el.savedToggle.setAttribute("aria-pressed", "false");
+  el.unreadToggle.setAttribute("aria-pressed", "false");
+  el.topicList.querySelectorAll(".topic-btn").forEach((b) => b.setAttribute("aria-current", String(!b.dataset.topic)));
+  updateFeedHeading(); updateFilterCount(); pushViewUrl();
   loadFacets().catch(() => {});
   fetchStories(true);
 }
@@ -1023,6 +1092,43 @@ el.bottomTabs.addEventListener("click", (e) => {
   else if (t === "menu") { setNav(el.navToggle.getAttribute("aria-expanded") !== "true"); }
   syncBottomTabs();
 });
+
+/* Poll the latest feed quietly and preserve the reader's scroll anchor. */
+async function refreshLatestInBackground() {
+  if (!navigator.onLine || document.visibilityState !== "visible" || state.view !== "feed" ||
+      state.loading || !state.stories.length || state.query.trim().length === 1) return;
+  const seq = fetchSeq;
+  const previousOffset = state.offset, previousSnapshot = state.snapshotMaxId;
+  state.offset = 0; state.snapshotMaxId = null;
+  const path = storyQuery();
+  state.offset = previousOffset; state.snapshotMaxId = previousSnapshot;
+  const anchor = cards().find((card) => card.getBoundingClientRect().bottom > 0);
+  const anchorId = anchor?.dataset.id;
+  const anchorTop = anchor?.getBoundingClientRect().top;
+  try {
+    const list = await api(path, 20000, { cache: "no-cache" });
+    if (seq !== fetchSeq || state.view !== "feed" || !Array.isArray(list)) return;
+    if (list._snapshotMaxId != null) state.snapshotMaxId = list._snapshotMaxId;
+    const existing = new Set(state.stories.map((story) => String(story.id)));
+    const fresh = list.filter((story) => !existing.has(String(story.id)));
+    if (fresh.length) {
+      state.stories = fresh.concat(state.stories);
+      state.offset += fresh.length;
+      if (list.length === PAGE_SIZE) state.done = false;
+      render();
+      if (anchorId) {
+        const current = el.feed.querySelector('.card[data-id="' + CSS.escape(anchorId) + '"]');
+        if (current) window.scrollBy(0, current.getBoundingClientRect().top - anchorTop);
+      }
+    }
+    lastFeedUpdate = Date.now(); updateFeedFreshness();
+  } catch { /* Retry silently on the next cycle. */ }
+}
+setInterval(refreshLatestInBackground, 2 * 60 * 1000);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") refreshLatestInBackground();
+});
+setInterval(updateFeedFreshness, 60 * 1000);
 
 /* Financial banner + new-stories poll removed on request (2026-12-16). */
 
@@ -1063,6 +1169,8 @@ document.addEventListener("keydown", (e) => {
 applyTheme(localStorage.getItem("bn.theme") ||
   (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
 readUrl();
+updateFeedHeading();
+updateFeedFreshness();
 el.searchClear.hidden = !state.query;
 el.sortNewest.setAttribute("aria-pressed", String(state.sort === "newest"));
 el.sortOldest.setAttribute("aria-pressed", String(state.sort === "oldest"));

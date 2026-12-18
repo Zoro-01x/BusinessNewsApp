@@ -1844,3 +1844,50 @@ ok("dialog and sheet heights track the dynamic mobile viewport", () => {
   assert.match(css, /\.panel-dialog \{ max-height: 88dvh/);
   assert.match(css, /\.sidenav \{ min-height: calc\(100dvh - 61px\)/);
 });
+
+
+ok("topic navigation exits Notes and resets the feed to the top", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(app, /el\.topicList\.addEventListener\("click"[\s\S]*?enterFeedView\(true\)/);
+  assert.match(app, /function enterFeedView\(scrollTop = false\)/);
+  assert.match(app, /window\.scrollTo\(\{ top: 0, behavior: "instant" \}\)/);
+  assert.match(app, /state\.view = "feed";\s*el\.notesToggle\.setAttribute\("aria-pressed", "false"\)/);
+});
+
+ok("filter controls use a dedicated outside-click backdrop and fixed mobile sheet", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+  assert.match(html, /id="filtersBackdrop"/);
+  assert.match(app, /el\.filtersBackdrop\.addEventListener\("click"/);
+  assert.match(css, /\.filters-backdrop:not\(\[hidden\]\)/);
+  assert.match(css, /position: fixed !important;\s*inset: auto 0 0 !important/);
+});
+
+ok("desktop topics drawer does not permanently consume feed width", () => {
+  const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+  assert.match(css, /\.app \{ grid-template-columns: minmax\(0, 1fr\)/);
+  assert.match(css, /transform: translateX\(-105%\)/);
+  assert.match(css, /\.sidenav\[data-open="true"\]/);
+});
+
+ok("manual refresh is replaced with automatic feed freshness and polling", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  assert.doesNotMatch(html, /id="refreshFeed"/);
+  assert.match(html, /id="feedFreshness"/);
+  assert.match(app, /setInterval\(refreshLatestInBackground, 2 \* 60 \* 1000\)/);
+  assert.match(app, /state\.stories = fresh\.concat\(state\.stories\)/);
+});
+
+
+ok("Notes is a focused view with a working return-to-feed empty state", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  assert.match(html, /id="feedTools"/);
+  assert.match(html, /id="toolbarControls"/);
+  assert.match(app, /el\.feedTools\.hidden = true/);
+  assert.match(app, /el\.toolbarControls\.hidden = true/);
+  assert.match(app, /data-action="browse-feed"/);
+  assert.match(app, /enterFeedView\(true\); render\(\); return/);
+});

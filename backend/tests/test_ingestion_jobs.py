@@ -71,6 +71,11 @@ class JobAssociationTests(unittest.TestCase):
             (job_id,),
         ).fetchone()
 
+    def test_job_creation_returns_database_id_without_cursor_lastrowid(self):
+        job_id = cloud_ingest._create_job(self.conn)
+        self.assertIsInstance(job_id, int)
+        self.assertEqual(self._finish_row(job_id)["status"], "running")
+
     def test_overlapping_equal_timestamps_do_not_cross_count(self):
         t = "2026-12-17 08:00:00"
         job1, job2 = self._job(t), self._job(t)
@@ -143,17 +148,17 @@ class StatusSummaryTests(unittest.TestCase):
         row = self._row("2026-12-17 11:50:00", "2026-12-17 11:51:00", "completed")
         s = summarize_ingestion_status(row, row, self.NOW)
         self.assertFalse(s["overdue"])
-        self.assertEqual(s["next_expected_utc"], "2026-12-17 12:05:00")
+        self.assertEqual(s["next_expected_utc"], "2026-12-17 12:00:00")
 
     def test_partial_alone_is_not_success(self):
         attempt = self._row("2026-12-17 11:55:00", "2026-12-17 11:56:00", "partial")
         s = summarize_ingestion_status(attempt, None, self.NOW)
         self.assertTrue(s["overdue"])
-        self.assertEqual(s["next_expected_utc"], "2026-12-17 12:10:00")
+        self.assertEqual(s["next_expected_utc"], "2026-12-17 12:05:00")
 
     def test_partial_attempt_with_recent_completed_not_overdue(self):
         attempt = self._row("2026-12-17 11:55:00", "2026-12-17 11:56:00", "partial")
-        completed = self._row("2026-12-17 11:35:00", "2026-12-17 11:36:00", "completed")
+        completed = self._row("2026-12-17 11:44:00", "2026-12-17 11:45:00", "completed")
         s = summarize_ingestion_status(attempt, completed, self.NOW)
         self.assertFalse(s["overdue"])
 

@@ -602,11 +602,11 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None) -> 
 
     with db_connection() as conn:
         cursor = conn.cursor()
-        cursor.execute(
-            "INSERT INTO ingestion_runs (source_id, job_id, status) VALUES (?, ?, 'running')",
+        run_row = cursor.execute(
+            "INSERT INTO ingestion_runs (source_id, job_id, status) VALUES (?, ?, 'running') RETURNING id",
             (source_id, job_id),
-        )
-        run_id = cursor.lastrowid
+        ).fetchone()
+        run_id = run_row[0] if run_row is not None else None
         conn.commit()
 
         try:
@@ -695,7 +695,7 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None) -> 
                             published_at, content, image_url, image_source, image_fetched_at,
                             moderation_status, is_breaking, rss_category_slug, rss_subcategory_slug,
                             rss_taxonomy_version)
-                           VALUES (?, ?, '', ?, ?, ?, ?, '', ?, ?, ?, ?, 0, ?, ?, ?)""",
+                           VALUES (?, ?, '', ?, ?, ?, ?, '', ?, ?, ?, ?, 0, ?, ?, ?) RETURNING id""",
                         (
                             title, summary_text, link, source_name, author, published,
                             image_url, image_source, image_fetched_at, moderation_status,
@@ -703,7 +703,8 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None) -> 
                             TAXONOMY_VERSION,
                         ),
                     )
-                    story_id = cursor.lastrowid
+                    story_row = cursor.fetchone()
+                    story_id = story_row[0] if story_row is not None else None
                     known_hashes.add(url_hash)
                     record_dedup(conn, story_id, url_hash, title_hash)
 
