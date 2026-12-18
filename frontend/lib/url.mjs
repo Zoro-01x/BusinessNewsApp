@@ -28,7 +28,7 @@ export function parseURL(search) {
 
 export function serializeURL(state) {
   const params = new URLSearchParams();
-  if (state.topic && state.topic !== "__ALL__") params.set("topic", state.topic);
+  if (!state.unreadOnly && !state.savedOnly && state.topic && state.topic !== "__ALL__") params.set("topic", state.topic);
   if (state.search) params.set("q", state.search);
   if (asList(state.subtopic).length) params.set("subtopic", asList(state.subtopic).join(","));
   if (asList(state.source).length) params.set("source", asList(state.source).join(","));

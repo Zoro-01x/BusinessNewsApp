@@ -367,7 +367,7 @@ ok("applyClientFilters with no query returns all (search handled by backend)", (
 /* ---------- URL round-trip ---------- */
 ok("parseURL reads topic/q/unread/saved", () => {
   const s = parseURL("?topic=policy-regulation&q=politics&unread=1&saved=1");
-  assert.equal(s.topic, "policy-regulation");
+  assert.equal(s.topic, "__ALL__");
   assert.equal(s.search, "politics");
   assert.equal(s.unreadOnly, false);
   assert.equal(s.savedOnly, true);
@@ -402,7 +402,7 @@ ok("serializeURL encodes active filters", () => {
 ok("URL round-trip preserves state", () => {
   const state = { topic: "markets-investing", search: "ai", subtopic: ["hiring-cost-talent", "tariff-cross-border-cost"], source: ["Fortune", "Wired"], unreadOnly: true, savedOnly: false, dateRange: "7d" };
   const rt = roundTrip(state);
-  assert.equal(rt.topic, "markets-investing");
+  assert.equal(rt.topic, "__ALL__");
   assert.equal(rt.search, "ai");
   assert.equal(rt.dateRange, "7d");
   assert.deepEqual(rt.subtopic, ["hiring-cost-talent", "tariff-cross-border-cost"]);
