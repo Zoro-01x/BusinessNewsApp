@@ -1349,10 +1349,10 @@ html, body { overscroll-behavior-y: auto; }
   .main { grid-column: 1; width: 100%; max-width: 1600px; margin-inline: auto; }
 }
 .nav-backdrop[hidden], .filters-backdrop[hidden] { display: none !important; }
-.filters-backdrop:not([hidden]) {
+ .filters-backdrop:not([hidden]) {
   display: block;
   position: fixed;
-  inset: 61px 0 0;
+  inset: 0;
   z-index: 34;
   background: rgba(0,0,0,.48);
 }
@@ -1376,7 +1376,7 @@ html, body { overscroll-behavior-y: auto; }
   }
 }
 @media (max-width: 767px) {
-  .filters-backdrop:not([hidden]) { inset: 61px 0 0; z-index: 60; }
+  .filters-backdrop:not([hidden]) { inset: 0; z-index: 60; }
   .filters { z-index: 61; }
   .filters[open] { z-index: 61; }
   .filters-body {
