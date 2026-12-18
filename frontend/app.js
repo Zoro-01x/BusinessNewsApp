@@ -36,9 +36,9 @@ let fetchSeq = 0;
 let previewId = null;
 let facetsPromise = null;
 
-const el = {};
+const el = { main: document.getElementById("main") };
 [
-  "navToggle", "sidenav", "navBackdrop", "searchForm", "searchInput", "searchClear", "refreshFeed",
+  "navToggle", "sidenav", "navBackdrop", "searchForm", "searchInput", "searchClear", "feedFreshness",
   "themeToggle", "topicList", "unreadToggle", "savedToggle", "notesToggle",
   "financialToggle", "opsToggle", "feedbackToggle", "feedHeading", "status",
   "feed", "feedEnd", "loadMore", "filters", "filtersClear", "filterCount",
@@ -267,6 +267,7 @@ async function fetchStories(reset, forceFresh = false) {
     state.offset += rows.length;
     state.done = rows.length < PAGE_SIZE;
     state._retried = false;
+    lastFeedUpdate = Date.now(); updateFeedFreshness();
     render(); writeUrl();
   } catch (e) {
     if (mySeq !== fetchSeq) return;
@@ -301,6 +302,32 @@ function visibleStories() {
 /* ---------- render ---------- */
 
 function setStatus(t) { el.status.textContent = t; }
+let lastFeedUpdate = null;
+function updateFeedFreshness() {
+  if (!lastFeedUpdate) { el.feedFreshness.textContent = "Checking for new stories automatically"; return; }
+  const age = Math.max(0, Math.floor((Date.now() - lastFeedUpdate) / 60000));
+  const label = age < 1 ? "just now" : age < 60 ? age + " min ago" : Math.floor(age / 60) + " hr ago";
+  el.feedFreshness.textContent = "Updated " + label + " · checks every 2 min";
+}
+function enterFeedView(scrollTop = false) {
+  state.view = "feed";
+  el.notesToggle.setAttribute("aria-pressed", "false");
+  el.notesView.hidden = true;
+  el.feed.hidden = false;
+  syncBottomTabs();
+  if (scrollTop) {
+    window.scrollTo({ top: 0, behavior: "instant" });
+    el.main?.scrollTo?.({ top: 0, behavior: "instant" });
+  }
+}
+function updateFeedHeading() {
+  if (state.savedOnly) el.feedHeading.textContent = "Saved stories";
+  else if (state.unreadOnly) el.feedHeading.textContent = "Unread stories";
+  else if (state.topic) {
+    const topic = el.topicList.querySelector('[data-topic="' + CSS.escape(state.topic) + '"] span');
+    el.feedHeading.textContent = topic?.textContent || state.topic;
+  } else el.feedHeading.textContent = "Latest stories";
+}
 function renderSkeleton() {
   el.feed.innerHTML = Array.from({ length: 4 }, () => '<div class="skeleton-card"></div>').join("");
   el.feedEnd.hidden = true; el.loadMore.hidden = true;
@@ -626,13 +653,14 @@ el.topicList.addEventListener("click", (e) => {
   const btn = e.target.closest(".topic-btn");
   if (!btn) return;
   const slug = btn.dataset.topic || null;
+  enterFeedView(true);
   state.topic = slug === "" ? null : slug;
   state.unreadOnly = false; state.savedOnly = false;
   el.unreadToggle.setAttribute("aria-pressed", "false");
   el.savedToggle.setAttribute("aria-pressed", "false");
   el.topicList.querySelectorAll(".topic-btn").forEach((b) =>
     b.setAttribute("aria-current", String((b.dataset.topic || null) === state.topic)));
-  el.feedHeading.textContent = state.topic ? btn.querySelector("span").textContent : "Latest stories";
+  updateFeedHeading();
   pushViewUrl();
   if (window.innerWidth < 1024) setNav(false);
   fetchStories(true);
@@ -643,6 +671,7 @@ el.sourceList.addEventListener("click", (e) => toggleChip(e, state.sources));
 function toggleChip(e, set) {
   const chip = e.target.closest(".chip");
   if (!chip) return;
+  enterFeedView();
   const v = chip.dataset.value;
   if (set.has(v)) set.delete(v); else set.add(v);
   chip.setAttribute("aria-pressed", set.has(v) ? "true" : "false");
@@ -652,6 +681,7 @@ function toggleChip(e, set) {
 el.dateRangeList.addEventListener("click", (e) => {
   const chip = e.target.closest(".chip");
   if (!chip) return;
+  enterFeedView();
   const v = chip.dataset.range;
   state.dateRange = state.dateRange === v ? null : v;
   el.dateRangeList.querySelectorAll(".chip").forEach((c) =>
@@ -660,6 +690,7 @@ el.dateRangeList.addEventListener("click", (e) => {
 });
 
 el.filtersClear.addEventListener("click", () => {
+  enterFeedView();
   state.industries.clear(); state.sources.clear(); state.dateRange = null;
   /* Clear means EVERYTHING: also leave unread/saved-only views, otherwise
      "Clear filters" on an empty saved view does nothing visible. */
@@ -679,6 +710,7 @@ el.filtersClear.addEventListener("click", () => {
 });
 
 el.searchInput.addEventListener("input", () => {
+  enterFeedView();
   el.searchClear.hidden = !el.searchInput.value;
   clearTimeout(searchTimer);
   state.query = el.searchInput.value.trim();
@@ -686,12 +718,14 @@ el.searchInput.addEventListener("input", () => {
   searchTimer = setTimeout(() => { state.query = el.searchInput.value.trim(); fetchStories(true); }, 350);
 });
 el.searchClear.addEventListener("click", () => {
+  enterFeedView();
   el.searchInput.value = ""; el.searchClear.hidden = true; state.query = "";
   el.searchInput.focus(); fetchStories(true);
 });
 el.searchForm.addEventListener("submit", (e) => e.preventDefault());
 
 el.unreadToggle.addEventListener("click", () => {
+  enterFeedView();
   state.unreadOnly = !state.unreadOnly;
   if (state.unreadOnly) { state.savedOnly = false; state.topic = null; }
   state.view = "feed"; el.notesToggle.setAttribute("aria-pressed", "false");
@@ -702,6 +736,7 @@ el.unreadToggle.addEventListener("click", () => {
   pushViewUrl(); fetchStories(true);
 });
 el.savedToggle.addEventListener("click", () => {
+  enterFeedView();
   state.savedOnly = !state.savedOnly;
   if (state.savedOnly) { state.unreadOnly = false; state.topic = null; }
   state.view = "feed"; el.notesToggle.setAttribute("aria-pressed", "false");
@@ -721,6 +756,7 @@ el.opsToggle.addEventListener("click", openOps);
 el.feedbackToggle.addEventListener("click", openFeedback);
 
 [el.sortNewest, el.sortOldest].forEach((b) => b.addEventListener("click", () => {
+  enterFeedView();
   state.sort = b.dataset.sort;
   el.sortNewest.setAttribute("aria-pressed", String(state.sort === "newest"));
   el.sortOldest.setAttribute("aria-pressed", String(state.sort === "oldest"));
@@ -774,10 +810,6 @@ el.notesList.addEventListener("click", (e) => {
 });
 
 el.loadMore.addEventListener("click", () => fetchStories(false));
-el.refreshFeed.addEventListener("click", () => {
-  state.snapshotMaxId = null;
-  fetchStories(true, true);
-});
 el.previewClose.addEventListener("click", () => el.previewDialog.close());
 el.previewSave.addEventListener("click", () => { if (previewId != null) toggleSave(previewId); });
 el.previewShare.addEventListener("click", () => { const s = findStory(previewId); if (s) shareStories([s], true); });
@@ -975,6 +1007,7 @@ el.chipStrip.addEventListener("click", (e) => {
   if (b.dataset.chip === "clear") { el.filtersClear.click(); return; }
   const c = (el.chipStrip._chips || [])[+b.dataset.chip];
   if (c) {
+    enterFeedView();
     c.clear();
     el.topicList.querySelectorAll(".topic-btn").forEach((topic) =>
       topic.setAttribute("aria-current", String((topic.dataset.topic || null) === state.topic)));
@@ -1063,6 +1096,8 @@ document.addEventListener("keydown", (e) => {
 applyTheme(localStorage.getItem("bn.theme") ||
   (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
 readUrl();
+updateFeedHeading();
+updateFeedFreshness();
 el.searchClear.hidden = !state.query;
 el.sortNewest.setAttribute("aria-pressed", String(state.sort === "newest"));
 el.sortOldest.setAttribute("aria-pressed", String(state.sort === "oldest"));
