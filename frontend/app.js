@@ -28,6 +28,7 @@ const state = {
   loading: false,
   error: null,
   facetsLoaded: false,
+  facetsError: false,
 };
 
 let searchTimer = null;
@@ -205,6 +206,7 @@ async function loadFacets() {
     state.facetsLoaded = true; updateFilterCount();
   })().catch((error) => {
     facetsPromise = null;
+    state.facetsError = true;
     el.topicList.innerHTML = '<li class="facet-loading">Topics unavailable. <button type="button" class="facet-retry">Retry</button></li>';
     throw error;
   }).finally(() => { if (state.facetsLoaded) facetsPromise = null; });
@@ -322,7 +324,7 @@ function render() {
   }
 }
 function renderInner() {
-  if (!state.facetsLoaded) loadFacets().catch(() => {});
+  if (!state.facetsLoaded && !state.facetsError) loadFacets().catch(() => {});
   el.notesView.hidden = state.view !== "notes";
   if (state.view === "notes") { renderNotes(); return; }
   el.feed.hidden = false;
@@ -717,7 +719,10 @@ el.feed.addEventListener("click", (e) => {
 });
 
 el.topicList.addEventListener("click", (event) => {
-  if (event.target.closest(".facet-retry")) { facetsPromise = null; state.facetsLoaded = false; loadFacets().catch(() => {}); }
+  if (event.target.closest(".facet-retry")) {
+    facetsPromise = null; state.facetsLoaded = false; state.facetsError = false;
+    loadFacets().catch(() => {});
+  }
 });
 el.notesList.addEventListener("click", (e) => {
   const edit = e.target.closest('[data-action="edit-note"]');
@@ -818,7 +823,12 @@ function markInstallDismissed() {
 
 function showInstallButton() {
   if (isStandalone() || installDismissed()) { el.installBtn.hidden = true; return; }
-  el.installBtn.hidden = false;
+  const ua = navigator.userAgent;
+  const isiOS = /iPad|iPhone|iPod/.test(ua) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const isAndroid = /Android/i.test(ua);
+  const canPrompt = !!deferredPrompt || "onbeforeinstallprompt" in window;
+  el.installBtn.hidden = !(isiOS || isAndroid || canPrompt);
 }
 
 window.addEventListener("beforeinstallprompt", (e) => {

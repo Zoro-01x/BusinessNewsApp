@@ -1802,3 +1802,17 @@ ok("source filters use repeated parameters to preserve names containing commas",
   assert.match(app, /p\.append\("source_names", name\)/);
   assert.match(backend, /source_names: Optional\[List\[str\]\]/);
 });
+
+
+ok("install prompt is not advertised on unsupported desktop browsers", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(app, /const canPrompt = !!deferredPrompt \|\| "onbeforeinstallprompt" in window/);
+  assert.match(app, /el\.installBtn\.hidden = !\(isiOS \|\| isAndroid \|\| canPrompt\)/);
+});
+
+ok("facet failures wait for an explicit retry instead of refiring on every render", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(app, /!state\.facetsLoaded && !state\.facetsError/);
+  assert.match(app, /state\.facetsError = true/);
+  assert.match(app, /state\.facetsError = false/);
+});
