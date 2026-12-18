@@ -271,7 +271,7 @@ async function fetchStories(reset, forceFresh = false) {
     state.offset += rows.length;
     state.done = rows.length < PAGE_SIZE;
     state._retried = false;
-    lastFeedUpdate = Date.now(); updateFeedFreshness();
+    // News-request success is not ingestion freshness; status comes from the database endpoint.
     render(); writeUrl();
   } catch (e) {
     if (mySeq !== fetchSeq) return;
@@ -306,12 +306,33 @@ function visibleStories() {
 /* ---------- render ---------- */
 
 function setStatus(t) { el.status.textContent = t; }
-let lastFeedUpdate = null;
-function updateFeedFreshness() {
-  if (!lastFeedUpdate) { el.feedFreshness.textContent = "Checking for new stories automatically"; return; }
-  const age = Math.max(0, Math.floor((Date.now() - lastFeedUpdate) / 1000));
-  const label = age < 5 ? "just now" : age < 60 ? age + " sec ago" : Math.floor(age / 60) + " min ago";
-  el.feedFreshness.textContent = "Last feed request " + label;
+function freshnessAge(value) {
+  if (!value) return "unknown";
+  const normalized = String(value).includes("T") ? String(value) : String(value).replace(" ", "T") + "Z";
+  const timestamp = Date.parse(normalized);
+  if (!Number.isFinite(timestamp)) return "unknown";
+  const minutes = Math.max(0, Math.floor((Date.now() - timestamp) / 60000));
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return minutes + "m ago";
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return hours + "h " + (minutes % 60) + "m ago";
+  return Math.floor(hours / 24) + "d ago";
+}
+async function updateFeedFreshness() {
+  try {
+    const status = await api("/stories/freshness", 10000, { cache: "no-store" });
+    const ingestion = freshnessAge(status.last_ingestion_completed_at);
+    const newest = freshnessAge(status.latest_story_created_at);
+    const result = status.last_ingestion_status || "unknown";
+    el.feedFreshness.textContent = "Ingestion " + ingestion + " · newest story " + newest;
+    el.feedFreshness.title = "Last completed ingestion: " +
+      (status.last_ingestion_completed_at || "unknown") + " (status: " + result +
+      "). Newest stored story: " + (status.latest_story_created_at || "unknown") +
+      ". Publisher timestamp: " + (status.latest_story_published_at || "unknown");
+  } catch {
+    el.feedFreshness.textContent = "Ingestion status unavailable";
+    el.feedFreshness.title = "Could not retrieve ingestion status from the database.";
+  }
 }
 function enterFeedView(scrollTop = false) {
   state.view = "feed";
@@ -1178,6 +1199,7 @@ setInterval(refreshLatestInBackground, 15 * 1000);
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") refreshLatestInBackground();
 });
+updateFeedFreshness();
 setInterval(updateFeedFreshness, 60 * 1000);
 
 /* Financial banner + new-stories poll removed on request (2026-12-16). */
