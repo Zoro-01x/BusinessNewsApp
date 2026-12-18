@@ -70,7 +70,7 @@
     </button>
 
     <div class="topbar-actions" id="toolbarControls">
-      <span class="feed-freshness" id="feedFreshness" aria-live="polite" title="News is updated as publisher feeds are ingested">Live updates</span>
+      <span class="feed-freshness" id="feedFreshness" aria-live="polite" title="Shows the last completed ingestion and newest stored article">Checking ingestion status…</span>
       <details class="filters" id="filters">
           <summary class="btn btn-ghost filters-toggle" id="filtersToggle">
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
@@ -101,7 +101,7 @@
             </fieldset>
 
             <div class="filter-actions">
-              <button class="filter-reset" id="filtersClear" type="button"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M4 5v4h4M5.2 8a6 6 0 1 1-.2 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Reset all filters</span></button>
+              <button class="filter-reset" id="filtersClear" type="button"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M4 5v4h4M5.2 8a6 6 0 1 1-.2 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Clear all filters</span></button>
             </div>
           </div>
         </details>
@@ -195,7 +195,7 @@
     <h2 class="preview-title" id="previewTitle"></h2>
     <img class="preview-image" id="previewImage" alt="" width="720" height="405" hidden>
     <section class="preview-summary-block" aria-labelledby="previewSummaryHeading">
-      <h3 id="previewSummaryHeading">60-word summary</h3>
+      <h3 id="previewSummaryHeading">Article summary</h3>
       <p class="preview-summary" id="previewSummary"></p>
     </section>
     <a class="preview-read-link" id="previewOpen" href="#" target="_blank" rel="noopener noreferrer">Read the full article <span aria-hidden="true">↗</span></a>
