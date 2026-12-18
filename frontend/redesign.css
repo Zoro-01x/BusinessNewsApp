@@ -120,7 +120,7 @@ button, a, summary { -webkit-tap-highlight-color: transparent; }
 .rail-heading { font-size: 12px; font-weight: 700; letter-spacing: .13em; text-transform: uppercase; color: var(--color-muted-foreground); }
 .topic-list { gap: 4px; margin-top: 18px; }
 .topic-btn {
-  .width: 100%; min-height: 44px; padding: 9px 12px; border-radius: 10px;
+  width: 100%; min-height: 44px; padding: 9px 12px; border-radius: 10px;
   color: var(--color-muted-foreground); font-size: 14px; text-align: left;
 }
 .topic-btn:hover { background: var(--color-muted); color: var(--color-foreground); }
