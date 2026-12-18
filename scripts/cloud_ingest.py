@@ -16,6 +16,16 @@ from database import USE_TURSO, backfill_rss_taxonomy, db_connection, ensure_ing
 from poller import poll_once  # noqa: E402
 
 
+def _create_job(conn):
+    """Insert a job and return its ID using SQLite/Turso RETURNING semantics."""
+    row = conn.execute(
+        "INSERT INTO ingestion_jobs (started_at, status) VALUES (datetime('now'), 'running') RETURNING id"
+    ).fetchone()
+    if row is None:
+        raise RuntimeError("Could not create ingestion job row")
+    return row[0]
+
+
 def _finish_job(conn, job_id, status_override=None, error_details=None) -> str:
     """Finalize an ingestion_jobs row from ITS per-feed runs (job_id only, never timestamps)."""
     agg = conn.execute(
@@ -53,10 +63,7 @@ def main() -> int:
         init_app_db()
     with db_connection() as conn:
         ensure_ingestion_jobs(conn)
-        job_row = conn.execute(
-            "INSERT INTO ingestion_jobs (started_at, status) VALUES (datetime('now'), 'running') RETURNING id"
-        ).fetchone()
-        job_id = job_row[0] if job_row is not None else None
+        job_id = _create_job(conn)
         conn.commit()
     try:
         poll_once(job_id=job_id, run_maintenance=False)
