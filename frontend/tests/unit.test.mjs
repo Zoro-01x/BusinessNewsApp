@@ -1907,3 +1907,43 @@ ok("mobile filters retain their full-width bottom-sheet behavior", () => {
   assert.match(css, /@media \(max-width: 767px\)[\s\S]*?inset: auto 0 0 !important/);
   assert.match(css, /\.filters-backdrop:not\(\[hidden\]\) \{ inset: 0; z-index: 60; \}/);
 });
+
+
+ok("story cards open the summary when the card surface is clicked", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(app, /if \(!action\) \{ openPreview\(id\); return; \}/);
+  assert.match(app, /function summaryUnderLimit\(value, maxWords = 59\)/);
+  assert.match(app, /summaryUnderLimit\(s\.summary_60\)/);
+});
+
+ok("shared story links stay on BusinessNews and reopen the story summary", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(app, /function storyPermalink\(story\)/);
+  assert.match(app, /url\.searchParams\.set\("story", String\(story\.id\)\)/);
+  assert.match(app, /pendingStoryId = p\.get\("story"\)/);
+  assert.match(app, /copyText\(storyPermalink\(s\)\)/);
+});
+
+ok("notes mode hides all feed controls and the load-more footer", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+  assert.match(app, /el\.feedFoot\.hidden = true/);
+  assert.match(css, /\[hidden\] \{ display: none !important; \}/);
+});
+
+ok("filters are in the topbar, separate from the theme control", () => {
+  const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+  assert.match(html, /class="topbar-actions" id="toolbarControls"/);
+  assert.match(html, /id="filterClose"/);
+  assert.match(html, /id="filtersClear"[^>]*>.*Reset all filters/s);
+  assert.match(css, /\.topbar-actions \{[\s\S]*?display: inline-flex/);
+});
+
+ok("saved stories receive a persistent visible saved state and feedback", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+  assert.match(app, /Saved to reading list/);
+  assert.match(app, /Added to your reading list/);
+  assert.match(css, /\.save-action\.is-saved/);
+});
