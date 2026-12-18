@@ -422,8 +422,8 @@ function storyPermalink(story) {
   return url.toString();
 }
 function cardHTML(s) {
-  const isRead = state.read.has(s.id);
-  const isSaved = state.saved.has(s.id);
+  const isRead = state.read.has(String(s.id));
+  const isSaved = state.saved.has(String(s.id));
   const title = esc(s.headline || "Untitled");
   const meta = [
     `<span class="card-source">${esc(s.source_name || "Unknown source")}</span>`,
@@ -716,9 +716,7 @@ el.topicList.addEventListener("click", (e) => {
   updateFeedHeading();
   pushViewUrl();
   setNav(false);
-  fetchStories(true).then(() => {
-  if (pendingStoryId) { const id = pendingStoryId; pendingStoryId = null; openPreview(id); }
-});
+  fetchStories(true);
 });
 
 el.industryList.addEventListener("click", (e) => toggleChip(e, state.industries));
@@ -819,6 +817,12 @@ el.feedbackToggle.addEventListener("click", openFeedback);
   updateFeedHeading(); pushViewUrl(); fetchStories(true);
 }));
 
+el.feed.addEventListener("keydown", (e) => {
+  const card = e.target.closest(".card");
+  if (!card || e.target !== card || (e.key !== "Enter" && e.key !== " ")) return;
+  e.preventDefault();
+  openPreview(card.dataset.id);
+});
 el.feed.addEventListener("click", (e) => {
   if (e.target.closest('[data-action="retry-more"]')) { fetchStories(false); return; }
   if (e.target.closest('[data-action="retry"]')) { fetchStories(true); return; }
@@ -827,7 +831,7 @@ el.feed.addEventListener("click", (e) => {
   if (!card) return;
   const id = card.dataset.id;
   const action = e.target.closest("[data-action]");
-  if (!action) { openPreview(id); return; }
+  if (!action) { if (e.target.closest("a,button")) return; openPreview(id); return; }
   const act = action.dataset.action;
   if (act === "preview") { e.preventDefault(); openPreview(id); }
   else if (act === "save") toggleSave(id);
@@ -1210,4 +1214,6 @@ el.sortOldest.setAttribute("aria-pressed", String(state.sort === "oldest"));
 el.unreadToggle.setAttribute("aria-pressed", String(state.unreadOnly));
 el.savedToggle.setAttribute("aria-pressed", String(state.savedOnly));
 if (window.innerWidth < 1024) el.sidenav.dataset.open = "false";
-fetchStories(true);
+fetchStories(true).then(() => {
+  if (pendingStoryId) { const id = pendingStoryId; pendingStoryId = null; openPreview(id); }
+});
