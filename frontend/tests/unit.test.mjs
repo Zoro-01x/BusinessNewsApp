@@ -1947,3 +1947,35 @@ ok("saved stories receive a persistent visible saved state and feedback", () => 
   assert.match(app, /Added to your reading list/);
   assert.match(css, /\.save-action\.is-saved/);
 });
+
+
+ok("editorial redesign stylesheet is loaded and included in the service-worker shell", () => {
+  const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const css = fs.readFileSync(new URL("../redesign.css", import.meta.url), "utf8");
+  const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
+  assert.match(html, /\/assets\/redesign\.css\?v=1/);
+  assert.match(html, /class="feed-deck"/);
+  assert.match(sw, /bn-shell-v8/);
+  assert.match(sw, /\/assets\/redesign\.css\?v=1/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
+  assert.match(css, /@media \(prefers-reduced-transparency: reduce\)/);
+});
+
+ok("redesigned reader preserves the existing backend feed contract", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  const backend = fs.readFileSync(new URL("../../backend/routers/stories.py", import.meta.url), "utf8");
+  assert.match(app, /const API = localStorage\.getItem\("bn\.api"\) \|\|/);
+  assert.match(app, /p\.set\("snapshot_max_id"/);
+  assert.match(app, /p\.set\("categories"/);
+  assert.match(app, /p\.append\("source_names"/);
+  assert.match(app, /p\.set\("exclude_ids"/);
+  assert.match(backend, /snapshot_max_id: Optional\[int\]/);
+  assert.match(backend, /source_names: Optional\[List\[str\]\]/);
+  assert.match(backend, /response\.headers\["X-Feed-Snapshot-Max-Id"\]/);
+});
+
+ok("feed freshness describes API auto-refresh rather than claiming instant publisher ingestion", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(app, /Auto-refresh · checked /);
+  assert.match(app, /setInterval\(refreshLatestInBackground, 15 \* 1000\)/);
+});
