@@ -1,76 +1,8 @@
-# BusinessNewsApp
-
-InShorts-style business news aggregator for entrepreneurs and executives. Delivers concise 60-word news summaries, impact-dimension filtering, single-story 9-dot analysis, and multi-story Connect-the-Dots synthesis.
-
-## Project Structure
-
-```text
-BusinessNewsApp/
-â”œâ”€â”€ backend/
-â”‚   â”œâ”€â”€ main.py              # FastAPI app wiring, lifespan, static assets
-â”‚   â”œâ”€â”€ config.py            # YAML config loader (config/config.yaml)
-â”‚   â”œâ”€â”€ database.py          # SQLite connection, WAL setup, schema & seeding
-â”‚   â”œâ”€â”€ ingestion.py         # RSS ingestion, dedup, image resolution, tagging
-â”‚   â”œâ”€â”€ summarization.py     # Extractive & llama.cpp 60-word summarization
-â”‚   â”œâ”€â”€ analyse.py           # 9-dot single-story analysis
-â”‚   â”œâ”€â”€ connect_dots.py      # Multi-story Connect-the-Dots analysis
-â”‚   â”œâ”€â”€ poller.py            # Background RSS poller & summary backfill
-â”‚   â””â”€â”€ routers/             # Modular FastAPI routers (system, stories, analysis, ingestion, moderation)
-â”œâ”€â”€ frontend/
-â”‚   â”œâ”€â”€ index.html           # Single-page UI markup
-â”‚   â”œâ”€â”€ styles.css           # Application styles
-â”‚   â””â”€â”€ app.js               # Client state, filtering, modals & interactions
-â”œâ”€â”€ config/
-â”‚   â””â”€â”€ config.yaml          # Application configuration
-â”œâ”€â”€ data/
-â”‚   â”œâ”€â”€ rss_feeds.txt        # Default RSS feed URLs
-â”‚   â””â”€â”€ businessnews.db      # SQLite database (auto-initialized)
-â”œâ”€â”€ prompts/
-â”‚   â”œâ”€â”€ nine_dot.md          # 9-dot analysis prompt template
-â”‚   â””â”€â”€ connect_dots.md      # Connect-the-Dots prompt template
-â”œâ”€â”€ scripts/                 # Maintenance and diagnostic CLI scripts
-â”œâ”€â”€ tests/                   # Automated verification & API test suite
-â”œâ”€â”€ tools/
-â”‚   â””â”€â”€ cdp_debug/           # Optional browser CDP automation utilities
-â”œâ”€â”€ start.py                 # Application startup script
-â””â”€â”€ requirements.txt         # Python dependencies
-```
-
-## Quick Start
-
-```powershell
-pip install -r requirements.txt
-python start.py
-```
-
-Then open `http://localhost:8000/app` (API docs at `http://localhost:8000/docs`).
-
-## Running Tests
-
-```powershell
-python tests/test_ingestion_fix.py
-python -m unittest discover -s tests -p "test_*.py"
-```
-
-## Key API Endpoints
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/health` | Health check |
-| GET | `/app` | Frontend web UI |
-| GET | `/categories` | Active categories with approved-story counts |
-| GET | `/industries` | Active impact subcategories with counts |
-| GET | `/impact-dimensions` | Impact dimension pills with counts |
-| GET | `/stories` | Filtered, deduplicated story feed (`category`, `categories`, `industry`, `industries`, `impact`, `q`, `limit`, `offset`) |
-| GET | `/stories/{id}` | Single story detail |
-| GET | `/api/stories/{id}/analysis` | Saved 9-dot analysis for a story |
-| POST | `/api/stories/{id}/analyse-9dot` | Generate & save 9-dot analysis |
-| POST | `/api/stories/connect-dots` | Generate multi-story Connect-the-Dots analysis |
-| POST | `/ingest` | Ingest enabled RSS feeds |
-| GET/POST | `/sources` | List or add RSS sources |
-| POST | `/summarize/{id}` | Summarize a single story |
-| POST | `/summarize-all` | Fill missing summaries on approved stories |
-| GET | `/moderation/pending` | Pending moderation queue |
-| POST | `/moderation/{id}/approve` | Approve story |
-| POST | `/moderation/{id}/reject` | Reject story |
-| GET | `/stats` | Database & summarizer statistics |
+²×hº×.¶Ø^•«-ãM4¡ş{ç¦òµëÛÛ™šYËX[[È\XØ][ÛˆÛÛ™šYİ\˜][Û‚¸¥'8¥ 8¥ ]KÂ¸¥ ˆ8¥'8¥ 8¥ œÜ×Ù™YYËÈY˜][”ÔÈ™YYT“Â¸¥ ˆ8¥%8¥ 8¥ \Ú[™\ÜÛ™]ÜË™ˆÈÔS]H]X˜\ÙH
+]]ËZ[š]X[^™Y
+B¸¥'8¥ 8¥ ›Û\ËÂ¸¥ ˆ8¥'8¥ 8¥ š[™WÙİ›YÈKYİ[˜[\Ú\È›Û\[\]B¸¥ ˆ8¥%8¥ 8¥ ÛÛ›™XİÙİË›YÈÛÛ›™Xİ]KQİÈ›Û\[\]B¸¥'8¥ 8¥ ØÜš\ËÈÈXZ[[˜[˜ÙH[™XYÛ›ÜİXÈÓHØÜš\Â¸¥'8¥ 8¥ \İËÈÈ]]ÛX]Y™\šYšXØ][Ûˆ	ˆTH\İİZ]B¸¥'8¥ 8¥ ÛÛËÂ¸¥ ˆ8¥%8¥ 8¥ ÙÙXYËÈÈÜ[Û˜[œ›İÜÙ\ˆÑ]]ÛX][Ûˆ][]Y\Â¸¥'8¥ 8¥ İ\œHÈ\XØ][Ûˆİ\\ØÜš\¸¥%8¥ 8¥ ™\]Z\™[Y[ËÈ]Ûˆ\[™[˜ÚY\Â˜‚ˆÈÈ]ZXÚÈİ\‚˜İÙ\œÚ[œ\[œİ[\ˆ™\]Z\™[Y[Ëœ]Ûˆİ\œB˜‚•[ˆÜ[ˆ‹ËÛØØ[ÜİØ\
+THØÜÈ]‹ËÛØØ[ÜİÙØÜØ
+K‚‚ˆÈÈ[›š[™È\İÂ‚˜İÙ\œÚ[œ]Ûˆ\İËİ\İÚ[™Ù\İ[Û—Ùš^œBœ]Ûˆ[H[š]\İ\ØÛİ™\ˆ\È\İÈ\\İÊ‹œH‚˜‚ˆÈÈÙ^HTH[™Ú[Â‚ŸY]Ù[™Ú[\ØÜš\[ÛˆŸKKKKKKK_KKKKKKKKK_KKKKKKKKKKKK_ŸÑUÚX[X[ÚXÚÈŸÑUØ\œ›Û[™ÙXˆRHŸÑUØØ]YÛÜšY\ØXİ]™HØ]YÛÜšY\ÈÚ]\›İ™Y\İÜHÛİ[ÈŸÑUÚ[™\İšY\ØXİ]™H[\XİİX˜Ø]YÛÜšY\ÈÚ]Ûİ[ÈŸÑUÚ[\XİY[Y[œÚ[ÛœØ[\Xİ[Y[œÚ[Ûˆ[ÈÚ]Ûİ[ÈŸÑUÜİÜšY\Øš[\™YY\XØ]YİÜH™YY
+Ø]YÛÜXØ]YÛÜšY\Ø[™\İX[™\İšY\Ø[\XİX[Z]Ù™œÙ]
+HŸÑUÜİÜšY\ËŞÚYXÚ[™ÛHİÜH]Z[ŸÑUØ\KÜİÜšY\ËŞÚYKØ[˜[\Ú\ØØ]™YKYİ[˜[\Ú\È›ÜˆHİÜHŸÔÕØ\KÜİÜšY\ËŞÚYKØ[˜[\ÙKNYİÙ[™\˜]H	ˆØ]™HKYİ[˜[\Ú\ÈŸÔÕØ\KÜİÜšY\ËØÛÛ›™XİYİØÙ[™\˜]H][K\İÜHÛÛ›™Xİ]KQİÈ[˜[\Ú\ÈŸÔÕÚ[™Ù\İ[™Ù\İ[˜X›Y”ÔÈ™YYÈŸÑUÔÔÕÜÛİ\˜Ù\Ø\İÜˆY”ÔÈÛİ\˜Ù\ÈŸÔÕÜİ[[X\š^™KŞÚYXİ[[X\š^™HHÚ[™ÛHİÜHŸÔÕÜİ[[X\š^™KX[š[Z\ÜÚ[™Èİ[[X\šY\ÈÛˆ\›İ™YİÜšY\ÈŸÑUÛ[Ù\˜][Û‹Ü[™[™Ø[™[™È[Ù\˜][Ûˆ]Y]YHŸÔÕÛ[Ù\˜][Û‹ŞÚYKØ\›İ™X\›İ™HİÜHŸÔÕÛ[Ù\˜][Û‹ŞÚYKÜ™Z™Xİ™Z™XİİÜHŸÑUÜİ]Ø]X˜\ÙH	ˆİ[[X\š^™\ˆİ]\İXÜÈ‚‚ˆÈÈ›ÙXİ[Ûˆ[™Ù\İ[ÛˆÛÜšÙ\‚‚•H™\˜Ù[TH\ÈÙ\™\›\ÜÈ[™Ù\È›İÙY\˜XÚÙÜ›İ[™™XYÈ[]™Kˆ[ˆB˜ÛÛ[[İ\ÈÛ\ˆ\ÈHÙ\\˜]H[Ø^\Ë[ÛˆÛÛZ[™\ˆ\Ú[™ÈØÚÙ\™š[KÛÜšÙ\˜ŠÜˆ[ˆ]ÛˆØÜš\ËÜ[—İÛÜšÙ\‹œX[ˆ[ˆ\]Z]˜[[\œÚ\İ[]ÛˆËŒL‚œÙ\šXÙJKˆÛÛ™šYİ\™H•TÒS‘TÔÓ‘UÔ×Ñ]\œÛØT”Ó×ÕT“T”Ó×ÕÒÑS˜[™˜•TÒS‘TÔÓ‘UÔ×ĞST•ÕÑP’ÓÒØ›ÜˆX›\Ú\‹Y˜Z[\™H›İYšXØ][ÛœËˆHÛÜšÙ\‚œ™XYÈ[™Ù\İ[Û‹œÛÚ[\˜[ÛZ[]\Øœ›ÛHÛÛ™šYËØÛÛ™šYËX[[
+Z[š[][HÛ™B›Z[]JKˆÙY\H^\İ[™ÈÚ]XˆXİ[ÛœÈØÚY[H\ÈH[\Ü˜\H˜[˜XÚÂ[[HÛÜšÙ\ˆÙ\šXÙH\È\ŞYY[™]ÈÙÜÈÛÛ™š\›H™Yİ[\ˆŞXÛ\ÎÈÂ››İ™[HÛˆH™\˜Ù[Ù\™\›\ÜÈ›ØÙ\ÜÈ›ÜˆÛÛ[[İ\ÈÛ[™Ë‚
