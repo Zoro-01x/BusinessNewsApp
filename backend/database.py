@@ -203,6 +203,28 @@ def ensure_ingestion_jobs(conn) -> None:
     )
 
 
+SOURCE_HEALTH_DDL = """
+    CREATE TABLE IF NOT EXISTS source_health (
+        source_id INTEGER PRIMARY KEY,
+        last_attempt TEXT,
+        last_success TEXT,
+        last_error TEXT,
+        consecutive_failures INTEGER NOT NULL DEFAULT 0,
+        next_retry_at TEXT,
+        updated_at TEXT
+    )
+"""
+
+
+def ensure_source_health(conn) -> None:
+    """Create per-publisher health tracking if absent (additive, idempotent).
+
+    CREATE TABLE IF NOT EXISTS only: no ALTERs, no row changes, safe against
+    the hosted Turso DB. Rollback is a single DROP TABLE.
+    """
+    conn.execute(SOURCE_HEALTH_DDL)
+
+
 def init_db() -> None:
     """Initialize the database with all required tables and indexes."""
     with db_connection() as conn:

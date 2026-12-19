@@ -13,7 +13,7 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent / "backend"
 sys.path.insert(0, str(BACKEND_DIR))
 
 from database import USE_TURSO, backfill_rss_taxonomy, db_connection, ensure_ingestion_jobs, init_app_db, seed_sources_from_file  # noqa: E402
-from poller import poll_once  # noqa: E402
+from poller import backfill_missing_content, backfill_missing_summaries, finish_ingestion_job, poll_once  # noqa: E402
 
 
 def _create_job(conn):
@@ -26,34 +26,9 @@ def _create_job(conn):
     return row[0]
 
 
-def _finish_job(conn, job_id, status_override=None, error_details=None) -> str:
-    """Finalize an ingestion_jobs row from ITS per-feed runs (job_id only, never timestamps)."""
-    agg = conn.execute(
-        "SELECT COALESCE(SUM(articles_found), 0), COALESCE(SUM(articles_processed), 0), "
-        "COALESCE(SUM(errors_count), 0), "
-        "COALESCE(SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END), 0), "
-        "COALESCE(SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END), 0), "
-        "COALESCE(SUM(CASE WHEN status = 'running' THEN 1 ELSE 0 END), 0) "
-        "FROM ingestion_runs WHERE job_id = ?",
-        (job_id,),
-    ).fetchone()
-    found, processed, errors, failed_runs, completed_runs, running_runs = (int(v or 0) for v in agg)
-    if status_override:
-        status = status_override
-    elif errors or failed_runs or running_runs:
-        status = "partial" if completed_runs else "failed"
-    else:
-        status = "completed"
-    if error_details is None and failed_runs:
-        error_details = f"{failed_runs} feed run(s) failed"
-    conn.execute(
-        "UPDATE ingestion_jobs SET completed_at = datetime('now'), status = ?, "
-        "articles_found = ?, articles_processed = ?, errors_count = ?, error_details = ? "
-        "WHERE id = ?",
-        (status, found, processed, errors, error_details, job_id),
-    )
-    conn.commit()
-    return status
+# Shared with backend.routers.ingestion (the /ingest/collect endpoint);
+# kept under the historical name because scripts and tests call _finish_job.
+_finish_job = finish_ingestion_job
 
 
 def main() -> int:
@@ -86,6 +61,15 @@ def main() -> int:
     with db_connection() as conn:
         job_status = _finish_job(conn, job_id)
     print(f"ingestion_job={job_id} status={job_status}")
+    # Maintenance runs AFTER the job closes so collection status/timing stay
+    # accurate: full-text extraction + the missing 60-word summary backfill
+    # (production has no other maintenance runner - Vercel skips it).
+    try:
+        filled = backfill_missing_content()
+        stored = backfill_missing_summaries()
+        print(f"maintenance content_filled={filled} summaries_stored={stored}")
+    except Exception as exc:
+        print(f"maintenance skipped: {exc}")
     try:
         with db_connection() as conn:
             conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")

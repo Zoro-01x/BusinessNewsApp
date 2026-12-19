@@ -257,18 +257,40 @@ def normalized_link_hash(link: str) -> str:
     return hash_text(normalize_link(link))
 
 
-def fetch_rss_feed(rss_url: str, timeout: Optional[int] = None) -> Optional[feedparser.FeedParserDict]:
-    """Fetch and parse an RSS feed."""
+def _parse_retry_after(raw: Any) -> Optional[int]:
+    """Return Retry-After as whole seconds when it is a plain integer."""
+    text = str(raw or "").strip()
+    return int(text) if text.isdigit() else None
+
+
+def fetch_rss_feed_ex(rss_url: str, timeout: Optional[int] = None) -> Dict[str, Any]:
+    """Fetch and parse an RSS feed, preserving failure details.
+
+    Returns {"feed": FeedParserDict | None, "error": str | None,
+    "retry_after": int | None}. retry_after carries a 429/503 Retry-After
+    header (seconds) so callers can honour the publisher's requested wait.
+    """
     ing_cfg = get_section("ingestion")
     req_timeout = min(8, max(3, int(timeout if timeout is not None else ing_cfg.get("request_timeout", 8))))
     user_agent = str(ing_cfg.get("user_agent") or "BusinessNewsApp/0.1 (contact@businessnewsapp.local)")
     try:
         response = requests.get(rss_url, headers={"User-Agent": user_agent}, timeout=req_timeout)
+        if response.status_code in (429, 503):
+            return {
+                "feed": None,
+                "error": f"HTTP {response.status_code}",
+                "retry_after": _parse_retry_after(response.headers.get("Retry-After")),
+            }
         response.raise_for_status()
-        return feedparser.parse(response.content)
+        return {"feed": feedparser.parse(response.content), "error": None, "retry_after": None}
     except Exception as exc:
         _logger.warning("Error fetching %s: %s", rss_url, exc)
-        return None
+        return {"feed": None, "error": str(exc)[:300], "retry_after": None}
+
+
+def fetch_rss_feed(rss_url: str, timeout: Optional[int] = None) -> Optional[feedparser.FeedParserDict]:
+    """Fetch and parse an RSS feed (compat wrapper over fetch_rss_feed_ex)."""
+    return fetch_rss_feed_ex(rss_url, timeout)["feed"]
 
 
 def extract_article_text(url: str) -> Optional[str]:

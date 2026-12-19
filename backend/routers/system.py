@@ -182,6 +182,33 @@ async def ops_status():
             ).fetchone()
             fin_latest = top[0] if top else None
 
+        # Stage 1: per-publisher health. Sources are never disabled here;
+        # an alert flag fires once the consecutive-failure streak reaches
+        # the configured threshold (ingestion.failure_alert_threshold).
+        publishers = []
+        if conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='source_health'"
+        ).fetchone():
+            try:
+                threshold = max(1, int(get_section("ingestion").get("failure_alert_threshold", 5)))
+            except (TypeError, ValueError):
+                threshold = 5
+            for r in conn.execute(
+                "SELECT s.name, h.consecutive_failures, h.last_attempt, h.last_success, "
+                "h.last_error, h.next_retry_at FROM source_health h "
+                "JOIN sources s ON s.id = h.source_id "
+                "ORDER BY h.consecutive_failures DESC, s.name"
+            ).fetchall():
+                publishers.append({
+                    "name": r["name"],
+                    "consecutive_failures": int(r["consecutive_failures"] or 0),
+                    "last_attempt": r["last_attempt"],
+                    "last_success": r["last_success"],
+                    "last_error": r["last_error"],
+                    "next_retry_at": r["next_retry_at"],
+                    "alert": int(r["consecutive_failures"] or 0) >= threshold,
+                })
+
     last_run = dict(last_row) if last_row else None
     last_completed_run = dict(last_completed_row) if last_completed_row else None
     latest_partial_run = dict(last_partial_row) if last_partial_row else None
@@ -199,7 +226,7 @@ async def ops_status():
     return {
         "database": {"ok": db_ok, "stories_total": stories_total},
         "general": {
-            "schedule": "Every 5 minutes (displayed in IST; scheduler uses UTC internally)",
+            "schedule": "60-second external collector + 5-minute GitHub fallback (displayed in IST; scheduler uses UTC internally)",
             "timezone_display": "IST (Asia/Kolkata)",
             "last_run": last_run,
             "latest_attempted_run": last_run,
@@ -212,6 +239,7 @@ async def ops_status():
             # Retain UTC fields for API clients during the display-timezone transition.
             "runs_today_utc": runs_today,
             "next_expected_utc": next_expected,
+            "publishers": publishers,
         },
         "financial": {
             "configured_sources": ["NSE", "BSE", "RBI"],
