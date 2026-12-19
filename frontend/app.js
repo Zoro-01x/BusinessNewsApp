@@ -39,10 +39,10 @@ let facetsPromise = null;
 
 const el = { main: document.getElementById("main") };
 [
-  "navToggle", "sidenav", "navBackdrop", "searchForm", "searchInput", "searchClear", "feedFreshness", "filtersBackdrop",
+  "navToggle", "sidenav", "navBackdrop", "searchForm", "searchInput", "searchClear", "searchCancel", "feedFreshness", "filtersBackdrop", "topbar",
   "themeToggle", "topicList", "unreadToggle", "savedToggle", "notesToggle",
   "financialToggle", "opsToggle", "feedbackToggle", "feedHeading", "status",
-  "feed", "feedEnd", "loadMore", "feedFoot", "feedTools", "toolbarControls", "filters", "filtersClear", "filterClose", "filterCount",
+  "feed", "feedEnd", "loadMore", "feedFoot", "feedTools", "toolbarControls", "filters", "filtersBody", "filtersClear", "filterClose", "filterCount",
   "industryList", "sourceList", "dateRangeList", "sortNewest", "sortOldest",
   "notesView", "notesHeading", "notesList",
   "previewDialog", "previewClose", "previewMeta", "previewTitle", "previewImage",
@@ -205,7 +205,10 @@ async function loadFacets() {
     const top = sorted.slice(0, 8), rest = sorted.slice(8);
     el.industryList.innerHTML = top.map((i) => chipHTML("industry", i.slug, i.name, state.industries.has(i.slug))).join("") +
       (rest.length ? `<details class="chip-more"><summary>More (${rest.length})</summary><div class="chip-row">${rest.map((i) => chipHTML("industry", i.slug, i.name, state.industries.has(i.slug))).join("")}</div></details>` : "");
-    el.sourceList.innerHTML = (srcs || []).map((s) => chipHTML("source", s.name, s.name, state.sources.has(s.name))).join("");
+    const sourceRows = srcs || [];
+    const srcTop = sourceRows.slice(0, 8), srcRest = sourceRows.slice(8);
+    el.sourceList.innerHTML = srcTop.map((s) => chipHTML("source", s.name, s.name, state.sources.has(s.name))).join("") +
+      (srcRest.length ? `<details class="chip-more"><summary>More (${srcRest.length})</summary><div class="chip-row">${srcRest.map((s) => chipHTML("source", s.name, s.name, state.sources.has(s.name))).join("")}</div></details>` : "");
     el.dateRangeList.querySelectorAll(".chip").forEach((c) => c.setAttribute("aria-pressed", String(c.dataset.range === state.dateRange)));
     state.facetsLoaded = true; updateFilterCount(); updateFeedHeading();
   })().catch((error) => {
@@ -414,7 +417,7 @@ function summaryUnderLimit(value, maxWords = 59) {
   const limited = words.slice(0, maxWords);
   let sentenceEnd = -1;
   limited.forEach((word, index) => { if (/[.!?][”"')\]]?$/.test(word)) sentenceEnd = index; });
-  return (sentenceEnd >= 0 ? limited.slice(0, sentenceEnd + 1) : limited).join(" ").replace(/[,:;\s]+$/, "") + "…";
+  return (sentenceEnd >= 0 ? limited.slice(0, sentenceEnd + 1) : limited).join(" ").replace(/[,;\s]+$/, "") + "…";
 }
 function storyPermalink(story) {
   const url = new URL(location.pathname, location.origin);
@@ -495,7 +498,7 @@ function renderNotes() {
     <div class="notes-empty">
       <div class="notes-empty-icon" aria-hidden="true">✎</div>
       <h3>No notes yet</h3>
-      <p>When a story gives you an idea, add a note from its reading view. Your notes will collect here.</p>
+      <p>When a story gives you an idea, add a note to your reading view. Your notes will collect here.</p>
       <button class="btn btn-primary" type="button" data-action="browse-feed">Browse stories</button>
     </div>`;
 }
@@ -688,8 +691,23 @@ el.navBackdrop.addEventListener("click", () => setNav(false));
 if (el.railClose) el.railClose.addEventListener("click", () => { setNav(false); el.navToggle.focus(); });
 el.themeToggle.addEventListener("click", () =>
   applyTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark"));
+function sheetIsModal() { return window.innerWidth < 768; }
+function syncSheetHost() {
+  document.body.classList.toggle("sheet-open", el.filters.open && sheetIsModal());
+}
 el.filters.addEventListener("toggle", () => {
   el.filtersBackdrop.hidden = !el.filters.open || window.innerWidth >= 768;
+  syncSheetHost();
+  const sheet = el.filtersBody;
+  if (el.filters.open && sheetIsModal()) {
+    /* Modal on phones: name it a dialog for screen readers, park focus on Close. */
+    sheet.setAttribute("role", "dialog");
+    sheet.setAttribute("aria-modal", "true");
+    el.filterClose.focus();
+  } else {
+    sheet.removeAttribute("role");
+    sheet.removeAttribute("aria-modal");
+  }
 });
 el.filtersBackdrop.addEventListener("click", () => { el.filters.open = false; });
 el.filterClose.addEventListener("click", () => { el.filters.open = false; el.filters.querySelector("summary")?.focus(); });
@@ -703,7 +721,55 @@ document.addEventListener("keydown", (event) => {
 });
 window.addEventListener("resize", () => {
   if (el.filters.open) el.filtersBackdrop.hidden = window.innerWidth >= 768;
+  syncSheetHost();
+  if (el.topbar.classList.contains("search-open")) setSearchOpen(true);
 });
+
+/* Modal sheet on phones: Tab cycles inside the sheet, nowhere else. */
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Tab" || !el.filters.open || !sheetIsModal()) return;
+  const sheet = el.filtersBody;
+  const nodes = [...sheet.querySelectorAll("summary, button, [href], input, [tabindex]:not([tabindex='-1'])")]
+    .filter((n) => !n.disabled && n.getClientRects().length);
+  if (!nodes.length) return;
+  const first = nodes[0], last = nodes[nodes.length - 1];
+  const active = document.activeElement;
+  if (!sheet.contains(active)) { event.preventDefault(); first.focus(); return; }
+  if (event.shiftKey && active === first) { event.preventDefault(); last.focus(); }
+  else if (!event.shiftKey && active === last) { event.preventDefault(); first.focus(); }
+});
+
+/* Drag the grabber down to dismiss the sheet. */
+(function sheetDrag() {
+  const grab = el.filters.querySelector(".sheet-grabber");
+  if (!grab || !el.filtersBody) return;
+  let startY = null;
+  grab.addEventListener("pointerdown", (e) => {
+    if (!el.filters.open || !sheetIsModal()) return;
+    startY = e.clientY;
+    grab.setPointerCapture(e.pointerId);
+    el.filtersBody.style.transition = "none";
+  });
+  grab.addEventListener("pointermove", (e) => {
+    if (startY === null) return;
+    const dy = Math.max(0, e.clientY - startY);
+    el.filtersBody.style.transform = "translateY(" + dy + "px)";
+  });
+  const endDrag = (e) => {
+    if (startY === null) return;
+    const dy = Math.max(0, e.clientY - startY);
+    startY = null;
+    el.filtersBody.style.transition = "";
+    el.filtersBody.style.transform = "";
+    if (dy > 80) el.filters.open = false;
+  };
+  grab.addEventListener("pointerup", endDrag);
+  grab.addEventListener("pointercancel", () => {
+    startY = null;
+    el.filtersBody.style.transition = "";
+    el.filtersBody.style.transform = "";
+  });
+})();
 
 el.topicList.addEventListener("click", (e) => {
   const btn = e.target.closest(".topic-btn");
@@ -779,6 +845,26 @@ el.searchClear.addEventListener("click", () => {
   el.searchInput.focus(); fetchStories(true);
 });
 el.searchForm.addEventListener("submit", (e) => e.preventDefault());
+
+/* Expanded search on phones: the field grows across the toolbar while
+   focused and collapses on blur, Cancel or Escape. Query logic unchanged. */
+function setSearchOpen(open) {
+  el.topbar.classList.toggle("search-open", open);
+  el.searchCancel.hidden = !open;
+  const modal = open && sheetIsModal();
+  [el.navToggle, el.logoReset, el.installBtn, el.toolbarControls, el.themeToggle].forEach((n) => {
+    if (n) n.inert = modal;
+  });
+}
+el.searchInput.addEventListener("focus", () => setSearchOpen(true));
+el.searchForm.addEventListener("focusout", (event) => {
+  if (!el.searchForm.contains(event.relatedTarget)) setSearchOpen(false);
+});
+el.searchCancel.addEventListener("click", () => {
+  setSearchOpen(false);
+  el.searchInput.blur();
+  el.navToggle.focus();
+});
 
 el.unreadToggle.addEventListener("click", () => {
   enterFeedView();
@@ -921,13 +1007,14 @@ el.feedbackCopy.addEventListener("click", copyFeedback);
 document.addEventListener("keydown", (e) => {
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
   if (e.key === "Escape" && el.navToggle.getAttribute("aria-expanded") === "true") { setNav(false); el.navToggle.focus(); return; }
+  if (e.key === "Escape" && el.topbar.classList.contains("search-open")) { setSearchOpen(false); el.searchInput.blur(); return; }
   if (typing) return;
   if (e.key === "/") { e.preventDefault(); el.searchInput.focus(); }
 });
 
 /* ---------- PWA install ----------
    Android/Chrome/Edge: capture beforeinstallprompt and fire the native prompt.
-   iOS Safari (and any browser without the event): show platform-specific
+   iOS Safari (or any browser without the event): show platform-specific
    "Add to Home Screen" steps, because iOS never fires the event.
    Already installed (display-mode standalone) or dismissed: hide the button. */
 
@@ -988,12 +1075,12 @@ function installStepsFor() {
   if (isFirefox) {
     return [
       "Tap the <strong>menu</strong> (⋮) at the top right.",
-      "Choose <strong>Install</strong>, or <strong>Add to Home screen</strong>.",
+      "Choose <strong>Install app</strong> or <strong>Add to Home screen</strong>.",
     ];
   }
   return [
     "Tap the <strong>menu</strong> (⋮) at the top right.",
-    "Choose <strong>Add to Home screen</strong> or <strong>Install app</strong>.",
+    "Choose <strong>Install app</strong> or <strong>Add to Home screen</strong>.",
   ];
 }
 

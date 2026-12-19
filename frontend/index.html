@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:wght@400;500;600;700&family=Roboto:wght@300;400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/styles.css?v=13">
+<link rel="stylesheet" href="/assets/styles.css?v=14">
 <script>
 /* Runs before first paint so the saved theme never flashes. */
 (function () {
@@ -35,7 +35,7 @@
 
 <div class="app">
 
-  <header class="topbar">
+  <header class="topbar" id="topbar">
     <button class="icon-btn nav-toggle" id="navToggle" type="button"
             aria-expanded="false" aria-controls="sidenav" aria-label="Open topics menu">
       <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
@@ -59,6 +59,7 @@
           <path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
         </svg>
       </button>
+      <button class="search-cancel" id="searchCancel" type="button" hidden>Cancel</button>
     </form>
 
     <button class="get-app-btn" id="installBtn" type="button" hidden>
@@ -79,26 +80,29 @@
             Filters<span class="filter-count" id="filterCount" hidden></span>
           </summary>
 
-          <div class="filters-body">
+          <div class="filters-body" id="filtersBody">
+            <div class="sheet-grabber" aria-hidden="true"></div>
             <div class="filter-panel-head"><div><span class="filter-panel-eyebrow">PERSONALIZE YOUR FEED</span><h3>Refine stories</h3></div><button class="icon-btn filter-close" id="filterClose" type="button" aria-label="Close filters">×</button></div>
-            <fieldset class="filter-group">
-              <legend>Industry</legend>
-              <div class="chip-row" id="industryList"></div>
-            </fieldset>
+            <div class="sheet-scroll">
+              <fieldset class="filter-group">
+                <legend>Topic</legend>
+                <div class="chip-row" id="industryList"></div>
+              </fieldset>
 
-            <fieldset class="filter-group">
-              <legend>Source</legend>
-              <div class="chip-row" id="sourceList"></div>
-            </fieldset>
+              <fieldset class="filter-group">
+                <legend>Source</legend>
+                <div class="chip-row" id="sourceList"></div>
+              </fieldset>
 
-            <fieldset class="filter-group">
-              <legend>Date range</legend>
-              <div class="chip-row" id="dateRangeList">
-                <button class="chip" type="button" data-range="today" aria-pressed="false">Today</button>
-                <button class="chip" type="button" data-range="7d" aria-pressed="false">Last 7 days</button>
-                <button class="chip" type="button" data-range="30d" aria-pressed="false">Last 30 days</button>
-              </div>
-            </fieldset>
+              <fieldset class="filter-group">
+                <legend>Date range</legend>
+                <div class="chip-row" id="dateRangeList">
+                  <button class="chip" type="button" data-range="today" aria-pressed="false">Today</button>
+                  <button class="chip" type="button" data-range="7d" aria-pressed="false">Last 7 days</button>
+                  <button class="chip" type="button" data-range="30d" aria-pressed="false">Last 30 days</button>
+                </div>
+              </fieldset>
+            </div>
 
             <div class="filter-actions">
               <button class="filter-reset" id="filtersClear" type="button"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M4 5v4h4M5.2 8a6 6 0 1 1-.2 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Reset all filters</span></button>
@@ -297,11 +301,11 @@
     <span>Search</span>
   </button>
   <button class="tab-btn" data-tab="menu" aria-label="Menu">
-    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="2"/></svg>
     <span>Menu</span>
   </button>
 </nav>
 
-<script type="module" src="/assets/app.js?v=9"></script>
+<script type="module" src="/assets/app.js?v=10"></script>
 </body>
 </html>
