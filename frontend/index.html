@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>BusinessNews — 60-word business news for entrepreneurs</title>
 <meta name="description" content="Business and startup news condensed to 60 words per story. Filter by topic, industry and source. Built for entrepreneurs who read fast.">
-<meta name="theme-color" content="#F4F7F9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0B0D10" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0A0A0A" media="(prefers-color-scheme: dark)">
 <meta property="og:type" content="website">
 <meta property="og:title" content="BusinessNews — 60-word business news">
@@ -23,8 +23,7 @@
 (function () {
   var saved = null;
   try { saved = localStorage.getItem("bn.theme"); } catch (e) {}
-  var dark = saved === "dark" ||
-    (saved !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  var dark = saved !== "light";
   document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
 })();
 </script>
