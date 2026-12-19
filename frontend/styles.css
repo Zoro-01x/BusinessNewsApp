@@ -1766,3 +1766,162 @@ html, body { overscroll-behavior-y: auto; }
 @media (prefers-reduced-motion:reduce) {
   .chip { transition:none; }
 }
+
+
+/* Mobile navigation drawer — fixed overlay with clear information hierarchy. */
+@media (max-width:767px) {
+  .sidenav {
+    display:block !important;
+    position:fixed !important;
+    inset:0 auto 0 0 !important;
+    z-index:121 !important;
+    width:min(86vw,360px) !important;
+    max-width:360px !important;
+    height:100vh !important;
+    height:100dvh !important;
+    overflow-x:hidden !important;
+    overflow-y:auto !important;
+    overscroll-behavior:contain;
+    padding:calc(18px + env(safe-area-inset-top)) 18px calc(22px + env(safe-area-inset-bottom)) !important;
+    background:var(--color-card) !important;
+    border:0 !important;
+    border-right:1px solid var(--color-border) !important;
+    box-shadow:18px 0 54px rgba(0,0,0,.22) !important;
+    transform:translateX(-105%);
+    visibility:hidden;
+    pointer-events:none;
+    transition:transform .22s cubic-bezier(.2,.75,.25,1),visibility .22s;
+  }
+  .sidenav[data-open="true"] {
+    display:block !important;
+    transform:translateX(0);
+    visibility:visible;
+    pointer-events:auto;
+  }
+  .nav-backdrop[hidden] { display:none !important; }
+  .nav-backdrop:not([hidden]) {
+    display:block !important;
+    position:fixed !important;
+    inset:0 !important;
+    z-index:120 !important;
+    background:rgba(13,16,20,.52) !important;
+    backdrop-filter:blur(2px);
+  }
+  .rail-head {
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:14px;
+    min-height:44px;
+    margin:0 0 25px;
+    padding:0 0 16px;
+    border-bottom:1px solid var(--color-border);
+  }
+  .rail-heading {
+    margin:0;
+    font-size:18px;
+    line-height:1.2;
+    font-weight:650;
+    letter-spacing:-.025em;
+    text-transform:none;
+    color:var(--color-foreground);
+  }
+  .rail-close {
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    flex:0 0 40px;
+    width:40px;
+    height:40px;
+    border:1px solid var(--color-border);
+    border-radius:11px;
+    background:var(--color-background);
+  }
+  .nav-section { margin:0 0 25px; }
+  .nav-section-label {
+    margin:0 0 10px;
+    padding:0 9px;
+    color:var(--color-muted-foreground);
+    font-size:10px;
+    line-height:1.3;
+    font-weight:700;
+    letter-spacing:.13em;
+  }
+  .topic-list {
+    display:grid;
+    grid-template-columns:1fr;
+    gap:3px;
+    margin:0;
+    padding:0;
+  }
+  .topic-list > li { min-width:0; }
+  .topic-btn {
+    min-height:44px;
+    padding:0 11px;
+    border:1px solid transparent;
+    border-radius:9px;
+    font-size:14px;
+    font-weight:450;
+    letter-spacing:-.01em;
+  }
+  .topic-btn[aria-current="true"] {
+    background:var(--color-muted);
+    border-color:var(--color-border);
+    color:var(--color-foreground);
+    font-weight:650;
+  }
+  .rail-actions {
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:7px;
+    margin:0;
+    padding:0;
+    border:0;
+  }
+  .rail-btn {
+    justify-content:flex-start;
+    min-height:43px;
+    padding:0 11px;
+    border:1px solid var(--color-border);
+    border-radius:9px;
+    background:var(--color-background);
+    font-size:13px;
+  }
+  .rail-btn[aria-pressed="true"] {
+    background:var(--color-muted);
+    border-color:var(--color-primary);
+    color:var(--color-foreground);
+  }
+  .rail-actions .rail-link {
+    grid-column:1 / -1;
+  }
+  .rail-links {
+    display:grid;
+    gap:2px;
+    margin:0;
+    padding:0;
+    border:0;
+  }
+  .rail-link {
+    display:flex;
+    align-items:center;
+    width:100%;
+    min-height:43px;
+    padding:0 11px;
+    border-radius:9px;
+    color:var(--color-foreground);
+    font-size:13px;
+    font-weight:450;
+    letter-spacing:0;
+    text-align:left;
+  }
+  .rail-link:hover,.rail-link[aria-pressed="true"] {
+    background:var(--color-muted);
+    color:var(--color-foreground);
+  }
+}
+@media (prefers-reduced-motion:reduce) {
+  @media (max-width:767px) {
+    .sidenav { transition:none !important; }
+  }
+}
