@@ -13,7 +13,7 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent / "backend"
 sys.path.insert(0, str(BACKEND_DIR))
 
 from database import USE_TURSO, backfill_rss_taxonomy, db_connection, ensure_ingestion_jobs, init_app_db, seed_sources_from_file  # noqa: E402
-from poller import finish_ingestion_job, poll_once  # noqa: E402
+from poller import backfill_missing_content, backfill_missing_summaries, finish_ingestion_job, poll_once  # noqa: E402
 
 
 def _create_job(conn):
@@ -60,7 +60,16 @@ def main() -> int:
         print(f"taxonomy backfill skipped: {exc}")
     with db_connection() as conn:
         job_status = _finish_job(conn, job_id)
-    print(f"ingestion_job={job_id} status={job_status}")
+    print(f"ingestion_job={job_id} status={job_id and job_status}")
+    # Maintenance runs AFTER the job closes so collection status/timing stay
+    # accurate: full-text extraction + the missing 60-word summary backfill
+    # (production has no other maintenance runner - Vercel skips it).
+    try:
+        filled = backfill_missing_content()
+        stored = backfill_missing_summaries()
+        print(f"maintenance content_filled={filled} summaries_stored={stored}")
+    except Exception as exc:
+        print(f"maintenance skipped: {exc}")
     try:
         with db_connection() as conn:
             conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
