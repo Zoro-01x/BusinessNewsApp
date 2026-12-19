@@ -60,7 +60,7 @@ def main() -> int:
         print(f"taxonomy backfill skipped: {exc}")
     with db_connection() as conn:
         job_status = _finish_job(conn, job_id)
-    print(f"ingestion_job={job_id} status={job_id and job_status}")
+    print(f"ingestion_job={job_id} status={job_status}")
     # Maintenance runs AFTER the job closes so collection status/timing stay
     # accurate: full-text extraction + the missing 60-word summary backfill
     # (production has no other maintenance runner - Vercel skips it).
