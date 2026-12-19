@@ -59,6 +59,7 @@
           <path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
         </svg>
       </button>
+      <button class="search-cancel" id="searchCancel" type="button">Cancel</button>
     </form>
 
     <button class="get-app-btn" id="installBtn" type="button" hidden>
@@ -76,29 +77,33 @@
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
               <path d="M4 6h16M7 12h10M10 18h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
             </svg>
-            Filters<span class="filter-count" id="filterCount" hidden></span>
+            <span class="filters-toggle-label">Filters</span><span class="filter-count" id="filterCount" hidden></span>
           </summary>
 
           <div class="filters-body">
+            <div class="sheet-handle" aria-hidden="true"></div>
             <div class="filter-panel-head"><div><span class="filter-panel-eyebrow">PERSONALIZE YOUR FEED</span><h3>Refine stories</h3></div><button class="icon-btn filter-close" id="filterClose" type="button" aria-label="Close filters">×</button></div>
-            <fieldset class="filter-group">
-              <legend>Industry</legend>
-              <div class="chip-row" id="industryList"></div>
-            </fieldset>
 
-            <fieldset class="filter-group">
-              <legend>Source</legend>
-              <div class="chip-row" id="sourceList"></div>
-            </fieldset>
+            <div class="filters-scroll">
+              <fieldset class="filter-group">
+                <legend>Topic</legend>
+                <div class="chip-row" id="industryList"></div>
+              </fieldset>
 
-            <fieldset class="filter-group">
-              <legend>Date range</legend>
-              <div class="chip-row" id="dateRangeList">
-                <button class="chip" type="button" data-range="today" aria-pressed="false">Today</button>
-                <button class="chip" type="button" data-range="7d" aria-pressed="false">Last 7 days</button>
-                <button class="chip" type="button" data-range="30d" aria-pressed="false">Last 30 days</button>
-              </div>
-            </fieldset>
+              <fieldset class="filter-group">
+                <legend>Source</legend>
+                <div class="chip-row" id="sourceList"></div>
+              </fieldset>
+
+              <fieldset class="filter-group">
+                <legend>Date range</legend>
+                <div class="chip-row" id="dateRangeList">
+                  <button class="chip" type="button" data-range="today" aria-pressed="false">Today</button>
+                  <button class="chip" type="button" data-range="7d" aria-pressed="false">Last 7 days</button>
+                  <button class="chip" type="button" data-range="30d" aria-pressed="false">Last 30 days</button>
+                </div>
+              </fieldset>
+            </div>
 
             <div class="filter-actions">
               <button class="filter-reset" id="filtersClear" type="button"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M4 5v4h4M5.2 8a6 6 0 1 1-.2 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Reset all filters</span></button>

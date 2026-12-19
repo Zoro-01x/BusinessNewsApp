@@ -39,7 +39,7 @@ let facetsPromise = null;
 
 const el = { main: document.getElementById("main") };
 [
-  "navToggle", "sidenav", "navBackdrop", "searchForm", "searchInput", "searchClear", "feedFreshness", "filtersBackdrop",
+  "navToggle", "sidenav", "navBackdrop", "searchForm", "searchInput", "searchClear", "searchCancel", "feedFreshness", "filtersBackdrop",
   "themeToggle", "topicList", "unreadToggle", "savedToggle", "notesToggle",
   "financialToggle", "opsToggle", "feedbackToggle", "feedHeading", "status",
   "feed", "feedEnd", "loadMore", "feedFoot", "feedTools", "toolbarControls", "filters", "filtersClear", "filterClose", "filterCount",
@@ -205,7 +205,10 @@ async function loadFacets() {
     const top = sorted.slice(0, 8), rest = sorted.slice(8);
     el.industryList.innerHTML = top.map((i) => chipHTML("industry", i.slug, i.name, state.industries.has(i.slug))).join("") +
       (rest.length ? `<details class="chip-more"><summary>More (${rest.length})</summary><div class="chip-row">${rest.map((i) => chipHTML("industry", i.slug, i.name, state.industries.has(i.slug))).join("")}</div></details>` : "");
-    el.sourceList.innerHTML = (srcs || []).map((s) => chipHTML("source", s.name, s.name, state.sources.has(s.name))).join("");
+    const srcsAll = srcs || [];
+    const srcTop = srcsAll.slice(0, 8), srcRest = srcsAll.slice(8);
+    el.sourceList.innerHTML = srcTop.map((s) => chipHTML("source", s.name, s.name, state.sources.has(s.name))).join("") +
+      (srcRest.length ? `<details class="chip-more"><summary>More (${srcRest.length})</summary><div class="chip-row">${srcRest.map((s) => chipHTML("source", s.name, s.name, state.sources.has(s.name))).join("")}</div></details>` : "");
     el.dateRangeList.querySelectorAll(".chip").forEach((c) => c.setAttribute("aria-pressed", String(c.dataset.range === state.dateRange)));
     state.facetsLoaded = true; updateFilterCount(); updateFeedHeading();
   })().catch((error) => {
@@ -688,8 +691,42 @@ el.navBackdrop.addEventListener("click", () => setNav(false));
 if (el.railClose) el.railClose.addEventListener("click", () => { setNav(false); el.navToggle.focus(); });
 el.themeToggle.addEventListener("click", () =>
   applyTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark"));
+const filterSheet = () => el.filters.querySelector(".filters-body");
 el.filters.addEventListener("toggle", () => {
   el.filtersBackdrop.hidden = !el.filters.open || window.innerWidth >= 768;
+  const sheet = filterSheet();
+  if (el.filters.open) {
+    /* One overlay at a time: the topics drawer yields to the sheet. */
+    if (window.innerWidth < 768) {
+      setNav(false);
+      sheet.setAttribute("role", "dialog");
+      sheet.setAttribute("aria-modal", "true");
+      el.filterClose.focus();
+    }
+  } else {
+    sheet.removeAttribute("role");
+    sheet.removeAttribute("aria-modal");
+    if (!el.filters.contains(document.activeElement)) el.filters.querySelector("summary")?.focus();
+  }
+});
+/* Focus stays inside the sheet while it is modal (mobile). */
+el.filters.addEventListener("keydown", (event) => {
+  if (event.key !== "Tab" || !el.filters.open || window.innerWidth >= 768) return;
+  const sheet = filterSheet();
+  const list = [...sheet.querySelectorAll("button, [href], input, summary, select, textarea, [tabindex]:not([tabindex='-1'])")]
+    .filter((n) => !n.disabled && n.getClientRects().length);
+  if (!list.length) return;
+  const first = list[0], last = list[list.length - 1];
+  if (!sheet.contains(document.activeElement)) {
+    event.preventDefault();
+    (event.shiftKey ? last : first).focus();
+  } else if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  }
 });
 el.filtersBackdrop.addEventListener("click", () => { el.filters.open = false; });
 el.filterClose.addEventListener("click", () => { el.filters.open = false; el.filters.querySelector("summary")?.focus(); });
@@ -779,6 +816,27 @@ el.searchClear.addEventListener("click", () => {
   el.searchInput.focus(); fetchStories(true);
 });
 el.searchForm.addEventListener("submit", (e) => e.preventDefault());
+
+/* Mobile: the field expands across the whole toolbar while it has focus,
+   so typed text is never clipped. Search logic itself is untouched. */
+function setSearchActive(on) {
+  el.searchInput.closest(".topbar")?.classList.toggle("searching", on);
+}
+el.searchInput.addEventListener("focus", () => {
+  if (el.filters.open) el.filters.open = false;
+  setSearchActive(true);
+  syncBottomTabs();
+});
+el.searchForm.addEventListener("focusout", (e) => {
+  if (el.searchForm.contains(e.relatedTarget)) return;
+  setSearchActive(false);
+  syncBottomTabs();
+});
+el.searchCancel.addEventListener("click", () => {
+  setSearchActive(false);
+  el.searchInput.blur();
+  el.navToggle.focus();
+});
 
 el.unreadToggle.addEventListener("click", () => {
   enterFeedView();
@@ -921,6 +979,7 @@ el.feedbackCopy.addEventListener("click", copyFeedback);
 document.addEventListener("keydown", (e) => {
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
   if (e.key === "Escape" && el.navToggle.getAttribute("aria-expanded") === "true") { setNav(false); el.navToggle.focus(); return; }
+  if (e.key === "Escape" && document.activeElement === el.searchInput) { setSearchActive(false); el.searchInput.blur(); return; }
   if (typing) return;
   if (e.key === "/") { e.preventDefault(); el.searchInput.focus(); }
 });
