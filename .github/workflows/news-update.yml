@@ -1,3 +1,6 @@
+# Fallback/maintenance ingestion. The primary 60-second collection cadence
+# runs via an external scheduler calling POST /ingest/collect (GitHub
+# scheduled workflows cannot run more often than every 5 minutes).
 name: Scheduled news update
 
 on:
