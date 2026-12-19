@@ -1293,8 +1293,7 @@ document.addEventListener("keydown", (e) => {
 
 /* ---------- boot ---------- */
 
-applyTheme(localStorage.getItem("bn.theme") ||
-  (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+applyTheme(localStorage.getItem("bn.theme") || "dark");
 readUrl();
 updateFeedHeading();
 updateFeedFreshness();
