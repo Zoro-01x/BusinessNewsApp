@@ -1821,6 +1821,9 @@ html, body { overscroll-behavior-y: auto; }
   .topbar-actions .filters-toggle { padding-inline: var(--space-12); }
   .get-app-btn { padding-inline: var(--space-12); }
 
+  /* Phone only: while the sheet is up the page behind it must not scroll. */
+  body.sheet-open { overflow: hidden; }
+
   /* Filter sheet: full-width bottom sheet, pinned header and footer. */
   .filters-body,
   .topbar-actions .filters-body {
@@ -1864,9 +1867,9 @@ html, body { overscroll-behavior-y: auto; }
 
 /* ---------- Mobile: search expands across the toolbar on focus ---------- */
 @media (max-width: 767px) {
-  .topbar.searching { gap: 0; }
-  .topbar.searching > :not(.search) { visibility: hidden; }
-  .topbar.searching .search {
+  .topbar.search-open { gap: 0; }
+  .topbar.search-open > :not(.search) { visibility: hidden; }
+  .topbar.search-open .search {
     position: absolute;
     inset: 0;
     z-index: 5;
@@ -1879,13 +1882,13 @@ html, body { overscroll-behavior-y: auto; }
     background: var(--color-card);
     box-shadow: 0 1px 0 var(--color-border);
   }
-  .topbar.searching .search-icon {
+  .topbar.search-open .search-icon {
     position: static;
     flex: 0 0 auto;
     margin-right: var(--space-xs);
     color: var(--color-muted-foreground);
   }
-  .topbar.searching .search input {
+  .topbar.search-open .search input {
     flex: 1 1 auto;
     min-width: 0;
     padding-left: var(--space-sm);
@@ -1893,8 +1896,8 @@ html, body { overscroll-behavior-y: auto; }
     background: var(--color-muted);
     border-radius: var(--radius-control);
   }
-  .topbar.searching .search-clear { position: static; flex: 0 0 auto; }
-  .topbar.searching .search-cancel {
+  .topbar.search-open .search-clear { position: static; flex: 0 0 auto; }
+  .topbar.search-open .search-cancel {
     display: inline-flex;
     align-items: center;
     justify-content: center;
