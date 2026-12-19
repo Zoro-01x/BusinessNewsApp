@@ -1,0 +1,469 @@
+"""Story feed, category, industry, and impact-dimension endpoints."""
+
+from datetime import date, datetime, time, timedelta, timezone
+from email.utils import parsedate_to_datetime
+
+try:
+    from zoneinfo import ZoneInfo
+
+    IST = ZoneInfo("Asia/Kolkata")
+except Exception:  # Windows without tzdata: India has no DST, fixed offset is equivalent.
+    IST = timezone(timedelta(hours=5, minutes=30), name="IST")
+
+
+def ist_day_start_utc(day: date) -> str:
+    """Start of an IST calendar day as UTC '%Y-%m-%d %H:%M:%S' (storage format)."""
+    return datetime.combine(day, time.min, tzinfo=IST).astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+import json
+import re
+from typing import Any, List, Optional
+
+from fastapi import APIRouter, HTTPException, Query, Response
+
+from database import db_connection
+from rss_taxonomy import CATEGORY_NAMES, SUBCATEGORY_NAMES, TAXONOMY, UNCATEGORIZED, slugify
+
+router = APIRouter()
+
+
+def story_sort_datetime(value: Any) -> str:
+    """Return a UTC sort key for both ISO and legacy RSS dates."""
+    if not value:
+        return ""
+    text = str(value).strip()
+    parsed: Optional[datetime] = None
+    try:
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        try:
+            parsed = parsedate_to_datetime(text)
+        except (TypeError, ValueError, OverflowError):
+            return ""
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def word_match(text: Any, word: str) -> int:
+    """Return 1 if `word` appears on word boundaries in `text`, else 0."""
+    if not text or not word:
+        return 0
+    return 1 if re.search(rf"\b{re.escape(word)}\w*", str(text), re.IGNORECASE) else 0
+
+
+# SQL equivalents of the two UDFs above, so the same queries run on local
+# SQLite and on Turso (whose HTTP protocol has no user-defined functions).
+# Verified equivalent by backend/tests/test_story_sql_equivalence.py.
+
+_SORT_GLOB = "*[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9]*"
+
+
+def sort_key_sql(col: str) -> str:
+    """UTC sort key for a date column; invalid/empty values become '' (as the UDF)."""
+    return f"CASE WHEN {col} GLOB '{_SORT_GLOB}' THEN {col} ELSE '' END"
+
+
+def word_match_pattern(word: str) -> str:
+    """Regex emulating Python's \\b word boundaries (case-insensitive via lower())."""
+    return r"(^|[^A-Za-z0-9_])" + re.escape(word.lower()) + r"[A-Za-z0-9_]*"
+
+
+def word_match_sql(col: str) -> str:
+    """SQL word-boundary match; consumes two params: the word, then the pattern."""
+    return (
+        f"CASE WHEN {col} IS NULL OR ? = '' THEN 0 "
+        f"WHEN lower({col}) REGEXP ? THEN 1 ELSE 0 END"
+    )
+
+
+def _parse_json_list(raw: Any) -> list:
+    if isinstance(raw, list):
+        return raw
+    if not raw:
+        return []
+    try:
+        parsed = json.loads(raw)
+        return parsed if isinstance(parsed, list) else []
+    except (ValueError, TypeError):
+        return []
+
+
+def _safe_http_url(value: Any) -> Optional[str]:
+    """Only expose navigable HTTP(S) URLs from untrusted scraped records."""
+    if not value:
+        return None
+    from urllib.parse import urlsplit
+
+    raw = str(value).strip()
+    try:
+        parsed = urlsplit(raw)
+        if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
+            return None
+    except ValueError:
+        return None
+    return raw
+
+
+def _hydrate_story(row: Any) -> dict:
+    story = dict(row)
+    for key in ("source_url", "image_url"):
+        if key in story:
+            story[key] = _safe_http_url(story.get(key))
+    # Detail records may contain scraped full-text. Keep the reader payload bounded.
+    if story.get("content") is not None:
+        story["content"] = str(story["content"])[:4000]
+    raw_dims = story.get("impact_dim_slugs")
+    story["impact_dims"] = [x for x in (raw_dims or "").split(",") if x]
+    story["tags"] = _parse_json_list(story.get("tags"))
+    story["impact_tags"] = _parse_json_list(story.get("impact_tags"))
+    return story
+
+
+@router.get("/categories", response_model=List[dict])
+async def get_categories():
+    """RSS-taxonomy categories (Sam's map) with approved-story counts."""
+    with db_connection() as conn:
+        rows = conn.execute(
+            "SELECT COALESCE(NULLIF(rss_category_slug, ''), 'uncategorized') AS slug, "
+            "COUNT(*) AS story_count FROM stories "
+            "WHERE moderation_status = 'approved' "
+            "AND COALESCE(NULLIF(rss_category_slug, ''), " 
+            "(SELECT MIN(c2.slug) FROM story_categories sc2 JOIN categories c2 ON c2.id = sc2.category_id WHERE sc2.story_id = stories.id), "
+            "'uncategorized') != 'uncategorized' "
+            "GROUP BY slug"
+        ).fetchall()
+    counts = {row[0]: row[1] for row in rows}
+    ordered = []
+    seen = set()
+    for cat, _sub, _kws, _excs, _pri in TAXONOMY:
+        slug = slugify(cat)
+        if slug in seen:
+            continue
+        seen.add(slug)
+        ordered.append({"name": cat, "slug": slug, "story_count": counts.get(slug, 0)})
+    if counts.get("uncategorized"):
+        ordered.append({"name": UNCATEGORIZED, "slug": "uncategorized", "story_count": counts["uncategorized"]})
+    return ordered
+
+
+@router.get("/industries", response_model=List[dict])
+async def get_industries():
+    """RSS-taxonomy subcategories with approved-story counts, in map order."""
+    with db_connection() as conn:
+        rows = conn.execute(
+            "SELECT COALESCE(NULLIF(rss_subcategory_slug, ''), 'uncategorized') AS slug, "
+            "COUNT(*) AS story_count FROM stories "
+            "WHERE moderation_status = 'approved' GROUP BY slug"
+        ).fetchall()
+    counts = {row[0]: row[1] for row in rows}
+    ordered = []
+    seen = set()
+    for _cat, sub, _kws, _excs, _pri in TAXONOMY:
+        slug = slugify(sub)
+        if slug in seen:
+            continue
+        seen.add(slug)
+        ordered.append({"name": sub, "slug": slug, "story_count": counts.get(slug, 0)})
+    if counts.get("uncategorized"):
+        ordered.append({"name": UNCATEGORIZED, "slug": "uncategorized", "story_count": counts["uncategorized"]})
+    return ordered
+
+
+@router.get("/impact-dimensions", response_model=List[dict])
+async def get_impact_dimensions():
+    """Get all impact dimensions (sub-categories) with approved-story counts."""
+    with db_connection() as conn:
+        rows = conn.execute(
+            "SELECT d.id, d.name, d.slug, d.description, d.sort_order, "
+            "(SELECT COUNT(*) FROM stories s JOIN story_impact_tags sit ON sit.story_id = s.id "
+            " WHERE sit.dimension_id = d.id AND s.moderation_status = 'approved') AS story_count "
+            "FROM impact_dimensions d ORDER BY d.sort_order"
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+@router.get("/stories", response_model=List[dict])
+async def get_stories(
+    response: Response,
+    category: Optional[str] = Query(None, description="Category slug filter (legacy)"),
+    categories: Optional[str] = Query(None, description="Comma-separated category slugs"),
+    industry: Optional[str] = Query(None, description="Industry slug filter (legacy)"),
+    industries: Optional[str] = Query(None, description="Comma-separated industry slugs"),
+    impact: Optional[str] = Query(None, description="Impact dimension slug filter"),
+    sources: Optional[str] = Query(None, description="Comma-separated source names"),
+    source_names: Optional[List[str]] = Query(None, description="Exact source names; repeat this parameter to preserve commas"),
+    source: Optional[str] = Query(None, description="Source name (legacy)"),
+    date_from: Optional[str] = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$", description="Published-from date YYYY-MM-DD (inclusive)"),
+    date_to: Optional[str] = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$", description="Published-to date YYYY-MM-DD (inclusive)"),
+    q: Optional[str] = Query(None, max_length=100, description="Free-text search across headline, summary, source"),
+    sort: str = Query("newest", pattern=r"^(newest|oldest)$", description="Feed order"),
+    ids: Optional[str] = Query(None, max_length=6000, description="Comma-separated saved story IDs"),
+    exclude_ids: Optional[str] = Query(None, max_length=6000, description="Comma-separated story IDs to omit"),
+    limit: int = Query(50, ge=1, le=500, description="Maximum number of stories"),
+    offset: int = Query(0, ge=0, description="Offset for pagination"),
+    snapshot_max_id: Optional[int] = Query(None, ge=0, description="Maximum story ID captured when the feed was refreshed"),
+):
+    """Get stories with optional category, industry, impact, and search filters."""
+    try:
+        start_date = date.fromisoformat(date_from) if date_from else None
+        end_date = date.fromisoformat(date_to) if date_to else None
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="Dates must be valid YYYY-MM-DD calendar dates") from exc
+
+    def parse_ids(raw: Optional[str]) -> list[int]:
+        if raw is None:
+            return []
+        parsed = []
+        for item in raw.split(","):
+            try:
+                value = int(item)
+                if value > 0 and value not in parsed:
+                    parsed.append(value)
+            except (TypeError, ValueError):
+                continue
+        return parsed[:500]
+
+    include_ids = parse_ids(ids)
+    omit_ids = parse_ids(exclude_ids)
+    with db_connection() as conn:
+        # Stable feed snapshot (Dec 16 UI): capture the max approved id once
+        # and pin pagination to it until the user explicitly refreshes.
+        if snapshot_max_id is None:
+            snapshot_row = conn.execute(
+                "SELECT COALESCE(MAX(id), 0) FROM stories WHERE moderation_status = 'approved'"
+            ).fetchone()
+            snapshot_max_id = int(snapshot_row[0] or 0)
+        response.headers["X-Feed-Snapshot-Max-Id"] = str(snapshot_max_id)
+
+        # Push row filters into the CTE so dedupe windowing only runs over
+        # matching stories. Search ranking stays outer by design.
+        inner_clauses: list = ["s.id <= ?"]
+        inner_params: list = [snapshot_max_id]
+        # Unclassified stories stay stored for later review, not in the reader feed.
+        _cat_slugs = [s.strip() for s in (categories or category or "").split(",") if s.strip()] if (categories or category) else []
+        if not _cat_slugs or "uncategorized" not in _cat_slugs:
+            inner_clauses.append(
+                "COALESCE(NULLIF(s.rss_category_slug, ''), "
+                "(SELECT MIN(c2.slug) FROM story_categories sc2 "
+                "JOIN categories c2 ON c2.id = sc2.category_id WHERE sc2.story_id = s.id), "
+                "'uncategorized') != 'uncategorized'"
+            )
+        # categories param wins over legacy category; split handles both (single value -> one slug)
+        if categories and _cat_slugs:
+            inner_clauses.append("s.rss_category_slug IN (" + ",".join("?" for _ in _cat_slugs) + ")")
+            inner_params.extend(_cat_slugs)
+        elif category:
+            inner_clauses.append("s.rss_category_slug = ?")
+            inner_params.append(category)
+        _ind_slugs = [s.strip() for s in (industries or industry or "").split(",") if s.strip()] if (industries or industry) else []
+        if industries and _ind_slugs:
+            inner_clauses.append("s.rss_subcategory_slug IN (" + ",".join("?" for _ in _ind_slugs) + ")")
+            inner_params.extend(_ind_slugs)
+        elif industry:
+            inner_clauses.append("s.rss_subcategory_slug = ?")
+            inner_params.append(industry)
+        if ids is not None:
+            if include_ids:
+                inner_clauses.append("s.id IN (" + ",".join("?" for _ in include_ids) + ")")
+                inner_params.extend(include_ids)
+            else:
+                inner_clauses.append("0 = 1")
+        if omit_ids:
+            inner_clauses.append("s.id NOT IN (" + ",".join("?" for _ in omit_ids) + ")")
+            inner_params.extend(omit_ids)
+        if impact:
+            inner_clauses.append(
+                "s.id IN (SELECT sit2.story_id FROM story_impact_tags sit2 "
+                "JOIN impact_dimensions d2 ON d2.id = sit2.dimension_id WHERE d2.slug = ?)"
+            )
+            inner_params.append(impact)
+        _src_names_inner = (
+            [name.strip() for name in source_names if name and name.strip()]
+            if source_names is not None
+            else [name.strip() for name in (sources or source or "").split(",") if name.strip()]
+        )
+        if _src_names_inner:
+            inner_clauses.append("s.source_name IN (" + ",".join("?" for _ in _src_names_inner) + ")")
+            inner_params.extend(_src_names_inner)
+        # Frontend sends IST calendar dates; storage is UTC, so convert
+        # day boundaries (IST midnight = 18:30 UTC previous day).
+        start_utc = ist_day_start_utc(start_date) if start_date else None
+        end_utc = ist_day_start_utc(end_date + timedelta(days=1)) if end_date else None
+        if date_from:
+            inner_clauses.append(
+                f"COALESCE(NULLIF({sort_key_sql('s.published_at')}, ''), "
+                f"{sort_key_sql('s.created_at')}) >= ?"
+            )
+            inner_params.append(start_utc)
+        if date_to:
+            inner_clauses.append(
+                f"COALESCE(NULLIF({sort_key_sql('s.published_at')}, ''), "
+                f"{sort_key_sql('s.created_at')}) < ?"
+            )
+            inner_params.append(end_utc)
+        inner_where = (" AND " + " AND ".join(inner_clauses)) if inner_clauses else ""
+
+        query = f"""
+            WITH story_rows AS (
+                SELECT s.id, s.headline, s.summary_60, s.source_url, s.source_name,
+                       s.author, s.published_at, s.category_id, s.industry_id, s.tags,
+                       s.impact_tags, s.image_url, s.is_breaking, s.moderation_status, s.created_at,
+                       s.rss_category_slug, s.rss_subcategory_slug,
+                       MIN(c.name) AS category_name,
+                       MIN(c.slug) AS category_slug,
+                       MIN(i.name) AS industry_name,
+                       MIN(i.slug) AS industry_slug,
+                       ROW_NUMBER() OVER (
+                           PARTITION BY s.source_name,
+                                        CASE WHEN trim(s.headline) = '' THEN s.id ELSE lower(trim(s.headline)) END
+                           ORDER BY COALESCE(NULLIF({sort_key_sql('s.published_at')}, ''),
+                                              {sort_key_sql('s.created_at')}) DESC,
+                                    s.id DESC
+                       ) AS duplicate_rank
+                FROM stories s
+                LEFT JOIN story_categories sc ON s.id = sc.story_id
+                LEFT JOIN categories c ON sc.category_id = c.id
+                LEFT JOIN story_industries si ON s.id = si.story_id
+                LEFT JOIN industries i ON si.industry_id = i.id
+                WHERE s.moderation_status = 'approved'
+                GROUP BY s.id
+            )
+            SELECT id, headline, summary_60, source_url, source_name,
+                   author, published_at, category_id, industry_id, tags,
+                   impact_tags, image_url, is_breaking, moderation_status, created_at,
+                   rss_category_slug, rss_subcategory_slug,
+                   category_name, category_slug, industry_name, industry_slug,
+                   (SELECT GROUP_CONCAT(d.slug, ',')
+                    FROM story_impact_tags sit
+                    JOIN impact_dimensions d ON d.id = sit.dimension_id
+                    WHERE sit.story_id = id) AS impact_dim_slugs
+            FROM story_rows
+            WHERE duplicate_rank = 1
+        """
+        query = query.replace(
+            "WHERE s.moderation_status = 'approved'",
+            "WHERE s.moderation_status = 'approved'" + inner_where,
+            1,
+        )
+        params: list = list(inner_params)
+
+        # Category/industry/impact/source/date filters are applied once,
+        # inside the CTE above (they were previously re-applied here as a
+        # redundant outer re-check with identical predicates).
+
+        # Relevance ranking for free-text search. Every token must match at least one
+        # searchable column; this ranking then favors headline and summary hits.
+        # ranks by matched-word count first (all-words matches lead), then
+        # headline/summary/source hits (headline weighted double), then
+        # recency. Score = matchedWords * 10 + weighted hits.
+        relevance_params: list = []
+        relevance_expr = None
+        if q:
+            words = [w for w in q.strip().split() if len(w) >= 1][:8]
+            if words:
+                conds = []
+                matched_exprs = []
+                weighted_exprs = []
+                for w in words:
+                    pattern = word_match_pattern(w)
+                    cols = ("headline", "summary_60", "source_name")
+                    conds.append("(" + " OR ".join(word_match_sql(c) for c in cols) + ")")
+                    for c in cols:
+                        params.extend([w, pattern])
+                    matched_exprs.append(
+                        "(CASE WHEN " + " OR ".join(word_match_sql(c) for c in cols) + " THEN 1 ELSE 0 END)"
+                    )
+                    for c in cols:
+                        relevance_params.extend([w, pattern])
+                    weighted_exprs.append(
+                        "(CASE WHEN " + word_match_sql("headline") + " THEN 2 ELSE 0 END "
+                        "+ CASE WHEN " + word_match_sql("summary_60") + " THEN 1 ELSE 0 END "
+                        "+ CASE WHEN " + word_match_sql("source_name") + " THEN 1 ELSE 0 END)"
+                    )
+                    for c in cols:
+                        relevance_params.extend([w, pattern])
+                query += " AND (" + " AND ".join(conds) + ")"
+                relevance_expr = (
+                    "(" + " + ".join(matched_exprs) + ") * 10 + (" + " + ".join(weighted_exprs) + ")"
+                )
+
+        order_sql = " ORDER BY "
+        if relevance_expr:
+            order_sql += f"({relevance_expr}) DESC, "
+        direction = "ASC" if sort == "oldest" else "DESC"
+        order_sql += (
+            f" COALESCE(NULLIF({sort_key_sql('published_at')}, ''), "
+            f"{sort_key_sql('created_at')}) {direction}, id {direction} LIMIT ? OFFSET ?"
+        )
+        query += order_sql
+        params.extend(relevance_params)
+        params.extend([limit, offset])
+
+        rows = conn.execute(query, params).fetchall()
+
+        cat_override = None
+        ind_override = None
+        if category:
+            r = conn.execute("SELECT name, slug FROM categories WHERE slug = ?", (category,)).fetchone()
+            if r:
+                cat_override = (r[0], r[1])
+        if industry:
+            r = conn.execute("SELECT name, slug FROM industries WHERE slug = ?", (industry,)).fetchone()
+            if r:
+                ind_override = (r[0], r[1])
+
+    stories = []
+    for row in rows:
+        story = _hydrate_story(row)
+        if cat_override is not None:
+            story["category_name"], story["category_slug"] = cat_override
+        if ind_override is not None:
+            story["industry_name"], story["industry_slug"] = ind_override
+        if story.get("rss_category_slug") in CATEGORY_NAMES:
+            story["category_slug"] = story["rss_category_slug"]
+            story["category_name"] = CATEGORY_NAMES[story["rss_category_slug"]]
+        if story.get("rss_subcategory_slug") in SUBCATEGORY_NAMES:
+            story["industry_slug"] = story["rss_subcategory_slug"]
+            story["industry_name"] = SUBCATEGORY_NAMES[story["rss_subcategory_slug"]]
+        stories.append(story)
+
+    return stories
+
+
+@router.get("/stories/{story_id}", response_model=dict)
+async def get_story(story_id: int):
+    """Get a single story by ID."""
+    with db_connection() as conn:
+        row = conn.execute(
+            """SELECT s.*,
+                   (SELECT c.name FROM story_categories sc JOIN categories c ON c.id = sc.category_id
+                     WHERE sc.story_id = s.id ORDER BY c.sort_order, c.id LIMIT 1) AS category_name,
+                   (SELECT c.slug FROM story_categories sc JOIN categories c ON c.id = sc.category_id
+                     WHERE sc.story_id = s.id ORDER BY c.sort_order, c.id LIMIT 1) AS category_slug,
+                   (SELECT i.name FROM story_industries si JOIN industries i ON i.id = si.industry_id
+                     WHERE si.story_id = s.id ORDER BY si.industry_id LIMIT 1) AS industry_name,
+                   (SELECT i.slug FROM story_industries si JOIN industries i ON i.id = si.industry_id
+                     WHERE si.story_id = s.id ORDER BY si.industry_id LIMIT 1) AS industry_slug,
+                   (SELECT GROUP_CONCAT(d.slug, ',') FROM story_impact_tags sit
+                     JOIN impact_dimensions d ON d.id = sit.dimension_id
+                     WHERE sit.story_id = s.id) AS impact_dim_slugs
+               FROM stories s
+               WHERE s.id = ? AND s.moderation_status = 'approved'""",
+            (story_id,),
+        ).fetchone()
+
+    if not row:
+        raise HTTPException(status_code=404, detail="Story not found")
+
+    story = _hydrate_story(row)
+    # The feed uses the RSS taxonomy; apply the same mapping to detail views
+    # so a story never loses its category when opened.
+    category_slug = story.get("rss_category_slug") or story.get("category_slug")
+    industry_slug = story.get("rss_subcategory_slug") or story.get("industry_slug")
+    if category_slug in CATEGORY_NAMES:
+        story["category_slug"] = category_slug
+        story["category_name"] = CATEGORY_NAMES[category_slug]
+    if industry_slug in SUBCATEGORY_NAMES:
+        story["industry_slug"] = industry_slug
+        story["industry_name"] = SUBCATEGORY_NAMES[industry_slug]
+    return story
