@@ -136,22 +136,32 @@
         </svg>
       </button>
     </div>
-    <ul class="topic-list" id="topicList" role="list">
-      <li class="topic-skeleton" aria-hidden="true"></li>
-      <li class="topic-skeleton" aria-hidden="true"></li>
-      <li class="topic-skeleton" aria-hidden="true"></li>
-    </ul>
+    <section class="nav-section nav-topics" aria-labelledby="topicsLabel">
+      <h3 class="nav-section-label" id="topicsLabel">DISCOVER</h3>
+      <ul class="topic-list" id="topicList" role="list">
+        <li class="topic-skeleton" aria-hidden="true"></li>
+        <li class="topic-skeleton" aria-hidden="true"></li>
+        <li class="topic-skeleton" aria-hidden="true"></li>
+      </ul>
+    </section>
 
-    <div class="rail-actions">
-      <button class="rail-btn" id="unreadToggle" type="button" aria-pressed="false">Unread</button>
-      <button class="rail-btn" id="savedToggle" type="button" aria-pressed="false">Saved</button>
-    </div>
-    <div class="rail-links">
-      <button class="rail-link" id="notesToggle" type="button" aria-pressed="false">My notes</button>
-      <button class="rail-link" id="financialToggle" type="button">Financial</button>
-      <button class="rail-link" id="opsToggle" type="button">Status</button>
-      <button class="rail-link" id="feedbackToggle" type="button">Report a problem</button>
-    </div>
+    <section class="nav-section nav-reading" aria-labelledby="readingLabel">
+      <h3 class="nav-section-label" id="readingLabel">YOUR LIBRARY</h3>
+      <div class="rail-actions">
+        <button class="rail-btn" id="unreadToggle" type="button" aria-pressed="false">Unread</button>
+        <button class="rail-btn" id="savedToggle" type="button" aria-pressed="false">Saved</button>
+        <button class="rail-link" id="notesToggle" type="button" aria-pressed="false">My notes</button>
+      </div>
+    </section>
+
+    <section class="nav-section nav-tools" aria-labelledby="toolsLabel">
+      <h3 class="nav-section-label" id="toolsLabel">TOOLS</h3>
+      <div class="rail-links">
+        <button class="rail-link" id="financialToggle" type="button">Financial events</button>
+        <button class="rail-link" id="opsToggle" type="button">System status</button>
+        <button class="rail-link" id="feedbackToggle" type="button">Send feedback</button>
+      </div>
+    </section>
   </nav>
   <div class="nav-backdrop" id="navBackdrop" hidden></div>
 
