@@ -297,7 +297,7 @@ def validate_summary_word_count(
             return ""
     words = cleaned.split()
     if len(words) <= max_words:
-        return summary
+        return cleaned
     cut = 0
     for idx, word in enumerate(words[:max_words], start=1):
         if word.endswith((".", "!", "?")):
