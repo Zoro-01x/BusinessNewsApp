@@ -9,5 +9,3 @@ BUSINESSNEWS_DB = "turso"
 BUSINESSNEWS_SKIP_INIT = "1"
 BUSINESSNEWS_DISABLE_POLLER = "1"
 
-[triggers]
-crons = ["*/5 * * * *"]
