@@ -300,6 +300,7 @@ button, a, summary { -webkit-tap-highlight-color: transparent; }
   padding: clamp(30px, 4.2vw, 58px) clamp(28px, 4vw, 58px) 110px;
 }
 .toolbar { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; margin: 0 0 27px; padding: 0 0 22px; border-bottom: 1px solid var(--line); }
+.toolbar .get-app-btn { flex: 0 0 auto; margin-bottom: 2px; }
 .toolbar-title { min-width: 0; }
 .toolbar-title h2 {
   margin: 0;
@@ -587,7 +588,8 @@ button, a, summary { -webkit-tap-highlight-color: transparent; }
   .filter-count { position: absolute; top: -4px; right: -5px; min-width: 17px; height: 17px; font-size: 10px; }
   #themeToggle { width: 42px; height: 42px; }
   .main { padding: 27px 15px calc(104px + env(safe-area-inset-bottom)); }
-  .toolbar { margin-bottom: 20px; padding-bottom: 18px; }
+  .toolbar { flex-direction: column; align-items: flex-start; margin-bottom: 20px; padding-bottom: 18px; }
+  .toolbar .get-app-btn { margin-top: 2px; }
   .toolbar-title h2 { font-size: 35px; }
   .feed-deck { margin-top: 10px; font-size: 14px; }
   .feed { gap: 23px; }
