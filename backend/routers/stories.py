@@ -449,7 +449,8 @@ async def get_story(story_id: int):
                      JOIN impact_dimensions d ON d.id = sit.dimension_id
                      WHERE sit.story_id = s.id) AS impact_dim_slugs
                FROM stories s
-               WHERE s.id = ? AND s.moderation_status = 'approved'""",
+               WHERE s.id = ? AND s.moderation_status = 'approved'
+                 AND trim(COALESCE(s.summary_60, '')) <> ''""",
             (story_id,),
         ).fetchone()
 
