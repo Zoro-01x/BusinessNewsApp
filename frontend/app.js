@@ -1,4 +1,5 @@
-/* BusinessNews Feed — front-end only, full feature parity with the legacy app.
+/* Cloudflare Pages preview uses the existing Vercel API origin.
+   BusinessNews Feed — front-end only, full feature parity with the legacy app.
    Design tokens: design-system/businessnews-feed/MASTER.md (+ pages/feed.md). */
 
 import { fmtIST } from "./lib/date.mjs";
