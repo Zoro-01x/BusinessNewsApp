@@ -31,7 +31,10 @@ async def lifespan(app: FastAPI):
     # Skip background poller on serverless (data is ephemeral per cold start;
     # the pre-populated DB is copied to /tmp on each start by api/index.py).
     stop_event = None
-    if os.environ.get("VERCEL") != "1":
+    if (
+        os.environ.get("VERCEL") != "1"
+        and os.environ.get("BUSINESSNEWS_DISABLE_POLLER") != "1"
+    ):
         _, stop_event = start_poller_thread()
     try:
         yield
