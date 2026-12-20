@@ -666,8 +666,6 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, fee
             except Exception:
                 summarizer = None
             known_hashes = _known_normalized_hashes(conn)
-            moderation_status = "approved" if _auto_approve() else "pending"
-
             for entry in feed.entries:
                 try:
                     title = (entry.get("title") or "").strip()
