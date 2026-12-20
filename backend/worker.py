@@ -10,9 +10,9 @@ class Default(WorkerEntrypoint):
 
     def __init__(self, ctx, env):
         super().__init__(ctx, env)
-        # The existing backend reads its configuration through os.environ.
-        # Copy only the explicitly supported Cloudflare bindings before
-        # importing backend modules (database.py reads them at import time).
+        # The Worker entrypoint directory is the Python import root. Copy the
+        # supported Cloudflare bindings before importing backend modules,
+        # because database.py reads configuration at import time.
         for key in (
             "BUSINESSNEWS_DB",
             "BUSINESSNEWS_SKIP_INIT",
@@ -25,8 +25,10 @@ class Default(WorkerEntrypoint):
             if value is not None:
                 os.environ[key] = str(value)
 
-        from backend.main import app
-        from backend.poller import poll_once
+        # main.py and poller.py are sibling modules in the entrypoint
+        # directory, so import them without the "backend." package prefix.
+        from main import app
+        from poller import poll_once
 
         self.app = app
         self.poll_once = poll_once
