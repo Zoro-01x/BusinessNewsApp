@@ -326,6 +326,7 @@ async def get_stories(
                 LEFT JOIN story_industries si ON s.id = si.story_id
                 LEFT JOIN industries i ON si.industry_id = i.id
                 WHERE s.moderation_status = 'approved'
+                  AND trim(COALESCE(s.summary_60, '')) <> ''
                 GROUP BY s.id
             )
             SELECT id, headline, summary_60, source_url, source_name,
@@ -341,8 +342,8 @@ async def get_stories(
             WHERE duplicate_rank = 1
         """
         query = query.replace(
-            "WHERE s.moderation_status = 'approved'",
-            "WHERE s.moderation_status = 'approved'" + inner_where,
+            "WHERE s.moderation_status = 'approved'\n                  AND trim(COALESCE(s.summary_60, '')) <> ''",
+            "WHERE s.moderation_status = 'approved'\n                  AND trim(COALESCE(s.summary_60, '')) <> ''" + inner_where,
             1,
         )
         params: list = list(inner_params)
