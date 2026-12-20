@@ -1,0 +1,18 @@
+[project]
+name = "businessnews-cloudflare-api"
+version = "0.1.0"
+description = "Independent Cloudflare API and scheduled ingestion runtime for BusinessNewsApp"
+requires-python = ">=3.13"
+dependencies = [
+    "fastapi>=0.115.0",
+    "feedparser>=6.0.10",
+    "httpx>=0.25.0",
+    "requests>=2.31.0",
+    "pyyaml>=6.0",
+]
+
+[dependency-groups]
+dev = [
+    "workers-py",
+    "workers-runtime-sdk",
+]
