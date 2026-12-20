@@ -505,7 +505,7 @@ button, a, summary { -webkit-tap-highlight-color: transparent; }
 .bottom-tabs { display: none; }
 @media (max-width: 980px) {
   .app { display: block; min-height: 100dvh; }
-  .topbar { min-height: 66px; gap: 11px; padding: 0 16px; }
+  .topbar { min-height: 66px; gap: 11px; padding: 0 16px; background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
   .nav-toggle { display: inline-flex; }
   .sidenav {
     position: fixed;
