@@ -478,7 +478,7 @@ button, a, summary { -webkit-tap-highlight-color: transparent; }
 .preview-why, .preview-body, .preview-notes { padding-top: 17px; border-top: 1px solid var(--line); }
 .preview-why h3, .preview-body h3, .preview-notes h3 { margin: 0 0 8px; color: var(--ink-tertiary); font-size: 11px; font-weight: 760; letter-spacing: .12em; text-transform: uppercase; }
 .preview-why p, .preview-body div { margin: 0; color: var(--ink-secondary); font-size: 14px; line-height: 1.7; }
-.preview-foot { position: sticky; bottom: -1px; display: flex; flex-wrap: wrap; gap: 7px; margin: 0 -2px -2px; padding: 13px 0 0; border-top: 1px solid var(--line); background: var(--surface-raised); }
+.preview-foot { position: static; display: flex; flex-wrap: wrap; gap: 7px; margin: 0; padding: 13px 0 0; border-top: 1px solid var(--line); background: var(--surface-raised); }
 .preview-foot .btn { min-height: 44px; }
 .preview-notes ul { padding-left: 19px; color: var(--ink-secondary); }
 #noteForm { display: flex; gap: 8px; }
