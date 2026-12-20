@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from config import get_section
 from database import db_connection
-from ingestion import ensure_story_content, fetch_rss_feed, ingest_feed, prune_old_stories
+from ingestion import _auto_approve, ensure_story_content, fetch_rss_feed, ingest_feed, prune_old_stories
 from rss_taxonomy import TAXONOMY_VERSION, classify_rss
 from summarization import get_configured_summarizer, upsert_story_summary, validate_summary_word_count
 
@@ -128,10 +128,16 @@ def poll_once(job_id=None, run_maintenance: bool = True) -> None:
 
     try:
         with db_connection() as conn:
+            # Previously approved rows without summaries must leave the public
+            # feed until a real summary is generated.
+            conn.execute(
+                "UPDATE stories SET moderation_status = 'pending' "
+                "WHERE moderation_status = 'approved' AND (summary_60 IS NULL OR trim(summary_60) = '')"
+            )
             rows = conn.execute(
                 "SELECT id, headline, content, source_name FROM stories "
-                "WHERE moderation_status = 'approved' AND (summary_60 IS NULL OR summary_60 = '') "
-                "LIMIT 50"
+                "WHERE moderation_status = 'pending' AND (summary_60 IS NULL OR trim(summary_60) = '') "
+                "ORDER BY published_at DESC, id DESC LIMIT 50"
             ).fetchall()
         if not rows:
             return
@@ -151,12 +157,17 @@ def poll_once(job_id=None, run_maintenance: bool = True) -> None:
                 summary = validate_summary_word_count(
                     summ.summarize(headline, content, source_name),
                     max_words=summ.max_words,
+                    headline=headline,
                 )
-                # Empty = no sentence-boundary summary within the limit;
-                # leave summary_60 empty for a later retry instead of
-                # storing an empty article_summaries row every cycle.
+                # Empty means the publisher content is still insufficient.
+                # Keep the story pending and retry on a later maintenance pass.
                 if summary:
                     upsert_story_summary(conn, story_id, summary, summ)
+                    if _auto_approve():
+                        conn.execute(
+                            "UPDATE stories SET moderation_status = 'approved' WHERE id = ?",
+                            (story_id,),
+                        )
                     stored += 1
             conn.commit()
         _logger.info("[poller] summarized %d stories", stored)
