@@ -296,15 +296,15 @@ def extract_publisher_text(entry: Any) -> str:
         value = str(raw or "")
         if not value.strip():
             continue
-        value = re.sub(r"(?is)<(script|style)\\b[^>]*>.*?</\\1>", " ", value)
+        value = re.sub(r"(?is)<(script|style)\b[^>]*>.*?</\1>", " ", value)
         value = re.sub(r"(?s)<[^>]+>", " ", value)
         value = unescape(value)
-        value = re.sub(r"\\s+", " ", value).strip()
+        value = re.sub(r"\s+", " ", value).strip()
         key = value.casefold()
         if value and key not in seen:
             seen.add(key)
             pieces.append(value)
-    return "\\n\\n".join(pieces)[:MAX_CONTENT_LENGTH]
+    return "\n\n".join(pieces)[:MAX_CONTENT_LENGTH]
 
 
 def extract_article_text(url: str) -> Optional[str]:
