@@ -6,7 +6,7 @@ import { fmtIST } from "./lib/date.mjs";
 
 const API = localStorage.getItem("bn.api") ||
   "https://business-news-app.vercel.app";
-const PAGE_SIZE = 50; // feed batch size
+const PAGE_SIZE = 50; // feed batch size (50 stories per request)
 
 const state = {
   topic: null,
