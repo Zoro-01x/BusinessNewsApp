@@ -3,6 +3,7 @@
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 import hashlib
+from html import unescape
 from html.parser import HTMLParser
 import json
 import logging
@@ -269,6 +270,41 @@ def fetch_rss_feed(rss_url: str, timeout: Optional[int] = None) -> Optional[feed
     except Exception as exc:
         _logger.warning("Error fetching %s: %s", rss_url, exc)
         return None
+
+
+def extract_publisher_text(entry: Any) -> str:
+    """Collect all meaningful text already supplied in an RSS/Atom entry.
+
+    Feedparser exposes content:encoded as entry.content and common publisher
+    excerpts as summary/description. Keep the original wording, strip markup,
+    and de-duplicate repeated fields before summarisation.
+    """
+    candidates = []
+    for item in entry.get("content") or []:
+        if isinstance(item, dict):
+            candidates.append(item.get("value") or "")
+    for key in ("summary", "description", "subtitle"):
+        candidates.append(entry.get(key) or "")
+    for key in ("summary_detail", "description_detail"):
+        detail = entry.get(key) or {}
+        if isinstance(detail, dict):
+            candidates.append(detail.get("value") or "")
+
+    pieces = []
+    seen = set()
+    for raw in candidates:
+        value = str(raw or "")
+        if not value.strip():
+            continue
+        value = re.sub(r"(?is)<(script|style)\\b[^>]*>.*?</\\1>", " ", value)
+        value = re.sub(r"(?s)<[^>]+>", " ", value)
+        value = unescape(value)
+        value = re.sub(r"\\s+", " ", value).strip()
+        key = value.casefold()
+        if value and key not in seen:
+            seen.add(key)
+            pieces.append(value)
+    return "\\n\\n".join(pieces)[:MAX_CONTENT_LENGTH]
 
 
 def extract_article_text(url: str) -> Optional[str]:
@@ -636,7 +672,7 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, fee
                 try:
                     title = (entry.get("title") or "").strip()
                     link = (entry.get("link") or "").strip()
-                    description = (entry.get("summary") or entry.get("description") or "").strip()
+                    description = extract_publisher_text(entry)
                     published = parse_published_date(entry)
                     author = entry.get("author") or ""
 
@@ -679,16 +715,38 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, fee
                     classification = classify_rss(title, description)
                     image_url, image_source, image_fetched_at = resolve_story_image(entry, link, fetch_fallback=False)
 
-                    try:
-                        summary_text = (
-                            validate_summary_word_count(summarizer.summarize(title, description, source_name))
-                            if summarizer is not None else ""
-                        )
-                    except Exception:
-                        summary_text = ""
-                    # No headline-as-summary fallback: an empty summary_60
-                    # keeps the story eligible for the poller's later
-                    # summary backfill (WHERE summary_60 IS NULL OR '').
+                    article_content = description
+                    summary_text = ""
+                    if summarizer is not None and article_content:
+                        try:
+                            summary_text = validate_summary_word_count(
+                                summarizer.summarize(title, article_content, source_name),
+                                max_words=summarizer.max_words,
+                                headline=title,
+                            )
+                        except Exception as exc:
+                            _logger.warning("[ingest] summary from publisher feed failed for %s: %s", link, exc)
+
+                    # RSS feeds sometimes contain only a headline or a short teaser.
+                    # In that case, fetch the publisher article and summarise its text.
+                    if summarizer is not None and not summary_text:
+                        extracted = extract_article_text(link) or ""
+                        if extracted:
+                            article_content = extracted
+                            try:
+                                summary_text = validate_summary_word_count(
+                                    summarizer.summarize(title, article_content, source_name),
+                                    max_words=summarizer.max_words,
+                                    headline=title,
+                                )
+                            except Exception as exc:
+                                _logger.warning("[ingest] article summary failed for %s: %s", link, exc)
+
+                    # Never publish a story without a validated summary. Keep it
+                    # pending so the poller can retry when publisher content becomes available.
+                    story_status = "approved" if _auto_approve() and summary_text else "pending"
+                    if not summary_text:
+                        article_content = ""
 
                     cursor.execute(
                         """INSERT INTO stories
@@ -696,10 +754,10 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, fee
                             published_at, content, image_url, image_source, image_fetched_at,
                             moderation_status, is_breaking, rss_category_slug, rss_subcategory_slug,
                             rss_taxonomy_version)
-                           VALUES (?, ?, '', ?, ?, ?, ?, '', ?, ?, ?, ?, 0, ?, ?, ?) RETURNING id""",
+                           VALUES (?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?) RETURNING id""",
                         (
                             title, summary_text, link, source_name, author, published,
-                            image_url, image_source, image_fetched_at, moderation_status,
+                            article_content, image_url, image_source, image_fetched_at, story_status,
                             classification["category_slug"], classification["subcategory_slug"],
                             TAXONOMY_VERSION,
                         ),
