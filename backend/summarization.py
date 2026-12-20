@@ -116,8 +116,7 @@ class MockSummarizer:
         sentences = [s for s in self._split_sentences(text) if not self._is_junk(s)]
 
         if not sentences:
-            fallback = self._clean(headline).rstrip(".")
-            return f"{fallback}." if fallback else "Summary unavailable."
+            return ""
 
         scored = sorted(
             ((self._score(s, i, headline), i, s) for i, s in enumerate(sentences)),
@@ -147,8 +146,7 @@ class MockSummarizer:
             summary = " ".join(kept)
 
         if not summary:
-            fallback = self._clean(headline).rstrip(".")
-            return f"{fallback}." if fallback else "Summary unavailable."
+            return ""
 
         if not summary.endswith((".", "!", "?")):
             summary = summary.rsplit(" ", 1)[0] + "."
@@ -278,16 +276,26 @@ def upsert_story_summary(conn, story_id: int, summary: str, summarizer) -> None:
     )
 
 
-def validate_summary_word_count(summary: str, max_words: int = SUMMARY_MAX_WORDS) -> str:
-    """Trim summary to max_words at a complete-sentence boundary.
+def validate_summary_word_count(
+    summary: str,
+    max_words: int = SUMMARY_MAX_WORDS,
+    headline: Optional[str] = None,
+) -> str:
+    """Validate a real summary and enforce the strict word limit.
 
-    Returns "" when no sentence ends within the limit, so callers can
-    retry later instead of storing a cut-off sentence made to look
-    complete with an added full stop.
+    Empty output, model error text, and headline-only output are rejected.
+    Long output is trimmed only at a complete-sentence boundary.
     """
-    if not summary:
+    cleaned = " ".join(str(summary or "").split()).strip()
+    if not cleaned:
         return ""
-    words = summary.split()
+    if cleaned.lower().startswith(("summarization error:", "summary unavailable")):
+        return ""
+    if headline:
+        normalize = lambda value: re.sub(r"[^a-z0-9]+", "", value.lower())
+        if normalize(cleaned.rstrip(".!?")) == normalize(headline.rstrip(".!?")):
+            return ""
+    words = cleaned.split()
     if len(words) <= max_words:
         return summary
     cut = 0
