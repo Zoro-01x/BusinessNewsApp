@@ -307,8 +307,44 @@ def extract_publisher_text(entry: Any) -> str:
     return "\n\n".join(pieces)[:MAX_CONTENT_LENGTH]
 
 
+class _ArticleTextParser(HTMLParser):
+    """Small dependency-free fallback for article pages without Trafilatura."""
+
+    SKIP_TAGS = {"script", "style", "nav", "header", "footer", "aside", "form", "noscript"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.skip_depth = 0
+        self.in_paragraph = False
+        self.current = []
+        self.paragraphs = []
+
+    def handle_starttag(self, tag, attrs):
+        tag = tag.lower()
+        if tag in self.SKIP_TAGS:
+            self.skip_depth += 1
+        elif not self.skip_depth and tag == "p":
+            self.in_paragraph = True
+            self.current = []
+
+    def handle_endtag(self, tag):
+        tag = tag.lower()
+        if tag in self.SKIP_TAGS and self.skip_depth:
+            self.skip_depth -= 1
+        elif not self.skip_depth and tag == "p" and self.in_paragraph:
+            paragraph = re.sub(r"\\s+", " ", " ".join(self.current)).strip()
+            if len(paragraph) >= 30:
+                self.paragraphs.append(paragraph)
+            self.in_paragraph = False
+            self.current = []
+
+    def handle_data(self, data):
+        if not self.skip_depth and self.in_paragraph and data.strip():
+            self.current.append(data.strip())
+
+
 def extract_article_text(url: str) -> Optional[str]:
-    """Extract readable full article text, without making ingestion depend on it."""
+    """Extract article text, preferring Trafilatura with a pure-Python fallback."""
     if not url:
         return None
     try:
@@ -319,13 +355,18 @@ def extract_article_text(url: str) -> Optional[str]:
             allow_redirects=True,
         )
         response.raise_for_status()
-        from trafilatura import extract
+        try:
+            from trafilatura import extract
 
-        extracted = extract(response.text, url=response.url or url)
-        if extracted:
+            extracted = extract(response.text, url=response.url or url)
+        except ImportError:
+            parser = _ArticleTextParser()
+            parser.feed(response.text)
+            extracted = "\\n\\n".join(parser.paragraphs)
+        if extracted and extracted.strip():
             return extracted.strip()[:MAX_CONTENT_LENGTH]
-    except Exception:
-        return None
+    except Exception as exc:
+        _logger.debug("Article extraction failed for %s: %s", url, exc)
     return None
 
 
