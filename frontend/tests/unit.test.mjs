@@ -1956,7 +1956,7 @@ ok("editorial redesign stylesheet is loaded and included in the service-worker s
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
   assert.match(html, /\/assets\/redesign\.css\?v=2/);
   assert.match(html, /class="feed-deck"/);
-  assert.match(sw, /bn-shell-v11/);
+  assert.match(sw, /bn-shell-v12/);
   assert.match(sw, /\/assets\/redesign\.css\?v=2/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
   assert.match(css, /@media \(prefers-reduced-transparency: reduce\)/);
