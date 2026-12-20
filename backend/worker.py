@@ -25,18 +25,18 @@ class Default(WorkerEntrypoint):
             if value is not None:
                 os.environ[key] = str(value)
 
-        # main.py and poller.py are sibling modules in the entrypoint
-        # directory, so import them without the "backend." package prefix.
+        # Import only the API during cold start. The poller pulls in thread-pool
+        # modules that Workers do not support and are not needed for fetches.
         from main import app
-        from poller import poll_once
 
         self.app = app
-        self.poll_once = poll_once
 
     async def fetch(self, request):
         return await asgi.fetch(self.app, request, self.env)
 
     async def scheduled(self, controller, env, ctx):
-        # No Python thread pool in Workers. Keep feed requests sequential;
-        # summary generation is part of ingestion and maintenance retries.
-        self.poll_once(concurrent_fetch=False)
+        # Import the scheduled work only when a cron invocation actually runs.
+        # Python threads remain disabled; feed requests run sequentially.
+        from poller import poll_once
+
+        poll_once(concurrent_fetch=False)
