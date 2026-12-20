@@ -4,7 +4,7 @@
 import { fmtIST } from "./lib/date.mjs";
 
 const API = localStorage.getItem("bn.api") ||
-  ((location.protocol === "http:" || location.protocol === "https:") ? location.origin : "https://business-news-app.vercel.app");
+  "https://business-news-app.vercel.app";
 const PAGE_SIZE = 50;
 
 const state = {
