@@ -15,7 +15,6 @@ sys.path.insert(0, os.path.dirname(__file__))
 
 from config import FRONTEND_DIR, get_section
 from database import init_app_db
-from poller import start_poller_thread
 from routers import analysis, ingestion, moderation, stories, system
 from routers.stories import story_sort_datetime  # re-exported for callers/tests
 
@@ -23,18 +22,17 @@ from routers.stories import story_sort_datetime  # re-exported for callers/tests
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Initialize database on startup and manage background news polling."""
-    # Vercel: api/index.py copies a pre-initialized DB to /tmp and sets
-    # BUSINESSNEWS_SKIP_INIT=1 — skipping seed/backfill keeps cold starts lean.
-    # Turso mode also skips init: the hosted DB is already seeded/migrated.
     if os.environ.get("BUSINESSNEWS_SKIP_INIT") != "1" and not os.environ.get("BUSINESSNEWS_DB", "").strip().lower() == "turso":
         init_app_db()
-    # Skip background poller on serverless (data is ephemeral per cold start;
-    # the pre-populated DB is copied to /tmp on each start by api/index.py).
     stop_event = None
     if (
         os.environ.get("VERCEL") != "1"
         and os.environ.get("BUSINESSNEWS_DISABLE_POLLER") != "1"
     ):
+        # Keep the poller (and its thread-pool dependencies) out of serverless
+        # Worker cold-start imports. It is only needed for a local long-running API.
+        from poller import start_poller_thread
+
         _, stop_event = start_poller_thread()
     try:
         yield
@@ -62,13 +60,7 @@ app.add_middleware(
 
 @app.middleware("http")
 async def require_admin_token(request: Request, call_next):
-    """Write/moderation endpoints need X-Admin-Token == $ADMIN_TOKEN.
-
-    The deployed site is public: without this, anyone could add RSS
-    sources, trigger ingests, or approve/reject moderated stories.
-    Fail-closed: when ADMIN_TOKEN is unset every protected route is 401
-    (the public frontend only uses GETs, so readers are unaffected).
-    """
+    """Write/moderation endpoints need X-Admin-Token == $ADMIN_TOKEN."""
     path = request.url.path
     protected = (
         request.method not in ("GET", "HEAD", "OPTIONS")
@@ -83,13 +75,10 @@ async def require_admin_token(request: Request, call_next):
         return JSONResponse({"detail": "admin token required"}, status_code=401)
     return await call_next(request)
 
+
 @app.middleware("http")
 async def cache_get_responses(request: Request, call_next):
-    """Cache headers + ETag conditional GETs for public read endpoints.
-
-    Financial alerts are explicitly no-store so critical alerts never wait
-    behind a general-news cache.
-    """
+    """Cache headers + ETag conditional GETs for public read endpoints."""
     response = await call_next(request)
     if request.method != "GET":
         return response
