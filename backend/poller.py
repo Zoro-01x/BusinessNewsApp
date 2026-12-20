@@ -71,7 +71,7 @@ def backfill_missing_content(limit: int = 50) -> int:
     return filled
 
 
-def poll_once(job_id=None, run_maintenance: bool = True) -> None:
+def poll_once(job_id=None, run_maintenance: bool = True, concurrent_fetch: bool = True) -> None:
     """Ingest enabled sources; optionally run slower content/summary maintenance."""
     try:
         with db_connection() as conn:
@@ -87,7 +87,7 @@ def poll_once(job_id=None, run_maintenance: bool = True) -> None:
     # Fetch publisher feeds concurrently, then write stories serially. This keeps
     # slow publishers from holding up every source behind them.
     fetched = {}
-    if sources:
+    if sources and concurrent_fetch:
         workers = min(8, len(sources))
         with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="rss-fetch") as pool:
             futures = {pool.submit(fetch_rss_feed, source["rss_url"], 8): source for source in sources}
@@ -98,6 +98,14 @@ def poll_once(job_id=None, run_maintenance: bool = True) -> None:
                 except Exception as exc:
                     _logger.warning("[poller] %s fetch failed: %s", source["name"], exc)
                     fetched[source["id"]] = None
+    elif sources:
+        # Cloudflare Python Workers do not provide Python worker threads.
+        for source in sources:
+            try:
+                fetched[source["id"]] = fetch_rss_feed(source["rss_url"], 8)
+            except Exception as exc:
+                _logger.warning("[poller] %s fetch failed: %s", source["name"], exc)
+                fetched[source["id"]] = None
 
     for source in sources:
         try:
