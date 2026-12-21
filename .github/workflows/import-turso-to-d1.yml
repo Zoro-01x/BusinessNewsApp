@@ -2,6 +2,12 @@ name: Import Turso export into D1
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - migration/turso-to-cloudflare-d1
+    paths:
+      - .github/workflows/import-turso-to-d1.yml
+      - scripts/build_d1_import.py
 
 permissions:
   contents: read
