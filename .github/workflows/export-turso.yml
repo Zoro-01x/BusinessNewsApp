@@ -7,6 +7,7 @@ on:
       - migration/turso-to-cloudflare-d1
     paths:
       - .github/workflows/export-turso.yml
+      - scripts/export_turso.py
 
 permissions:
   contents: read
@@ -24,8 +25,8 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install export client
-        run: python -m pip install --disable-pip-version-check libsql-client
+      - name: Install HTTP client
+        run: python -m pip install --disable-pip-version-check httpx
 
       - name: Export schema and table data
         env:
