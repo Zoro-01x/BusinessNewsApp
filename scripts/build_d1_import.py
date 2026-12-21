@@ -28,15 +28,15 @@ order = [
  "categories", "industries", "impact_dimensions", "sources",
  "stories", "article_summaries", "analyses", "financial_events",
  "ingestion_jobs", "ingestion_runs", "story_categories",
- "story_impact_tags", "story_industries", "story_dedup"
+ "story_impact_tags", "story_industries", "story_dedup",
+ "analyses", "article_summaries"
 ]
 lines = [
  "-- BusinessNewsApp Turso to Cloudflare D1 import",
- "PRAGMA foreign_keys=OFF;",
 ]
 for item in tables:
     lines.append(item["sql"].rstrip(";") + ";")
-for name in order:
+for name in order + [x["name"] for x in manifest["tables"] if x["name"] not in order]:
     meta = data.get(name)
     if not meta: continue
     cols = meta["columns"]
@@ -49,7 +49,6 @@ for name in order:
 for item in indexes + triggers + views:
     if item.get("sql"):
         lines.append(item["sql"].rstrip(";") + ";")
-lines.append("PRAGMA foreign_keys=ON;")
 out = pathlib.Path("businessnews-d1-import.sql")
 out.write_text("\n".join(lines) + "\n", encoding="utf-8")
 print(f"Generated {out.name}: {out.stat().st_size} bytes")
