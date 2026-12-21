@@ -1,0 +1,64 @@
+name: Import Turso export into D1
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - migration/turso-to-cloudflare-d1
+    paths:
+      - .github/workflows/import-turso-to-d1.yml
+      - scripts/build_d1_import.py
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out migration branch
+        uses: actions/checkout@v4
+
+      - name: Download verified Turso export
+        uses: actions/download-artifact@v4
+        with:
+          name: turso-export
+          run-id: 50744637070
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          path: turso-export
+
+      - name: Build D1 SQL import
+        run: python3 scripts/build_d1_import.py turso-export
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Import into Cloudflare D1
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "Missing CLOUDFLARE_API_TOKEN repository secret."
+            exit 1
+          fi
+          cat > /tmp/wrangler-d1.toml <<'EOF'
+          name = "businessnews-d1-import"
+          compatibility_date = "2026-12-20"
+          account_id = "c80ca8d6c89652fe37d38938858a1b63"
+          [[d1_databases]]
+          binding = "DB"
+          database_name = "businessnews"
+          database_id = "89df551d-699d-4686-a166-74705de5579b"
+          EOF
+          npx --yes wrangler@latest d1 execute businessnews --remote --file=businessnews-d1-import.sql --config=/tmp/wrangler-d1.toml
+
+      - name: Verify imported table counts
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          npx --yes wrangler@latest d1 execute businessnews --remote --command "SELECT 'stories' AS table_name, COUNT(*) AS rows FROM stories UNION ALL SELECT 'sources', COUNT(*) FROM sources UNION ALL SELECT 'ingestion_runs', COUNT(*) FROM ingestion_runs UNION ALL SELECT 'financial_events', COUNT(*) FROM financial_events;" --config=/tmp/wrangler-d1.toml
