@@ -2,6 +2,11 @@ name: Export Turso database
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - migration/turso-to-cloudflare-d1
+    paths:
+      - .github/workflows/export-turso.yml
 
 permissions:
   contents: read
