@@ -18,7 +18,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:wght@400;500;600;700&family=Roboto:wght@300;400;500;700&display=swap">
 <link rel="stylesheet" href="/assets/styles.css?v=15">
-<link rel="stylesheet" href="/assets/redesign.css?v=8">
+<link rel="stylesheet" href="/assets/redesign.css?v=9">
 <script>
 /* Runs before first paint so the saved theme never flashes. */
 (function () {
@@ -318,16 +318,24 @@ if (new URLSearchParams(location.search).get("debug") === "1") {
   setInterval(() => {
     const nav = document.getElementById("sidenav");
     const topics = document.getElementById("topicList");
+    const topicButton = topics && topics.querySelector(".topic-btn");
+    const navBackdrop = document.getElementById("navBackdrop");
     const filters = document.getElementById("filters");
     const fbody = document.getElementById("filtersBody");
+    const filtersBackdrop = document.getElementById("filtersBackdrop");
     const sheet = document.querySelector(".sheet-scroll");
+    const navRect = nav && nav.getBoundingClientRect();
     const css = document.querySelector('link[href*="redesign.css"]');
     panel.textContent = [
       "viewport " + innerWidth + "x" + innerHeight + " theme " + document.documentElement.dataset.theme,
       "css " + (css ? css.getAttribute("href") : "missing"),
       "nav data-open=" + (nav && nav.dataset.open) + " display=" + cs(nav,"display") + " bg=" + cs(nav,"backgroundColor") + " overflow=" + cs(nav,"overflow"),
+      "nav rect height=" + (navRect ? Math.round(navRect.height) : "missing") + " opacity=" + cs(nav,"opacity"),
       "topics client/scroll " + dims(topics) + " overflowY=" + cs(topics,"overflowY") + " scrollTop=" + (topics && topics.scrollTop),
+      "topic-btn color=" + cs(topicButton,"color"),
+      "navBackdrop hidden=" + (navBackdrop ? navBackdrop.hidden : "missing") + " z-index=" + cs(navBackdrop,"zIndex"),
       "filters open=" + (filters && filters.open) + " bodyBg=" + cs(fbody,"backgroundColor") + " bodyDisplay=" + cs(fbody,"display"),
+      "filtersBackdrop hidden=" + (filtersBackdrop ? filtersBackdrop.hidden : "missing") + " z-index=" + cs(filtersBackdrop,"zIndex"),
       "sheet client/scroll " + dims(sheet) + " overflowY=" + cs(sheet,"overflowY") + " scrollTop=" + (sheet && sheet.scrollTop)
     ].join("\n");
   }, 500);
