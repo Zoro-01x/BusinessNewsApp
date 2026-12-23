@@ -4,6 +4,7 @@ function isAllowed(path) {
   return path === "/stories" ||
     path.startsWith("/stories/") ||
     path === "/categories" ||
+    path === "/sources" ||
     path === "/industries" ||
     path === "/impact-dimensions" ||
     path === "/financial-events" ||
@@ -15,7 +16,7 @@ function isAllowed(path) {
 
 function isApiLike(path) {
   return path === "/stories" || path.startsWith("/stories/") ||
-    ["/categories", "/industries", "/impact-dimensions", "/financial-events",
+    ["/categories", "/sources", "/industries", "/impact-dimensions", "/financial-events",
      "/ops/status", "/health", "/stats", "/ingest"].includes(path) ||
     path.startsWith("/api/") || path === "/moderation" ||
     path.startsWith("/moderation/") || path === "/summarize" ||
