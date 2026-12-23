@@ -308,5 +308,30 @@
 </nav>
 
 <script type="module" src="/assets/app.js?v=11"></script>
+<script>
+if (new URLSearchParams(location.search).get("debug") === "1") {
+  const panel = document.createElement("pre");
+  panel.style.cssText = "position:fixed;left:8px;right:8px;bottom:8px;z-index:9999;background:#000;color:#0f0;font:11px/1.5 monospace;padding:10px;border:1px solid #0f0;border-radius:8px;white-space:pre-wrap;pointer-events:none;max-height:45dvh;overflow:hidden";
+  document.body.appendChild(panel);
+  const cs = (el, p) => el ? getComputedStyle(el)[p] : "missing";
+  const dims = (el) => el ? el.clientHeight + "/" + el.scrollHeight : "missing";
+  setInterval(() => {
+    const nav = document.getElementById("sidenav");
+    const topics = document.getElementById("topicList");
+    const filters = document.getElementById("filters");
+    const fbody = document.getElementById("filtersBody");
+    const sheet = document.querySelector(".sheet-scroll");
+    const css = document.querySelector('link[href*="redesign.css"]');
+    panel.textContent = [
+      "viewport " + innerWidth + "x" + innerHeight + " theme " + document.documentElement.dataset.theme,
+      "css " + (css ? css.getAttribute("href") : "missing"),
+      "nav data-open=" + (nav && nav.dataset.open) + " display=" + cs(nav,"display") + " bg=" + cs(nav,"backgroundColor") + " overflow=" + cs(nav,"overflow"),
+      "topics client/scroll " + dims(topics) + " overflowY=" + cs(topics,"overflowY") + " scrollTop=" + (topics && topics.scrollTop),
+      "filters open=" + (filters && filters.open) + " bodyBg=" + cs(fbody,"backgroundColor") + " bodyDisplay=" + cs(fbody,"display"),
+      "sheet client/scroll " + dims(sheet) + " overflowY=" + cs(sheet,"overflowY") + " scrollTop=" + (sheet && sheet.scrollTop)
+    ].join("\n");
+  }, 500);
+}
+</script>
 </body>
 </html>
