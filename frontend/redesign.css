@@ -1015,6 +1015,10 @@ body {
     border-color: #505056;
   }
 
+  .sidenav .rail-actions {
+    margin-top: auto;
+  }
+
   .sidenav .rail-actions,
   .sidenav .rail-links {
     flex: 0 0 auto;
@@ -1095,7 +1099,14 @@ body {
     z-index: 82;
   }
 
+  body:has(.sidenav[data-open="true"]),
+  body:has(.filters[open]) {
+    overflow: hidden;
+  }
+
   .sidenav[data-open="true"] {
+    overscroll-behavior: contain;
+    touch-action: pan-y;
     top: 66px;
     bottom: 0;
     height: calc(100dvh - 66px);
@@ -1120,6 +1131,8 @@ body {
     z-index: 1000 !important;
   }
   .topbar-actions .filters-body {
+    overscroll-behavior: contain;
+    touch-action: pan-y;
     z-index: 1001 !important;
     opacity: 1 !important;
     filter: none !important;
