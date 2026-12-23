@@ -1094,4 +1094,24 @@ body {
   .bottom-tabs {
     z-index: 82;
   }
+
+  .sidenav[data-open="true"] {
+    top: 66px;
+    bottom: 0;
+    height: auto;
+    max-height: none;
+    background: #2c2c2e;
+  }
+  .sidenav[data-open="true"] .topic-list {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+  body:has(.filters[open]) .sidenav,
+  body:has(.filters[open]) .nav-backdrop {
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .topbar-actions .filters-body {
+    background: #2c2c2e !important;
+  }
 }
