@@ -965,3 +965,134 @@ body {
     --brand-soft: #30343a;
   }
 }
+
+
+/* Wordds mobile drawer and filter-sheet contrast + independent scrolling */
+@media (max-width: 980px) {
+  .sidenav {
+    display: flex;
+    flex-direction: column;
+    max-height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+    z-index: 91;
+    background: #1c1c1e;
+    color: #f5f5f7;
+    border-top: 1px solid #3a3a3c;
+    border-right: 1px solid #48484a;
+  }
+
+  .sidenav .rail-head {
+    flex: 0 0 auto;
+    color: #f5f5f7;
+  }
+
+  .sidenav .rail-heading {
+    color: #b0b0b5;
+  }
+
+  .sidenav .rail-close {
+    color: #f5f5f7;
+  }
+
+  .sidenav .topic-list {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    align-content: start;
+    padding-bottom: 24px;
+    scrollbar-width: thin;
+    scrollbar-color: #55555a transparent;
+  }
+
+  .sidenav .topic-btn,
+  .sidenav .topic-btn .topic-count {
+    color: #f2f2f4;
+  }
+
+  .sidenav .topic-btn:hover,
+  .sidenav .topic-btn[aria-current="true"] {
+    color: #fff;
+    background: #303034;
+    border-color: #505056;
+  }
+
+  .sidenav .rail-actions,
+  .sidenav .rail-links {
+    flex: 0 0 auto;
+    border-color: #414145;
+  }
+
+  .sidenav .rail-btn,
+  .sidenav .rail-link {
+    color: #e5e5e8;
+    background: transparent;
+    border-color: #48484d;
+  }
+
+  .sidenav .rail-btn:hover,
+  .sidenav .rail-link:hover {
+    color: #fff;
+    background: #303034;
+  }
+
+  .filters-body {
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    z-index: 92;
+    padding-bottom: calc(24px + env(safe-area-inset-bottom));
+    background: #1c1c1e;
+    color: #f5f5f7;
+    border-color: #48484a;
+    border-bottom: 0;
+    scrollbar-width: thin;
+    scrollbar-color: #55555a transparent;
+  }
+
+  .filters-body .filter-panel-head h3,
+  .filters-body .filter-group legend {
+    color: #f5f5f7;
+  }
+
+  .filters-body .filter-panel-eyebrow {
+    color: #b0b0b5;
+  }
+
+  .filters-body .filter-group {
+    color: #f5f5f7;
+  }
+
+  .filters-body .chip {
+    color: #f2f2f4;
+    background: #28282c;
+    border-color: #48484d;
+  }
+
+  .filters-body .chip:hover,
+  .filters-body .chip[aria-pressed="true"] {
+    color: #fff;
+    background: #38383e;
+    border-color: #77777f;
+  }
+
+  .filters-body .filter-reset {
+    color: #f2f2f4;
+  }
+
+  .filters-body .filter-actions {
+    border-color: #414145;
+  }
+
+  .nav-backdrop,
+  .filters-backdrop:not([hidden]) {
+    background: rgba(0, 0, 0, .68);
+  }
+
+  .bottom-tabs {
+    z-index: 82;
+  }
+}
