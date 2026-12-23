@@ -1,4 +1,4 @@
-const API_ORIGIN = "https://businessnews-api-preview.workers.dev";
+const API_ORIGIN = "https://business-news-app.vercel.app";
 
 function isAllowed(path) {
   return path === "/stories" ||
