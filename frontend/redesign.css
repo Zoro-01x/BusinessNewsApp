@@ -635,3 +635,11 @@ button, a, summary { -webkit-tap-highlight-color: transparent; }
   .card, .search input, .filters-toggle, #themeToggle, .chip, .btn { border: 1px solid ButtonText; }
   .topic-btn[aria-current="true"], .chip[aria-pressed="true"] { outline: 2px solid Highlight; }
 }
+
+/* Feed positioning line */
+.feed-positioning {
+  margin: 8px 0 0;
+  color: var(--ink-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}
