@@ -39,9 +39,9 @@ let facetsPromise = null;
 
 const el = { main: document.getElementById("main") };
 [
-  "navToggle", "sidenav", "navBackdrop", "searchForm", "searchInput", "searchClear", "searchCancel", "feedFreshness", "filtersBackdrop", "topbar",
+  "navToggle", "sidenav", "navBackdrop", "searchForm", "searchInput", "searchClear", "searchCancel", "feedFreshness", "topbar",
   "themeToggle", "topicList", "unreadToggle", "savedToggle", "notesToggle",
-  "financialToggle", "opsToggle", "feedbackToggle", "feedHeading", "status",
+  "financialToggle", "opsToggle", "feedbackToggle", "feedHeading", "status", "filtersToggle",
   "feed", "feedEnd", "loadMore", "feedFoot", "feedTools", "toolbarControls", "filters", "filtersBody", "filtersClear", "filterClose", "filterCount",
   "industryList", "sourceList", "dateRangeList", "sortNewest", "sortOldest",
   "notesView", "notesHeading", "notesList",
@@ -662,72 +662,105 @@ function applyTheme(t) {
   el.themeToggle.setAttribute("aria-label", dark ? "Switch to light theme" : "Switch to dark theme");
   try { localStorage.setItem("bn.theme", t); } catch { /* ignore */ }
 }
-function setNav(open) {
-  el.sidenav.dataset.open = String(open);
-  el.navToggle.setAttribute("aria-expanded", String(open));
-  el.navToggle.setAttribute("aria-label", open ? "Close topics menu" : "Open topics menu");
-  el.navBackdrop.hidden = !open;
-  document.body.style.overflow = open ? "hidden" : "";
-  syncBottomTabs();
+let activeSurface = null;
+let lockedScrollX = 0;
+let lockedScrollY = 0;
+let savedBodyStyle = null;
+let pageScrollLocked = false;
+
+function sheetIsModal() { return window.innerWidth < 768; }
+
+function lockPageScroll() {
+  if (pageScrollLocked) return;
+  lockedScrollX = window.scrollX;
+  lockedScrollY = window.scrollY;
+  savedBodyStyle = document.body.getAttribute("style");
+  pageScrollLocked = true;
+  document.body.style.position = "fixed";
+  document.body.style.top = (-lockedScrollY) + "px";
+  document.body.style.left = "0";
+  document.body.style.right = "0";
+  document.body.style.width = "100%";
+  document.body.style.overflow = "hidden";
 }
+
+function unlockPageScroll() {
+  if (!pageScrollLocked) return;
+  const restoreStyle = savedBodyStyle;
+  savedBodyStyle = null;
+  pageScrollLocked = false;
+  if (restoreStyle === null) document.body.removeAttribute("style");
+  else document.body.setAttribute("style", restoreStyle);
+  window.scrollTo(lockedScrollX, lockedScrollY);
+}
+
+function syncSurfaceState() {
+  const mobile = sheetIsModal();
+  const menuOpen = activeSurface === "menu";
+  const filtersOpen = activeSurface === "filters";
+  el.sidenav.dataset.open = String(menuOpen);
+  el.navToggle.setAttribute("aria-expanded", String(menuOpen));
+  el.navToggle.setAttribute("aria-label", menuOpen ? "Close topics menu" : "Open topics menu");
+  el.filters.classList.toggle("is-open", filtersOpen);
+  el.filtersToggle.setAttribute("aria-expanded", String(filtersOpen));
+  el.navBackdrop.hidden = !(menuOpen || (filtersOpen && mobile));
+  if (activeSurface && mobile) lockPageScroll();
+  else unlockPageScroll();
+  if (filtersOpen && mobile) {
+    el.filtersBody.setAttribute("role", "dialog");
+    el.filtersBody.setAttribute("aria-modal", "true");
+  } else {
+    el.filtersBody.removeAttribute("role");
+    el.filtersBody.removeAttribute("aria-modal");
+  }
+}
+
+function setActiveSurface(surface, { restoreFocus = false } = {}) {
+  const previous = activeSurface;
+  activeSurface = surface;
+  syncSurfaceState();
+  syncBottomTabs();
+  if (surface === "filters" && sheetIsModal()) el.filterClose.focus();
+  else if (surface === null && restoreFocus) {
+    (previous === "filters" ? el.filtersToggle : el.navToggle).focus();
+  }
+}
+
 function syncBottomTabs() {
   if (!el.bottomTabs) return;
   const activeTab = state.view === "notes" ? null : state.savedOnly ? "saved" : "feed";
   el.bottomTabs.querySelectorAll(".tab-btn").forEach((tab) => {
     const active = tab.dataset.tab === activeTab ||
-      (tab.dataset.tab === "menu" && el.navToggle.getAttribute("aria-expanded") === "true") ||
+      (tab.dataset.tab === "menu" && activeSurface === "menu") ||
       (tab.dataset.tab === "search" && document.activeElement === el.searchInput);
     tab.setAttribute("aria-pressed", String(active));
   });
 }
-window.addEventListener("resize", () => {
-  document.body.style.overflow = el.navToggle.getAttribute("aria-expanded") === "true" ? "hidden" : "";
-});
 
 /* ---------- events ---------- */
 
-el.navToggle.addEventListener("click", () => setNav(el.navToggle.getAttribute("aria-expanded") !== "true"));
-el.navBackdrop.addEventListener("click", () => setNav(false));
-if (el.railClose) el.railClose.addEventListener("click", () => { setNav(false); el.navToggle.focus(); });
+el.navToggle.addEventListener("click", () => setActiveSurface(activeSurface === "menu" ? null : "menu"));
+el.navBackdrop.addEventListener("click", () => setActiveSurface(null, { restoreFocus: true }));
+if (el.railClose) el.railClose.addEventListener("click", () => setActiveSurface(null, { restoreFocus: true }));
+el.filtersToggle.addEventListener("click", () => setActiveSurface(activeSurface === "filters" ? null : "filters"));
+el.filterClose.addEventListener("click", () => setActiveSurface(null, { restoreFocus: true }));
 el.themeToggle.addEventListener("click", () =>
   applyTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark"));
-function sheetIsModal() { return window.innerWidth < 768; }
-function syncSheetHost() {
-  document.body.classList.toggle("sheet-open", el.filters.open && sheetIsModal());
-}
-el.filters.addEventListener("toggle", () => {
-  el.filtersBackdrop.hidden = !el.filters.open || window.innerWidth >= 768;
-  syncSheetHost();
-  const sheet = el.filtersBody;
-  if (el.filters.open && sheetIsModal()) {
-    /* Modal on phones: name it a dialog for screen readers, park focus on Close. */
-    sheet.setAttribute("role", "dialog");
-    sheet.setAttribute("aria-modal", "true");
-    el.filterClose.focus();
-  } else {
-    sheet.removeAttribute("role");
-    sheet.removeAttribute("aria-modal");
-  }
-});
-el.filtersBackdrop.addEventListener("click", () => { el.filters.open = false; });
-el.filterClose.addEventListener("click", () => { el.filters.open = false; el.filters.querySelector("summary")?.focus(); });
+
 document.addEventListener("pointerdown", (event) => {
-  if (el.filters.open && window.innerWidth >= 768 && !el.filters.contains(event.target)) {
-    el.filters.open = false;
+  if (activeSurface === "filters" && window.innerWidth >= 768 && !el.filters.contains(event.target)) {
+    setActiveSurface(null);
   }
-});
-document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && el.filters.open) { el.filters.open = false; el.filters.querySelector("summary")?.focus(); }
 });
 window.addEventListener("resize", () => {
-  if (el.filters.open) el.filtersBackdrop.hidden = window.innerWidth >= 768;
-  syncSheetHost();
+  syncSurfaceState();
+  syncBottomTabs();
   if (el.topbar.classList.contains("search-open")) setSearchOpen(true);
 });
 
 /* Modal sheet on phones: Tab cycles inside the sheet, nowhere else. */
 document.addEventListener("keydown", (event) => {
-  if (event.key !== "Tab" || !el.filters.open || !sheetIsModal()) return;
+  if (event.key !== "Tab" || activeSurface !== "filters" || !sheetIsModal()) return;
   const sheet = el.filtersBody;
   const nodes = [...sheet.querySelectorAll("summary, button, [href], input, [tabindex]:not([tabindex='-1'])")]
     .filter((n) => !n.disabled && n.getClientRects().length);
@@ -739,38 +772,7 @@ document.addEventListener("keydown", (event) => {
   else if (!event.shiftKey && active === last) { event.preventDefault(); first.focus(); }
 });
 
-/* Drag the grabber down to dismiss the sheet. */
-(function sheetDrag() {
-  const grab = el.filters.querySelector(".sheet-grabber");
-  if (!grab || !el.filtersBody) return;
-  let startY = null;
-  grab.addEventListener("pointerdown", (e) => {
-    if (!el.filters.open || !sheetIsModal()) return;
-    startY = e.clientY;
-    grab.setPointerCapture(e.pointerId);
-    el.filtersBody.style.transition = "none";
-  });
-  grab.addEventListener("pointermove", (e) => {
-    if (startY === null) return;
-    const dy = Math.max(0, e.clientY - startY);
-    el.filtersBody.style.transform = "translateY(" + dy + "px)";
-  });
-  const endDrag = (e) => {
-    if (startY === null) return;
-    const dy = Math.max(0, e.clientY - startY);
-    startY = null;
-    el.filtersBody.style.transition = "";
-    el.filtersBody.style.transform = "";
-    if (dy > 80) el.filters.open = false;
-  };
-  grab.addEventListener("pointerup", endDrag);
-  grab.addEventListener("pointercancel", () => {
-    startY = null;
-    el.filtersBody.style.transition = "";
-    el.filtersBody.style.transform = "";
-  });
-})();
-
+/* Native scrolling; dismiss with Close, Escape or the shared backdrop. */
 el.topicList.addEventListener("click", (e) => {
   const btn = e.target.closest(".topic-btn");
   if (!btn) return;
@@ -784,7 +786,7 @@ el.topicList.addEventListener("click", (e) => {
     b.setAttribute("aria-current", String((b.dataset.topic || null) === state.topic)));
   updateFeedHeading();
   pushViewUrl();
-  setNav(false);
+  setActiveSurface(null);
   fetchStories(true);
 });
 
@@ -1006,7 +1008,7 @@ el.feedbackCopy.addEventListener("click", copyFeedback);
 
 document.addEventListener("keydown", (e) => {
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
-  if (e.key === "Escape" && el.navToggle.getAttribute("aria-expanded") === "true") { setNav(false); el.navToggle.focus(); return; }
+  if (e.key === "Escape" && activeSurface !== null) { setActiveSurface(null, { restoreFocus: true }); return; }
   if (e.key === "Escape" && el.topbar.classList.contains("search-open")) { setSearchOpen(false); el.searchInput.blur(); return; }
   if (typing) return;
   if (e.key === "/") { e.preventDefault(); el.searchInput.focus(); }
@@ -1201,6 +1203,7 @@ el.bottomTabs.addEventListener("click", (e) => {
   if (!b) return;
   const t = b.dataset.tab;
   if (t === "feed") {
+    setActiveSurface(null);
     state.view = "feed";
     state.savedOnly = false; state.unreadOnly = false;
     el.notesToggle.setAttribute("aria-pressed", "false");
@@ -1208,6 +1211,7 @@ el.bottomTabs.addEventListener("click", (e) => {
     pushViewUrl(); fetchStories(true);
   }
   else if (t === "saved") {
+    setActiveSurface(null);
     state.view = "feed"; state.savedOnly = true; state.unreadOnly = false; state.topic = null;
     el.notesToggle.setAttribute("aria-pressed", "false");
     el.unreadToggle.setAttribute("aria-pressed", "false");
@@ -1215,8 +1219,8 @@ el.bottomTabs.addEventListener("click", (e) => {
     el.topicList.querySelectorAll(".topic-btn").forEach((topic) => topic.setAttribute("aria-current", "false"));
     pushViewUrl(); fetchStories(true);
   }
-  else if (t === "search") { el.searchInput.focus(); }
-  else if (t === "menu") { setNav(el.navToggle.getAttribute("aria-expanded") !== "true"); }
+  else if (t === "search") { setActiveSurface(null); el.searchInput.focus(); }
+  else if (t === "menu") { setActiveSurface(activeSurface === "menu" ? null : "menu"); }
   syncBottomTabs();
 });
 
@@ -1303,7 +1307,7 @@ el.sortNewest.setAttribute("aria-pressed", String(state.sort === "newest"));
 el.sortOldest.setAttribute("aria-pressed", String(state.sort === "oldest"));
 el.unreadToggle.setAttribute("aria-pressed", String(state.unreadOnly));
 el.savedToggle.setAttribute("aria-pressed", String(state.savedOnly));
-if (window.innerWidth < 1024) el.sidenav.dataset.open = "false";
+setActiveSurface(null);
 fetchStories(true).then(() => {
   if (pendingStoryId) { const id = pendingStoryId; pendingStoryId = null; openPreview(id); }
 });
