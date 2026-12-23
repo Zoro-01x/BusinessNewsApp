@@ -889,3 +889,79 @@ body {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+
+/* Follow-up mobile search alignment and neutral interaction states */
+@media (max-width: 620px) {
+  .topbar {
+    min-height: 58px;
+    height: auto;
+    overflow: visible;
+    align-items: center;
+    box-sizing: border-box;
+    padding-top: calc(0px + env(safe-area-inset-top));
+  }
+
+  .topbar.search-open {
+    min-height: calc(58px + env(safe-area-inset-top));
+    height: auto;
+    align-items: center;
+    overflow: visible;
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: 0;
+  }
+
+  .topbar.search-open .search {
+    height: 44px;
+    min-height: 44px;
+    align-self: center;
+    margin: 0;
+    box-sizing: border-box;
+  }
+
+  .topbar.search-open .search input {
+    height: 44px;
+    min-height: 44px;
+    margin: 0;
+    padding: 0 42px 0 38px;
+    box-sizing: border-box;
+    color: var(--ink);
+    background: var(--surface-subtle);
+    border: 1px solid var(--line);
+  }
+
+  .topbar.search-open .search input::placeholder {
+    color: var(--ink-tertiary);
+    opacity: 1;
+  }
+
+  .topbar.search-open .search-cancel {
+    color: var(--ink-secondary) !important;
+    background: transparent !important;
+    border-color: transparent !important;
+  }
+
+  .card-headline a,
+  .card-headline a:link,
+  .card-headline a:visited,
+  .card-headline a:hover,
+  .card-headline a:active,
+  .card-headline a:focus,
+  .card-headline a:focus-visible {
+    text-decoration: none !important;
+  }
+
+  .bottom-tabs .tab-btn[aria-current="true"],
+  .bottom-tabs .tab-btn[aria-pressed="true"],
+  .bottom-tabs .tab-btn.active,
+  .bottom-tabs .tab-btn.is-active {
+    color: #fff !important;
+    background: #30343a !important;
+  }
+
+  .bottom-tabs .tab-btn {
+    --brand: #c1c7ce;
+    --brand-strong: #e2e6ea;
+    --brand-soft: #30343a;
+  }
+}
