@@ -63,16 +63,8 @@
       <button class="search-cancel" id="searchCancel" type="button" hidden>Cancel</button>
     </form>
 
-    <button class="get-app-btn" id="installBtn" type="button" hidden>
-      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
-        <path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"
-              fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>
-      Get the app
-    </button>
-
     <div class="topbar-actions" id="toolbarControls">
-      <span class="feed-freshness" id="feedFreshness" aria-live="polite" title="News is updated as publisher feeds are ingested">Live updates</span>
+      <span class="feed-freshness" id="feedFreshness" aria-live="polite" title="News is updated as publisher feeds are ingested">Auto-refreshing</span>
       <details class="filters" id="filters">
           <summary class="btn btn-ghost filters-toggle" id="filtersToggle">
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
@@ -86,7 +78,7 @@
             <div class="filter-panel-head"><div><span class="filter-panel-eyebrow">PERSONALIZE YOUR FEED</span><h3>Refine stories</h3></div><button class="icon-btn filter-close" id="filterClose" type="button" aria-label="Close filters">×</button></div>
             <div class="sheet-scroll">
               <fieldset class="filter-group">
-                <legend>Topic</legend>
+                <legend>Industry</legend>
                 <div class="chip-row" id="industryList"></div>
               </fieldset>
 
@@ -157,8 +149,16 @@
     <div class="toolbar">
       <div class="toolbar-title">
         <h2 id="feedHeading">Latest stories</h2>
+        <p class="feed-deck">The decisions, companies and market shifts shaping business — distilled for a faster read.</p>
         <p class="status visually-hidden" id="status" role="status" aria-live="polite">Loading stories…</p>
       </div>
+      <button class="get-app-btn" id="installBtn" type="button" hidden>
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
+          <path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"
+                fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        Get the app
+      </button>
     </div>
 
     <div class="feed-tools" id="feedTools">
