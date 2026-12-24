@@ -1,0 +1,141 @@
+"""Bounded Turso deduplication regression and query-budget proof."""
+
+import sqlite3
+import sys
+import time
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "backend"))
+
+from ingestion import is_duplicate, normalized_link_hash
+
+
+class CountingRow:
+    def __init__(self, row, owner):
+        self.row = row
+        self.owner = owner
+
+    def __getitem__(self, key):
+        return self.row[key]
+
+    def __iter__(self):
+        return iter(self.row)
+
+
+class CountingResult:
+    def __init__(self, cursor, owner):
+        self.cursor = cursor
+        self.owner = owner
+
+    def fetchone(self):
+        row = self.cursor.fetchone()
+        if row is not None:
+            self.owner.rows_returned += 1
+        return CountingRow(row, self.owner) if row is not None else None
+
+    def fetchall(self):
+        rows = self.cursor.fetchall()
+        self.owner.rows_returned += len(rows)
+        return [CountingRow(row, self.owner) for row in rows]
+
+
+class CountingConnection:
+    def __init__(self, conn):
+        self.conn = conn
+        self.rows_returned = 0
+        self.selects = []
+
+    def execute(self, sql, params=()):
+        if sql.lstrip().upper().startswith("SELECT"):
+            self.selects.append(sql)
+        return CountingResult(self.conn.execute(sql, params), self)
+
+
+class TursoDedupBudgetTests(unittest.TestCase):
+    def setUp(self):
+        self.raw = sqlite3.connect(":memory:")
+        self.raw.row_factory = sqlite3.Row
+        self.raw.executescript("""
+            CREATE TABLE stories (
+                id INTEGER PRIMARY KEY,
+                source_url TEXT UNIQUE NOT NULL,
+                source_name TEXT,
+                headline TEXT,
+                published_at TEXT,
+                content TEXT,
+                summary_60 TEXT
+            );
+            CREATE TABLE story_dedup (
+                id INTEGER PRIMARY KEY,
+                story_id INTEGER NOT NULL,
+                source_url_hash TEXT UNIQUE NOT NULL,
+                title_hash TEXT UNIQUE NOT NULL
+            );
+            CREATE INDEX idx_dedup_url_hash ON story_dedup(source_url_hash);
+            CREATE INDEX idx_dedup_title_hash ON story_dedup(title_hash);
+        """)
+        for i in range(6540):
+            url = f"https://archive.example/story/{i}"
+            headline = f"Archived headline {i}"
+            self.raw.execute(
+                "INSERT INTO stories(id, source_url, source_name, headline, published_at) VALUES (?, ?, ?, ?, ?)",
+                (i + 1, url, "Archive", headline, "2026-12-24 09:00:00"),
+            )
+            self.raw.execute(
+                "INSERT INTO story_dedup(story_id, source_url_hash, title_hash) VALUES (?, ?, ?)",
+                (i + 1, normalized_link_hash(url), __import__("hashlib").sha256(headline.encode()).hexdigest()),
+            )
+        self.raw.commit()
+        self.conn = CountingConnection(self.raw)
+
+    def tearDown(self):
+        self.raw.close()
+
+    def test_fifty_candidates_read_under_500_rows_and_under_five_seconds(self):
+        started = time.perf_counter()
+        for i in range(50):
+            url = f"https://new.example/candidate/{i}"
+            title = f"Fresh candidate headline {i}"
+            self.assertFalse(is_duplicate(
+                self.conn, normalized_link_hash(url), title=title,
+                source_name="Fresh Source", source_url=url,
+            ))
+        elapsed = time.perf_counter() - started
+        self.assertLessEqual(self.conn.rows_returned, 500)
+        self.assertLess(elapsed, 5.0)
+        self.assertEqual(len(self.conn.selects), 150)
+        self.assertFalse(any("SELECT SOURCE_URL FROM STORIES" in q.upper() for q in self.conn.selects))
+
+    def test_exact_url_and_normalized_url_hash_are_detected(self):
+        exact = "https://archive.example/story/1"
+        self.assertTrue(is_duplicate(
+            self.conn, normalized_link_hash(exact), source_url=exact
+        ))
+        self.assertTrue(is_duplicate(
+            self.conn, normalized_link_hash(exact)
+        ))
+
+    def test_headline_hash_uses_indexed_dedup_table(self):
+        title = "Archived headline 2"
+        self.assertTrue(is_duplicate(
+            self.conn, normalized_link_hash("https://new.example/x"),
+            title=title, source_name="Archive",
+        ))
+
+    def test_query_plan_uses_dedup_indexes(self):
+        url_plan = " ".join(str(row) for row in self.raw.execute(
+            "EXPLAIN QUERY PLAN SELECT id FROM story_dedup WHERE source_url_hash = ?",
+            ("x",),
+        ).fetchall())
+        title_plan = " ".join(str(row) for row in self.raw.execute(
+            "EXPLAIN QUERY PLAN SELECT id FROM story_dedup WHERE title_hash = ?",
+            ("x",),
+        ).fetchall())
+        self.assertIn("idx_dedup_url_hash", url_plan)
+        self.assertIn("idx_dedup_title_hash", title_plan)
+
+
+if __name__ == "__main__":
+    unittest.main()
