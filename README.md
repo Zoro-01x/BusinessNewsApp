@@ -74,3 +74,33 @@ python -m unittest discover -s tests -p "test_*.py"
 | POST | `/moderation/{id}/approve` | Approve story |
 | POST | `/moderation/{id}/reject` | Reject story |
 | GET | `/stats` | Database & summarizer statistics |
+
+## LLM summary providers (optional free tiers)
+
+The scheduled ingestion job can use any subset of these GitHub Actions secrets. Missing keys are skipped; if every provider is absent or unavailable, the existing extractive summarizer is used. Keys are read only from environment variables and are never written to logs or the database.
+
+| Order | Provider / model | Current free allowance | Notes |
+|---|---|---|---|
+| 1 | Groq — `openai/gpt-oss-20b` | Free plan: 10 requests/minute, 100 requests/day, 8,000 tokens/minute (model-specific limits can change). | Fast small open-weight instruct model. |
+| 2 | Gemini — `gemini-3.5-flash-lite` | Google AI Studio free project quotas are project/model-specific. Google forum support confirmed the 3.5 Flash-Lite free tier shares the 3.1 Flash-Lite allowance reported as 15 RPM, 250,000 input TPM and 500 RPD; verify the actual quota shown for your project in AI Studio. | Low-latency Flash-Lite; free project must remain unbilled. |
+| 3 | OpenRouter — `nvidia/nemotron-3.5-lightning:free` | Free model variants: 20 RPM and 50 requests/day without purchased credits. | Small-active-parameter MoE; model availability/capacity can vary. |
+
+**NVIDIA NIM is intentionally not wired as provider 4.** NVIDIA documents free hosted NIM endpoints for prototyping/development, but its Developer Program does not cover real end-user production use; production requires an NVIDIA AI Enterprise license. An `NVIDIA_API_KEY` secret is therefore not needed for this production workflow.
+
+### Create keys and add GitHub Actions secrets
+
+1. **Groq:** create/sign in at [Groq Console](https://console.groq.com/), open [API Keys](https://console.groq.com/keys), create a key, then add it in the repository at **Settings → Secrets and variables → Actions → New repository secret** as `GROQ_API_KEY`.
+2. **Gemini:** open [Google AI Studio API keys](https://aistudio.google.com/app/apikey), create a key in a project that remains on the unbilled Free tier, then add it as `GEMINI_API_KEY`. Check the project's [rate limits](https://aistudio.google.com/rate-limit) before relying on its quota.
+3. **OpenRouter:** create/sign in at [OpenRouter](https://openrouter.ai/), create a key at [API Keys](https://openrouter.ai/settings/keys), keep requests on model IDs ending in `:free`, then add it as `OPENROUTER_API_KEY`.
+
+You can configure only one, two, or all three secrets. Do not put keys in source files, YAML literals, logs, or local config committed to Git. The GitHub workflow passes the optional secrets as environment variables to the ingestion process.
+
+### Summary safety and run limits
+
+- Title is context only and excluded from the summary and word count.
+- LLM output is accepted only at 55–65 whitespace-delimited words and with terminal sentence punctuation. Invalid output is retried once on that provider with a correction instruction, then the chain advances. Invalid model output is never stored.
+- A run makes at most 15 LLM summary jobs, with a 90-second shared LLM budget and 12-second per-request timeout. Article-page fallback fetches use a 6-second timeout and standard-library HTML parsing.
+- Remaining stories receive extractive summaries. Their `article_summaries.model_version` is `extractive-summarizer-v3`, making them identifiable for a future maintenance upgrade without a schema migration.
+- The existing `article_summaries.model_name` and `model_version` columns record the chosen model and provider. No schema migration is required.
+- CI uses mocked provider responses only; it never makes real LLM API calls or writes to the production database.
+
