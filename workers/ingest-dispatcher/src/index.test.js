@@ -8,7 +8,7 @@ function mockFetch({ queued = [], running = [], dispatchStatus = 204, dispatchBo
     calls.push({ url, token, options });
     if (url.includes("status=queued")) return Response.json({ workflow_runs: queued });
     if (url.includes("status=in_progress")) return Response.json({ workflow_runs: running });
-    return new Response(dispatchBody, { status: dispatchStatus });
+    return new Response(dispatchBody || null, { status: dispatchStatus });
   };
   return { fetchImpl, calls };
 }
