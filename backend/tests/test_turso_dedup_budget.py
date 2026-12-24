@@ -11,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
-sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT.parent / "scripts"))
 
 from ingestion import is_duplicate, normalized_link_hash, load_reference_data, _cross_source_duplicate
 import cloud_ingest
@@ -168,8 +168,8 @@ class TursoDedupBudgetTests(unittest.TestCase):
             code = cloud_ingest.main()
         self.assertEqual(code, 1)
         text = output.getvalue()
-        self.assertIn('"seed_sources_error":"turso_capacity"', text)
-        self.assertIn('"seed_sources_failed":1', text)
+        self.assertIn('"ingestion_setup_error":"turso_capacity"', text)
+        self.assertIn('"ingestion_setup_failed":1', text)
         self.assertNotIn("Traceback", text)
 
     def test_legacy_dedup_backfill_is_bounded_to_200_rows_per_run(self):
