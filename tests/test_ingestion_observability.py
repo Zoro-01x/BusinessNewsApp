@@ -161,5 +161,86 @@ class MaintenanceModeTests(unittest.TestCase):
         upgrade.assert_called_once_with(limit=15)
 
 
+
+class AutomaticSummaryUpgradeTests(unittest.TestCase):
+    class ConnectionContext:
+        def __init__(self, connection):
+            self.connection = connection
+        def __enter__(self):
+            return self.connection
+        def __exit__(self, *_args):
+            return False
+
+    @staticmethod
+    def _summary():
+        return ("Business leaders announced a major expansion across regional markets. "
+                "The investment will support new facilities, strengthen supply networks, "
+                "and create additional jobs. Executives said the plan responds to rising "
+                "customer demand and changing competition. The project will proceed in "
+                "stages, with further operational details expected after regulatory review. "
+                "The company expects implementation to begin early next year.")
+
+    @staticmethod
+    def _row():
+        return {"id": 42, "headline": "A separate headline", "content": "Source article facts " * 80,
+                "source_url": "https://example.test/story", "source_name": "Test Source"}
+
+    def test_exhausted_budget_skips_upgrade_query(self):
+        budget = unittest.mock.Mock()
+        budget.can_attempt.return_value = False
+        with patch.object(poller, "db_connection") as connection:
+            metrics = poller._upgrade_extractive_summaries(budget, 100.0)
+        self.assertEqual(metrics, {"upgrade_selected": 0, "upgrade_ok": 0, "upgrade_failed": 0})
+        connection.assert_not_called()
+
+    def test_success_replaces_extractive_summary(self):
+        budget = unittest.mock.Mock()
+        budget.can_attempt.return_value = True
+        budget.summarize.return_value = (self._summary(), {
+            "provider": "groq", "model_name": "openai/gpt-oss-20b", "model_version": "groq"
+        })
+        connection = unittest.mock.Mock()
+        connection.execute.return_value.fetchall.return_value = [self._row()]
+        with (patch.object(poller, "db_connection", return_value=self.ConnectionContext(connection)),
+              patch.object(poller, "upsert_story_summary") as upsert):
+            metrics = poller._upgrade_extractive_summaries(budget, 100.0)
+        self.assertEqual(metrics, {"upgrade_selected": 1, "upgrade_ok": 1, "upgrade_failed": 0})
+        upsert.assert_called_once()
+        self.assertEqual(upsert.call_args.args[1], 42)
+        self.assertIn("ORDER BY s.published_at ASC, s.id ASC", connection.execute.call_args.args[0])
+
+    def test_provider_failure_retains_extractive_summary(self):
+        budget = unittest.mock.Mock()
+        budget.can_attempt.return_value = True
+        budget.summarize.return_value = ("extractive fallback", {"provider": "extractive"})
+        connection = unittest.mock.Mock()
+        connection.execute.return_value.fetchall.return_value = [self._row()]
+        with (patch.object(poller, "db_connection", return_value=self.ConnectionContext(connection)),
+              patch.object(poller, "upsert_story_summary") as upsert):
+            metrics = poller._upgrade_extractive_summaries(budget, 100.0)
+        self.assertEqual(metrics, {"upgrade_selected": 1, "upgrade_ok": 0, "upgrade_failed": 1})
+        upsert.assert_not_called()
+
+    def test_new_story_summarization_precedes_upgrade(self):
+        events = []
+        source = {"id": 1, "name": "Fixture", "rss_url": "https://example.test/feed"}
+        connection = unittest.mock.Mock()
+        context = self.ConnectionContext(connection)
+        with (
+            patch.object(poller, "db_connection", return_value=context),
+            patch.object(poller, "_select_due_sources", return_value=[source]),
+            patch.object(poller, "_known_normalized_hashes", return_value=(set(), 0)),
+            patch.object(poller, "fetch_rss_feed", return_value=object()),
+            patch.object(poller, "ingest_feed", side_effect=lambda *a, **k: events.append("new-stories") or {
+                "articles_found": 1, "articles_processed": 1
+            }),
+            patch.object(poller, "_upgrade_extractive_summaries", side_effect=lambda *a, **k: events.append("upgrades") or {
+                "upgrade_selected": 1, "upgrade_ok": 1, "upgrade_failed": 0
+            }),
+        ):
+            result = poller.poll_once(run_maintenance=False, soft_budget_seconds=20)
+        self.assertEqual(events, ["new-stories", "upgrades"])
+        self.assertEqual(result["upgrade_ok"], 1)
+
 if __name__ == "__main__":
     unittest.main()
