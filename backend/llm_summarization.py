@@ -229,7 +229,10 @@ class SummaryRunBudget:
             return self._fallback(title, article, source_name)
 
         if _word_count(article) < 120:
-            fetched = self.article_fetcher(article_url)
+            try:
+                fetched = self.article_fetcher(article_url)
+            except Exception:
+                fetched = ""
             if _word_count(fetched) > _word_count(article):
                 article = " ".join(fetched.split()[:MAX_INPUT_WORDS])
 
