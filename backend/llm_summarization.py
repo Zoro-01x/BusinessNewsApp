@@ -102,7 +102,7 @@ def fetch_article_text(url, opener=urlopen):
                 return ""
             raw = response.read(2_000_000)
             charset = "utf-8"
-            match = re.search(r"charset=([w-]+)", content_type, re.I)
+            match = re.search(r"charset=([A-Za-z0-9_-]+)", content_type, re.I)
             if match:
                 charset = match.group(1)
             return _plain_text(raw.decode(charset, errors="replace"))
@@ -124,8 +124,11 @@ def validate_llm_summary(summary, title=""):
         return ""
     if not re.search(r"[.!?][\"'”’)]?$", text):
         return ""
-    if title and text.casefold() == title.strip().casefold():
-        return ""
+    if title:
+        title_words = re.sub(r"[^a-z0-9]+", " ", title.casefold()).strip()
+        summary_words = re.sub(r"[^a-z0-9]+", " ", text.casefold())
+        if title_words and title_words in summary_words:
+            return ""
     return text
 
 
@@ -217,16 +220,18 @@ class SummaryRunBudget:
 
     def summarize(self, title, rss_text, source_name="", article_url=""):
         article = (rss_text or "").strip()
-        if _word_count(article) < 120:
-            fetched = self.article_fetcher(article_url)
-            if _word_count(fetched) > _word_count(article):
-                article = fetched
         article = " ".join(article.split()[:MAX_INPUT_WORDS])
         if not article:
             return self._fallback(title, article, source_name)
 
-        if self.llm_attempted >= MAX_LLM_SUMMARIES_PER_RUN or self._remaining() <= 0:
+        configured = any(self.env.get(provider["env"]) for provider in PROVIDERS)
+        if not configured or self.llm_attempted >= MAX_LLM_SUMMARIES_PER_RUN or self._remaining() <= 0:
             return self._fallback(title, article, source_name)
+
+        if _word_count(article) < 120:
+            fetched = self.article_fetcher(article_url)
+            if _word_count(fetched) > _word_count(article):
+                article = " ".join(fetched.split()[:MAX_INPUT_WORDS])
 
         self.llm_attempted += 1
         for provider in PROVIDERS:
