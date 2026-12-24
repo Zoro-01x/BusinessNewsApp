@@ -89,6 +89,50 @@ def _reconciliation_is_valid(found, beyond_cap, examined, duplicates, invalid, p
     )
 
 
+
+def _upgrade_extractive_summaries(summary_budget, run_deadline, limit: int = 5) -> dict:
+    """Upgrade oldest extractive summaries after new-story work has priority."""
+    metrics = {"upgrade_selected": 0, "upgrade_ok": 0, "upgrade_failed": 0}
+    if limit <= 0 or not summary_budget.can_attempt(run_deadline):
+        return metrics
+    with db_connection() as conn:
+        rows = conn.execute(
+            "SELECT s.id, s.headline, s.content, s.source_url, s.source_name "
+            "FROM stories s JOIN article_summaries a ON a.story_id = s.id "
+            "WHERE a.id = (SELECT MAX(a2.id) FROM article_summaries a2 WHERE a2.story_id = s.id) "
+            "AND a.model_name = 'extractive-summarizer-v3' "
+            "ORDER BY s.published_at ASC, s.id ASC LIMIT ?",
+            (min(5, max(0, int(limit))),),
+        ).fetchall()
+    metrics["upgrade_selected"] = len(rows)
+    from types import SimpleNamespace
+    for index, row in enumerate(rows):
+        if not summary_budget.can_attempt(run_deadline):
+            metrics["upgrade_failed"] += len(rows) - index
+            break
+        summary, metadata = summary_budget.summarize(
+            row["headline"] or "", row["content"] or "",
+            row["source_name"] or "", row["source_url"] or "",
+            hard_deadline=run_deadline,
+        )
+        if metadata.get("provider") == "extractive" or not summary:
+            metrics["upgrade_failed"] += 1
+            continue
+        try:
+            with db_connection() as conn:
+                upsert_story_summary(
+                    conn, row["id"], summary,
+                    SimpleNamespace(model_name=metadata["model_name"], model_version=metadata["model_version"]),
+                )
+                conn.commit()
+            metrics["upgrade_ok"] += 1
+        except Exception as exc:
+            metrics["upgrade_failed"] += 1
+            _logger.warning("[poller] extractive summary upgrade write failed error_type=%s", type(exc).__name__)
+    return metrics
+
+
+
 def poll_once(job_id=None, run_maintenance: bool = True, source_limit: int = 5, entry_limit: int = 10, soft_budget_seconds: int = 210) -> dict:
     """Process oldest-due enabled sources serially within a soft deadline."""
     started = time.perf_counter()
@@ -158,6 +202,14 @@ def poll_once(job_id=None, run_maintenance: bool = True, source_limit: int = 5, 
             _logger.warning("[poller] %s failed: %s", source["name"], type(exc).__name__)
         for key in ("dedup_ms", "summary_ms", "db_ms"):
             totals[key] += source_metrics[key]
+
+    # New stories have priority. Upgrade only with remaining shared LLM budget
+    # and before the poller's soft run deadline.
+    try:
+        totals.update(_upgrade_extractive_summaries(summary_budget, deadline, limit=5))
+    except Exception as exc:
+        _logger.warning("[poller] extractive summary upgrade failed error_type=%s", type(exc).__name__)
+        totals.update({"upgrade_selected": 0, "upgrade_ok": 0, "upgrade_failed": 0})
 
     finished = time.perf_counter()
     totals["deadline_hit"] = totals["deadline_hit"] or finished >= deadline
