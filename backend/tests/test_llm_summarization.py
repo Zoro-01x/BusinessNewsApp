@@ -1,7 +1,7 @@
 import sys
 import unittest
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from llm_summarization import (
@@ -116,7 +116,8 @@ class LlmSummaryTests(unittest.TestCase):
             seen["timeout"] = timeout
             seen["url"] = request.full_url
             return Response()
-        text = fetch_article_text("https://example.invalid/story", opener)
+        with patch("llm_summarization.socket.getaddrinfo", return_value=[(None, None, None, None, ("93.184.216.34", 443))]):
+            text = fetch_article_text("https://example.invalid/story", opener)
         self.assertEqual(seen["timeout"], 6)
         self.assertEqual(text, "Main story facts.")
 
