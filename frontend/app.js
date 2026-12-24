@@ -507,7 +507,7 @@ function renderNotes() {
 
 async function shareStories(list, inPreview = false) {
   if (!list.length) return;
-  const text = list.map((s) => s.headline).join("\n");
+  const text = "Wordds — " + list.map((s) => s.headline).join("\n");
   const url = storyPermalink(list[0]);
   if (navigator.share) {
     try {
