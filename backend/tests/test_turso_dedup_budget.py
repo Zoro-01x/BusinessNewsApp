@@ -15,6 +15,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 from ingestion import is_duplicate, normalized_link_hash, load_reference_data, _cross_source_duplicate
 import cloud_ingest
+import database
 
 
 class CountingRow:
@@ -170,6 +171,33 @@ class TursoDedupBudgetTests(unittest.TestCase):
         self.assertIn('"seed_sources_error":"turso_capacity"', text)
         self.assertIn('"seed_sources_failed":1', text)
         self.assertNotIn("Traceback", text)
+
+    def test_legacy_dedup_backfill_is_bounded_to_200_rows_per_run(self):
+        conn = sqlite3.connect(":memory:")
+        conn.row_factory = sqlite3.Row
+        conn.executescript("""
+            CREATE TABLE stories(id INTEGER PRIMARY KEY, source_url TEXT, headline TEXT);
+            CREATE TABLE story_dedup(
+                id INTEGER PRIMARY KEY, story_id INTEGER NOT NULL,
+                source_url_hash TEXT UNIQUE NOT NULL, title_hash TEXT UNIQUE NOT NULL
+            );
+        """)
+        for i in range(6540):
+            conn.execute(
+                "INSERT INTO stories(id, source_url, headline) VALUES (?, ?, ?)",
+                (i + 1, f"https://legacy.example/{i}", f"Legacy headline {i}"),
+            )
+        conn.commit()
+        rows = database.ensure_story_dedup_backfill(conn, batch_size=200)
+        self.assertEqual(rows, 200)
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM story_dedup").fetchone()[0], 200)
+        state = conn.execute(
+            "SELECT last_id, complete FROM ingestion_migrations WHERE name = ?",
+            ("story_dedup_backfill_v1",),
+        ).fetchone()
+        self.assertEqual(state[0], 6341)
+        self.assertEqual(state[1], 0)
+        conn.close()
 
     def test_query_plan_uses_dedup_indexes(self):
         url_plan = " ".join(str(row) for row in self.raw.execute(
