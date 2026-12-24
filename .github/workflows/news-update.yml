@@ -2,7 +2,7 @@ name: Scheduled news update
 
 on:
   schedule:
-    - cron: "7 * * * *"
+    - cron: "7 * * * *" # hourly fallback until the Cloudflare dispatcher is deployed
   workflow_dispatch:
 
 permissions:

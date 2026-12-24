@@ -201,6 +201,14 @@ def ensure_ingestion_jobs(conn) -> None:
         "CREATE INDEX IF NOT EXISTS idx_ingestion_runs_job_id "
         "ON ingestion_runs(job_id, started_at DESC, id DESC)"
     )
+    sources_exists = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'sources'"
+    ).fetchone()
+    if sources_exists:
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_sources_enabled_due "
+            "ON sources(enabled, last_fetched_at, id)"
+        )
 
 
 def init_db() -> None:
@@ -444,6 +452,7 @@ def init_db() -> None:
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_story_industries_ind ON story_industries(industry_id)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_dedup_url_hash ON story_dedup(source_url_hash)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_dedup_title_hash ON story_dedup(title_hash)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_sources_enabled_due ON sources(enabled, last_fetched_at, id)")
 
         _apply_migrations(conn)
         conn.commit()

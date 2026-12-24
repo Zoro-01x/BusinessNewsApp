@@ -3,11 +3,11 @@
 import logging
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
+import json
 
 from config import get_section
 from database import db_connection
-from ingestion import ensure_story_content, fetch_rss_feed, ingest_feed, prune_old_stories
+from ingestion import _known_normalized_hashes, ensure_story_content, fetch_rss_feed, ingest_feed
 from rss_taxonomy import TAXONOMY_VERSION, classify_rss
 from summarization import get_configured_summarizer, upsert_story_summary, validate_summary_word_count
 
@@ -71,97 +71,115 @@ def backfill_missing_content(limit: int = 50) -> int:
     return filled
 
 
-def poll_once(job_id=None, run_maintenance: bool = True) -> None:
-    """Ingest enabled sources; optionally run slower content/summary maintenance."""
-    try:
-        with db_connection() as conn:
-            removed = prune_old_stories(conn, retention_days=retention_days())
-            conn.commit()
-            if removed:
-                _logger.info("[poller] pruned %d stories older than %d days", removed, retention_days())
-    except Exception as exc:
-        _logger.warning("[poller] prune failed: %s", exc)
-    with db_connection() as conn:
-        sources = conn.execute("SELECT id, name, rss_url FROM sources WHERE enabled = 1").fetchall()
+def _select_due_sources(conn, limit: int = 5):
+    """Select enabled sources with the oldest attempt timestamp first."""
+    return conn.execute(
+        "SELECT id, name, rss_url FROM sources WHERE enabled = 1 "
+        "ORDER BY CASE WHEN last_fetched_at IS NULL OR last_fetched_at = '' THEN 0 ELSE 1 END, "
+        "last_fetched_at ASC, id ASC LIMIT ?",
+        (limit,),
+    ).fetchall()
 
-    # Fetch publisher feeds concurrently, then write stories serially. This keeps
-    # slow publishers from holding up every source behind them.
-    fetched = {}
-    if sources:
-        workers = min(8, len(sources))
-        with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="rss-fetch") as pool:
-            futures = {pool.submit(fetch_rss_feed, source["rss_url"], 8): source for source in sources}
-            for future in as_completed(futures):
-                source = futures[future]
-                try:
-                    fetched[source["id"]] = future.result()
-                except Exception as exc:
-                    _logger.warning("[poller] %s fetch failed: %s", source["name"], exc)
-                    fetched[source["id"]] = None
+
+def poll_once(job_id=None, run_maintenance: bool = True, source_limit: int = 5, entry_limit: int = 10, soft_budget_seconds: int = 210) -> dict:
+    """Process oldest-due enabled sources serially within a soft deadline."""
+    started = time.perf_counter()
+    deadline = started + max(1, soft_budget_seconds)
+    totals = {
+        "sources": 0, "found": 0, "inserted": 0, "duplicates_skipped": 0,
+        "invalid_skipped": 0, "fetch_ms": 0, "dedup_ms": 0,
+        "summary_ms": 0, "db_ms": 0, "deadline_hit": False,
+        "dedup_preload_rows": 0,
+    }
+    db_started = time.perf_counter()
+    with db_connection() as conn:
+        sources = _select_due_sources(conn, source_limit)
+    totals["db_ms"] += int((time.perf_counter() - db_started) * 1000)
+    # One compatibility preload per run covers legacy stories without story_dedup rows.
+    # Indexed story_dedup lookups remain the first check for every entry.
+    db_started = time.perf_counter()
+    with db_connection() as conn:
+        known_hashes, preload_rows = _known_normalized_hashes(conn, include_row_count=True)
+    totals["db_ms"] += int((time.perf_counter() - db_started) * 1000)
+    totals["dedup_preload_rows"] = preload_rows
 
     for source in sources:
+        if time.perf_counter() >= deadline:
+            totals["deadline_hit"] = True
+            break
+        totals["sources"] += 1
+        fetch_started = time.perf_counter()
+        try:
+            feed = fetch_rss_feed(source["rss_url"], 8)
+        except Exception as exc:
+            _logger.warning("[poller] %s fetch failed: %s", source["name"], exc)
+            feed = None
+        totals["fetch_ms"] += int((time.perf_counter() - fetch_started) * 1000)
+        # Update after every fetch attempt, including failures, so failed sources rotate too.
+        db_started = time.perf_counter()
+        with db_connection() as conn:
+            conn.execute(
+                "UPDATE sources SET last_fetched_at = CURRENT_TIMESTAMP, last_error = ? WHERE id = ?",
+                (None if feed else "Failed to fetch feed", source["id"]),
+            )
+            conn.commit()
+        totals["db_ms"] += int((time.perf_counter() - db_started) * 1000)
+        source_metrics = {"dedup_ms": 0, "summary_ms": 0, "db_ms": 0}
         try:
             result = ingest_feed(
                 source["id"], source["rss_url"], source["name"], job_id=job_id,
-                feed_data=fetched.get(source["id"]), feed_fetched=True,
+                feed_data=feed, feed_fetched=True, known_hashes=known_hashes,
+                max_entries=entry_limit, metrics=source_metrics,
             )
-            _logger.info(
-                "[poller] %s: found=%d processed=%d errors=%d",
-                source["name"],
-                result.get("articles_found", 0),
-                result.get("articles_processed", 0),
-                result.get("errors", 0),
-            )
+            totals["found"] += result.get("articles_found", 0)
+            totals["inserted"] += result.get("articles_processed", 0)
+            totals["duplicates_skipped"] += result.get("duplicates_skipped", 0)
+            totals["invalid_skipped"] += result.get("invalid_skipped", 0)
         except Exception as exc:
             _logger.warning("[poller] %s failed: %s", source["name"], exc)
+        for key in ("dedup_ms", "summary_ms", "db_ms"):
+            totals[key] += source_metrics[key]
 
+    finished = time.perf_counter()
+    totals["deadline_hit"] = totals["deadline_hit"] or finished >= deadline
+    totals["total_ms"] = int((finished - started) * 1000)
+    _logger.info("INGESTION_METRICS %s", json.dumps(totals, sort_keys=True, separators=(",", ":")))
     if not run_maintenance:
-        _logger.info("[poller] skipped slow content and summary maintenance in scheduled hot path")
-        return
-
+        return totals
     try:
         filled = backfill_missing_content()
         if filled:
             _logger.info("[poller] content backfill filled %d stories", filled)
     except Exception as exc:
         _logger.warning("[poller] content backfill failed: %s", exc)
-
     try:
         with db_connection() as conn:
             rows = conn.execute(
                 "SELECT id, headline, content, source_name FROM stories "
-                "WHERE moderation_status = 'approved' AND (summary_60 IS NULL OR summary_60 = '') "
-                "LIMIT 50"
+                "WHERE moderation_status = 'approved' AND (summary_60 IS NULL OR summary_60 = '') LIMIT 50"
             ).fetchall()
-        if not rows:
-            return
-
-        # Resolve missing article text outside any write transaction to avoid SQLite locking.
-        prepared = []
-        for row in rows:
-            content = (row["content"] or "").strip()
-            if not content:
-                content = ensure_story_content(row["id"]).strip()
-            prepared.append((row["id"], row["headline"], content, row["source_name"] or ""))
-
-        summ = get_configured_summarizer()
-        stored = 0
-        with db_connection() as conn:
-            for story_id, headline, content, source_name in prepared:
-                summary = validate_summary_word_count(
-                    summ.summarize(headline, content, source_name),
-                    max_words=summ.max_words,
-                )
-                # Empty = no sentence-boundary summary within the limit;
-                # leave summary_60 empty for a later retry instead of
-                # storing an empty article_summaries row every cycle.
-                if summary:
-                    upsert_story_summary(conn, story_id, summary, summ)
-                    stored += 1
-            conn.commit()
-        _logger.info("[poller] summarized %d stories", stored)
+        if rows:
+            prepared = []
+            for row in rows:
+                content = (row["content"] or "").strip()
+                if not content:
+                    content = ensure_story_content(row["id"]).strip()
+                prepared.append((row["id"], row["headline"], content, row["source_name"] or ""))
+            summ = get_configured_summarizer()
+            stored = 0
+            with db_connection() as conn:
+                for story_id, headline, content, source_name in prepared:
+                    summary = validate_summary_word_count(
+                        summ.summarize(headline, content, source_name), max_words=summ.max_words
+                    )
+                    if summary:
+                        upsert_story_summary(conn, story_id, summary, summ)
+                        stored += 1
+                conn.commit()
+            _logger.info("[poller] summarized %d stories", stored)
     except Exception as exc:
         _logger.warning("[poller] summarize failed: %s", exc)
+    return totals
 
 
 def _poller_loop(stop_event: threading.Event) -> None:

@@ -1,6 +1,9 @@
 name: CI
 
 on:
+  push:
+    branches:
+      - five-min-ingestion
   pull_request:
   workflow_dispatch:
 
@@ -24,6 +27,8 @@ jobs:
         run: python -m unittest discover -s backend/tests
       - name: Root tests
         run: python -m unittest discover -s tests
+      - name: SQLite five-source ingestion fixture
+        run: python scripts/ingestion_fixture.py
 
   frontend:
     runs-on: ubuntu-latest
@@ -35,5 +40,7 @@ jobs:
           node-version: "20"
       - name: Frontend tests
         run: node --test frontend/tests/unit.test.mjs
+      - name: Dispatcher unit tests
+        run: node --test workers/ingest-dispatcher/src/index.test.js
       - name: Contrast audit (informational)
         run: node frontend/tests/contrast.mjs
