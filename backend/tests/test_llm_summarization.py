@@ -89,11 +89,13 @@ class LlmSummaryTests(unittest.TestCase):
             "name": "cloudflare", "model": "@cf/zai-org/glm-4.7-flash",
             "url": "https://api.cloudflare.com/client/v4/accounts/test-account/ai/run/@cf/zai-org/glm-4.7-flash",
         }
-        with patch("llm_summarization.requests.post", return_value=response), \\
-             self.assertLogs("businessnewsapp.llm", level="WARNING") as captured:
+        with (
+            patch("llm_summarization.requests.post", return_value=response),
+            self.assertLogs("businessnewsapp.llm", level="WARNING") as captured,
+        ):
             with self.assertRaisesRegex(ValueError, "Unrecognized Cloudflare"):
                 _cloudflare_call(provider, "PRIVATE_SECRET_VALUE", "Title", VALID_60, "", 5)
-        log_text = "\\n".join(captured.output)
+        log_text = "\n".join(captured.output)
         self.assertIn("top_level_keys=api_key,result,success", log_text)
         self.assertNotIn("PRIVATE_RESPONSE_CONTENT", log_text)
         self.assertNotIn("PRIVATE_SECRET_VALUE", log_text)
