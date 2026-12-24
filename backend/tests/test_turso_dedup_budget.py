@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from ingestion import is_duplicate, normalized_link_hash, load_reference_data
+from ingestion import is_duplicate, normalized_link_hash, load_reference_data, _cross_source_duplicate
 import cloud_ingest
 
 
@@ -107,10 +107,13 @@ class TursoDedupBudgetTests(unittest.TestCase):
                 self.conn, normalized_link_hash(url), title=title,
                 source_name="Fresh Source", source_url=url,
             ))
+            self.assertIsNone(_cross_source_duplicate(
+                self.conn, title, "Fresh Source", "2026-12-24 10:00:00"
+            ))
         elapsed = time.perf_counter() - started
         self.assertLessEqual(self.conn.rows_returned, 500)
         self.assertLess(elapsed, 5.0)
-        self.assertEqual(len(self.conn.selects), 150)
+        self.assertEqual(len(self.conn.selects), 200)
         self.assertFalse(any("SELECT SOURCE_URL FROM STORIES" in q.upper() for q in self.conn.selects))
 
     def test_exact_url_and_normalized_url_hash_are_detected(self):
