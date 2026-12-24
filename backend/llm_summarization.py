@@ -688,6 +688,7 @@ class SummaryRunBudget:
                     correction = (
                         "RETRY_ONLY: The previous summary was "
                         f"{previous_count} words. To reach exactly 60 words, {adjustment}. "
+                        f"Failed summary: {previous_output}\n"
                         "Write exactly four complete sentences. Count the words before output "
                         "and revise until the count is exactly 60. Preserve the facts and "
                         "meaning. Output only the corrected summary."
