@@ -1981,8 +1981,8 @@ ok("filter button preserves accessibility relationship and existing filter conte
 ok("changed asset versions match service-worker precache and shell version", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  for (const asset of ["styles.css?v=17","redesign.css?v=12","app.js?v=13"]) { assert.ok(html.includes(asset)); assert.ok(sw.includes(asset)); }
-  assert.match(sw, /bn-shell-v16/);
+  for (const asset of ["styles.css?v=18","redesign.css?v=13","app.js?v=14"]) { assert.ok(html.includes(asset)); assert.ok(sw.includes(asset)); }
+  assert.match(sw, /bn-shell-v17/);
 });
 ok("mobile drawer fills the viewport with a sticky safe-area header and clean topic list", () => {
   const css = fs.readFileSync(new URL("../redesign.css", import.meta.url), "utf8");
@@ -2019,15 +2019,16 @@ ok("More controls expand industry/source chips without closing the filter surfac
   assert.doesNotMatch(reset, /setActiveSurface\(null/);
   assert.doesNotMatch(app, /stopPropagation\(/);
 });
-ok("debug overlay reports computed z-index for all four mobile overlay layers", () => {
+ok("diagnostic overlay and debug query handling are completely removed", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
-  assert.match(html, /layers bottom-tabs=.*zIndex.*backdrop=.*zIndex.*drawer=.*zIndex.*sheet=.*zIndex/);
+  assert.doesNotMatch(html, /debug|URLSearchParams\(location\.search\)/i);
+  assert.doesNotMatch(html, /createElement\(["']pre["']\)|setInterval\(/);
 });
 ok("updated asset versions match the service-worker precache and shell cache", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  for (const asset of ["styles.css?v=17","redesign.css?v=12","app.js?v=13"]) { assert.ok(html.includes(asset)); assert.ok(sw.includes(asset)); }
-  assert.match(sw, /bn-shell-v16/);
+  for (const asset of ["styles.css?v=18","redesign.css?v=13","app.js?v=14"]) { assert.ok(html.includes(asset)); assert.ok(sw.includes(asset)); }
+  assert.match(sw, /bn-shell-v17/);
 });
 console.log("\n" + passed + " passed, " + failed + " failed");
 process.exit(failed > 0 ? 1 : 0);

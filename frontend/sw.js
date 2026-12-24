@@ -2,13 +2,13 @@
    beforeinstallprompt only with a registered SW + manifest). Cache-first for
    the app shell, network-first for API reads so stories stay fresh. */
 
-const SHELL = "bn-shell-v16";
+const SHELL = "bn-shell-v17";
 const SHELL_ASSETS = [
   "/app",
   "/",
-  "/assets/styles.css?v=17",
-  "/assets/redesign.css?v=12",
-  "/assets/app.js?v=13",
+  "/assets/styles.css?v=18",
+  "/assets/redesign.css?v=13",
+  "/assets/app.js?v=14",
   "/assets/manifest.webmanifest",
   "/assets/icon.svg",
 ];
