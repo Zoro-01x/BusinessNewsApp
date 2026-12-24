@@ -11,14 +11,15 @@ import sys
 import time
 from pathlib import Path
 
+_PROCESS_STARTED = time.perf_counter()
+_PHASE_MS = {"process_start": 0}
+
 BACKEND_DIR = Path(__file__).resolve().parent.parent / "backend"
 sys.path.insert(0, str(BACKEND_DIR))
 
 from database import USE_TURSO, db_connection, ensure_ingestion_jobs, init_app_db, seed_sources_from_file  # noqa: E402
 from poller import poll_once  # noqa: E402
 
-_PROCESS_STARTED = time.perf_counter()
-_PHASE_MS = {"process_start": 0}
 _PHASE_MS["imports_done"] = int((time.perf_counter() - _PROCESS_STARTED) * 1000)
 
 
