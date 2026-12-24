@@ -24,6 +24,7 @@ def upgrade_extractive_summaries(limit: int = 15) -> dict:
             "ORDER BY s.published_at DESC, s.id DESC LIMIT ?",
             (min(15, max(0, int(limit))),),
         ).fetchall()
+    selected = len(rows)
     upgraded = 0
     for row in rows:
         summary, metadata = budget.summarize(
@@ -39,7 +40,7 @@ def upgrade_extractive_summaries(limit: int = 15) -> dict:
             upsert_story_summary(conn, row["id"], summary, SummaryModel())
             conn.commit()
         upgraded += 1
-    return {"upgraded": upgraded, **budget.metrics()}
+    return {"selected": selected, "upgraded": upgraded, "retained_extractive": max(0, selected - upgraded), **budget.metrics()}
 
 
 def main(mode: str = "full") -> int:
@@ -50,7 +51,7 @@ def main(mode: str = "full") -> int:
 
     if mode == "summaries-only":
         summary_metrics = upgrade_extractive_summaries(limit=15)
-        print("MAINTENANCE_METRICS mode=summaries-only taxonomy_backfill=skipped prune=skipped")
+        print(f"MAINTENANCE_METRICS mode=summaries-only selected={summary_metrics.get('selected', 0)} upgraded={summary_metrics.get('upgraded', 0)} retained_extractive={summary_metrics.get('retained_extractive', 0)} taxonomy_backfill=skipped prune=skipped")
         print("SUMMARY_MAINTENANCE_METRICS " + json.dumps(summary_metrics, sort_keys=True, separators=(",", ":")))
         return 0
 
@@ -60,7 +61,7 @@ def main(mode: str = "full") -> int:
         pruned = prune_old_stories(conn, retention_days=retention_days)
         conn.commit()
     summary_metrics = upgrade_extractive_summaries(limit=15)
-    print(f"MAINTENANCE_METRICS mode=full taxonomy_backfill=completed pruned={pruned} retention_days={retention_days}")
+    print(f"MAINTENANCE_METRICS mode=full selected={summary_metrics.get('selected', 0)} upgraded={summary_metrics.get('upgraded', 0)} retained_extractive={summary_metrics.get('retained_extractive', 0)} taxonomy_backfill=completed pruned={pruned} retention_days={retention_days}")
     print("SUMMARY_MAINTENANCE_METRICS " + json.dumps(summary_metrics, sort_keys=True, separators=(",", ":")))
     return 0
 
