@@ -204,11 +204,11 @@ async function loadFacets() {
     const sorted = [...(inds || [])].sort((a, b) => (b.story_count || 0) - (a.story_count || 0));
     const top = sorted.slice(0, 8), rest = sorted.slice(8);
     el.industryList.innerHTML = top.map((i) => chipHTML("industry", i.slug, i.name, state.industries.has(i.slug))).join("") +
-      (rest.length ? `<details class="chip-more"><summary>More (${rest.length})</summary><div class="chip-row">${rest.map((i) => chipHTML("industry", i.slug, i.name, state.industries.has(i.slug))).join("")}</div></details>` : "");
+      (rest.length ? `<div class="chip-more"><button class="chip-more-toggle" type="button" aria-expanded="false" aria-controls="industryMoreChips">More (${rest.length})</button><div class="chip-row" id="industryMoreChips" hidden>${rest.map((i) => chipHTML("industry", i.slug, i.name, state.industries.has(i.slug))).join("")}</div></div>` : "");
     const sourceRows = srcs || [];
     const srcTop = sourceRows.slice(0, 8), srcRest = sourceRows.slice(8);
     el.sourceList.innerHTML = srcTop.map((s) => chipHTML("source", s.name, s.name, state.sources.has(s.name))).join("") +
-      (srcRest.length ? `<details class="chip-more"><summary>More (${srcRest.length})</summary><div class="chip-row">${srcRest.map((s) => chipHTML("source", s.name, s.name, state.sources.has(s.name))).join("")}</div></details>` : "");
+      (srcRest.length ? `<div class="chip-more"><button class="chip-more-toggle" type="button" aria-expanded="false" aria-controls="sourceMoreChips">More (${srcRest.length})</button><div class="chip-row" id="sourceMoreChips" hidden>${srcRest.map((s) => chipHTML("source", s.name, s.name, state.sources.has(s.name))).join("")}</div></div>` : "");
     el.dateRangeList.querySelectorAll(".chip").forEach((c) => c.setAttribute("aria-pressed", String(c.dataset.range === state.dateRange)));
     state.facetsLoaded = true; updateFilterCount(); updateFeedHeading();
   })().catch((error) => {
@@ -663,6 +663,7 @@ function applyTheme(t) {
   try { localStorage.setItem("bn.theme", t); } catch { /* ignore */ }
 }
 let activeSurface = null;
+let filtersBodyPlaceholder = null;
 let lockedScrollX = 0;
 let lockedScrollY = 0;
 let savedBodyStyle = null;
@@ -698,10 +699,21 @@ function syncSurfaceState() {
   const mobile = sheetIsModal();
   const menuOpen = activeSurface === "menu";
   const filtersOpen = activeSurface === "filters";
+  const shouldPortalSheet = filtersOpen && mobile;
+  if (shouldPortalSheet && el.filtersBody.parentElement !== document.body) {
+    filtersBodyPlaceholder = document.createComment("filtersBody home");
+    el.filtersBody.parentNode.insertBefore(filtersBodyPlaceholder, el.filtersBody);
+    document.body.appendChild(el.filtersBody);
+  } else if (!shouldPortalSheet && filtersBodyPlaceholder) {
+    filtersBodyPlaceholder.parentNode.insertBefore(el.filtersBody, filtersBodyPlaceholder);
+    filtersBodyPlaceholder.remove();
+    filtersBodyPlaceholder = null;
+  }
   el.sidenav.dataset.open = String(menuOpen);
   el.navToggle.setAttribute("aria-expanded", String(menuOpen));
   el.navToggle.setAttribute("aria-label", menuOpen ? "Close topics menu" : "Open topics menu");
   el.filters.classList.toggle("is-open", filtersOpen);
+  el.filtersBody.classList.toggle("is-open", filtersOpen && mobile);
   el.filtersToggle.setAttribute("aria-expanded", String(filtersOpen));
   el.navBackdrop.hidden = !(menuOpen || (filtersOpen && mobile));
   if (activeSurface && mobile) lockPageScroll();
@@ -788,6 +800,16 @@ el.topicList.addEventListener("click", (e) => {
   pushViewUrl();
   setActiveSurface(null);
   fetchStories(true);
+});
+
+el.filtersBody.addEventListener("click", (e) => {
+  const toggle = e.target.closest(".chip-more-toggle");
+  if (!toggle) return;
+  const expanded = toggle.getAttribute("aria-expanded") === "true";
+  const panel = document.getElementById(toggle.getAttribute("aria-controls"));
+  if (!panel) return;
+  toggle.setAttribute("aria-expanded", String(!expanded));
+  panel.hidden = expanded;
 });
 
 el.industryList.addEventListener("click", (e) => toggleChip(e, state.industries));

@@ -1754,9 +1754,6 @@ ok("notes and feed obey hidden state despite display grid", () => {
   assert.match(css, /\.feed\[hidden\],\s*\.notes-view\[hidden\]\s*\{\s*display:\s*none\s*!important;/);
 });
 
-/* ---------- summary ---------- */
-console.log("\n" + passed + " passed, " + failed + " failed");
-
 
 
 ok("frontend regression guards: stable saved IDs, guarded pagination, safe keyboard and share handling", () => {
@@ -1844,7 +1841,7 @@ ok("dialogs and overlays track the dynamic mobile viewport", () => {
   assert.match(css, /@supports \(height: 100dvh\)/);
   assert.match(css, /\.preview, \.preview-inner \{ max-height: 92dvh/);
   assert.match(css, /\.panel-dialog \{ max-height: 88dvh/);
-  assert.match(redesign, /\.sidenav\s*\{[\s\S]*?height: auto/);
+  assert.match(redesign, /@media \(max-width: 767px\)[\s\S]*?\.sidenav\s*\{[\s\S]*?height: 100dvh/);
 });
 
 
@@ -1984,8 +1981,53 @@ ok("filter button preserves accessibility relationship and existing filter conte
 ok("changed asset versions match service-worker precache and shell version", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  for (const asset of ["styles.css?v=16","redesign.css?v=11","app.js?v=12"]) { assert.ok(html.includes(asset)); assert.ok(sw.includes(asset)); }
-  assert.match(sw, /bn-shell-v15/);
+  for (const asset of ["styles.css?v=17","redesign.css?v=12","app.js?v=13"]) { assert.ok(html.includes(asset)); assert.ok(sw.includes(asset)); }
+  assert.match(sw, /bn-shell-v16/);
+});
+ok("mobile drawer fills the viewport with a sticky safe-area header and clean topic list", () => {
+  const css = fs.readFileSync(new URL("../redesign.css", import.meta.url), "utf8");
+  const mobile = css.slice(css.lastIndexOf("@media (max-width: 767px)"));
+  assert.match(mobile, /top: 0;[^\n]*z-index: 100/);
+  assert.match(mobile, /width: min\(86vw, 340px\); height: 100dvh/);
+  assert.match(mobile, /border-radius: 0 24px 24px 0/);
+  assert.match(mobile, /safe-area-inset-top/);
+  assert.match(mobile, /\.sidenav \.rail-head\s*\{[\s\S]*?position: sticky/);
+  assert.match(mobile, /\.sidenav \.topic-list\s*\{[\s\S]*?list-style: none; margin: 0; padding: 0/);
+  assert.match(mobile, /background: #2c2c2e; color: #f5f5f7/);
+});
+ok("overlay stacking order is tabs 80, backdrop 90, drawer 100, sheet 101 without important z-index", () => {
+  const css = fs.readFileSync(new URL("../redesign.css", import.meta.url), "utf8");
+  const mobile = css.slice(css.lastIndexOf("@media (max-width: 767px)"));
+  assert.match(mobile, /\.bottom-tabs\s*\{\s*z-index: 80/);
+  assert.match(mobile, /\.nav-backdrop:not\(\[hidden\]\)[\s\S]*?z-index: 90/);
+  assert.match(mobile, /\.sidenav\s*\{[\s\S]*?z-index: 100/);
+  assert.match(mobile, /\.filters-body\s*\{[\s\S]*?z-index: 101/);
+  assert.match(mobile, /\.filters-body\.is-open\s*\{?[^}]*display: flex/);
+  assert.doesNotMatch(mobile, /z-index:\s*\d+\s*!important/);
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(app, /document\.body\.appendChild\(el\.filtersBody\)/);
+  assert.match(app, /filtersBodyPlaceholder\.parentNode\.insertBefore\(el\.filtersBody, filtersBodyPlaceholder\)/);
+});
+ok("More controls expand industry/source chips without closing the filter surface", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(app, /class="chip-more-toggle" type="button" aria-expanded="false" aria-controls="industryMoreChips"/);
+  assert.match(app, /class="chip-more-toggle" type="button" aria-expanded="false" aria-controls="sourceMoreChips"/);
+  assert.match(app, /el\.filtersBody\.addEventListener\("click", \(e\) => \{[\s\S]*?panel\.hidden = expanded;\s*\}\);/);
+  const toggle = app.slice(app.indexOf("function toggleChip("), app.indexOf("el.dateRangeList.addEventListener"));
+  const reset = app.slice(app.indexOf("el.filtersClear.addEventListener"), app.indexOf("el.searchInput.addEventListener"));
+  assert.doesNotMatch(toggle, /setActiveSurface\(null/);
+  assert.doesNotMatch(reset, /setActiveSurface\(null/);
+  assert.doesNotMatch(app, /stopPropagation\(/);
+});
+ok("debug overlay reports computed z-index for all four mobile overlay layers", () => {
+  const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  assert.match(html, /layers bottom-tabs=.*zIndex.*backdrop=.*zIndex.*drawer=.*zIndex.*sheet=.*zIndex/);
+});
+ok("updated asset versions match the service-worker precache and shell cache", () => {
+  const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
+  for (const asset of ["styles.css?v=17","redesign.css?v=12","app.js?v=13"]) { assert.ok(html.includes(asset)); assert.ok(sw.includes(asset)); }
+  assert.match(sw, /bn-shell-v16/);
 });
 console.log("\n" + passed + " passed, " + failed + " failed");
 process.exit(failed > 0 ? 1 : 0);
