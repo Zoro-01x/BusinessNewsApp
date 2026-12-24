@@ -7,7 +7,7 @@ import json
 
 from config import get_section
 from database import db_connection
-from ingestion import ensure_story_content, fetch_rss_feed, ingest_feed
+from ingestion import ensure_story_content, fetch_rss_feed, ingest_feed, load_reference_data
 from rss_taxonomy import TAXONOMY_VERSION, classify_rss
 from summarization import get_configured_summarizer, upsert_story_summary, validate_summary_word_count
 from llm_summarization import SummaryRunBudget
@@ -150,6 +150,8 @@ def poll_once(job_id=None, run_maintenance: bool = True, source_limit: int = 5, 
     with db_connection() as conn:
         sources = _select_due_sources(conn, source_limit)
     totals["db_ms"] += int((time.perf_counter() - db_started) * 1000)
+    with db_connection() as conn:
+        reference_data = load_reference_data(conn)
     # Run-local set contains only candidates inserted during this pass (max 50).
     known_hashes = set()
 
@@ -182,7 +184,7 @@ def poll_once(job_id=None, run_maintenance: bool = True, source_limit: int = 5, 
                 source["id"], source["rss_url"], source["name"], job_id=job_id,
                 feed_data=feed, feed_fetched=True, known_hashes=known_hashes,
                 max_entries=entry_limit, metrics=source_metrics,
-                summary_budget=summary_budget, error_log_budget=error_log_budget,
+                summary_budget=summary_budget, error_log_budget=error_log_budget, reference_data=reference_data,
             )
             totals["found"] += result.get("articles_found", 0)
             totals["beyond_cap"] += result.get("beyond_cap", 0)
