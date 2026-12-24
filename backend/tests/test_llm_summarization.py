@@ -10,6 +10,8 @@ from llm_summarization import (
     SummaryRunBudget,
     fetch_article_text,
     validate_llm_summary,
+    _clean_api_key,
+    _safe_provider_error,
 )
 
 VALID_60 = (
@@ -84,6 +86,7 @@ class LlmSummaryTests(unittest.TestCase):
         self.assertEqual(meta["provider"], "extractive")
         self.assertTrue(summary.endswith((".", "!", "?")))
         self.assertEqual(budget.metrics()["llm_fallback_extractive"], 1)
+        self.assertEqual([call[0] for call in calls], ["groq", "gemini", "openrouter"])
 
     def test_missing_keys_skip_every_provider(self):
         budget, calls = self.budget([], {})
@@ -147,6 +150,53 @@ class LlmSummaryTests(unittest.TestCase):
             counts.append(len(summary.split()))
         self.assertEqual(counts, [63, 63, 63])
         print("LLM_FIXTURE_WORD_COUNTS=" + ",".join(map(str, counts)))
+
+
+    def test_provider_key_is_normalized_before_header_use(self):
+        budget, calls = self.budget(
+            [VALID_60],
+            {"GROQ_API_KEY": '  "fixture-secret"  \r\n'},
+        )
+        summary, meta = budget.summarize("Title", VALID_60)
+        self.assertEqual(meta["provider"], "groq")
+        self.assertEqual(_clean_api_key('  "fixture-secret"  \r\n'), "fixture-secret")
+        self.assertEqual(len(calls), 1)
+
+    def test_instant_provider_failures_do_not_consume_wall_clock_budget(self):
+        now = [100.0]
+        calls = []
+        def provider(cfg, key, title, article, correction, timeout):
+            calls.append(cfg["name"])
+            raise RuntimeError("instant failure")
+        budget = SummaryRunBudget(
+            env={"GROQ_API_KEY": "g", "GEMINI_API_KEY": "m", "OPENROUTER_API_KEY": "o"},
+            clock=lambda: now[0],
+            call_provider=provider,
+            article_fetcher=lambda _url: "",
+        )
+        budget.summarize("Title", VALID_60)
+        self.assertEqual(calls, ["groq", "gemini", "openrouter"])
+        self.assertEqual(budget._remaining(), 90.0)
+
+    def test_gemini_error_reason_is_logged_safely_and_truncated(self):
+        from types import SimpleNamespace
+        response = SimpleNamespace(
+            status_code=403,
+            json=lambda: {"error": {
+                "status": "PERMISSION_DENIED",
+                "message": "API_KEY_INVALID " + ("x" * 150),
+            }},
+        )
+        exc = RuntimeError("provider failure")
+        exc.response = response
+        status, code, error_type, reason = _safe_provider_error(
+            exc, "fixture-secret", ("private prompt",)
+        )
+        self.assertEqual(status, 403)
+        self.assertEqual(code, "PERMISSION_DENIED")
+        self.assertLessEqual(len(reason), 120)
+        self.assertNotIn("fixture-secret", reason)
+        self.assertNotIn("private prompt", reason)
 
 
 if __name__ == "__main__":
