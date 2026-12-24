@@ -94,7 +94,11 @@ class LlmSummaryTests(unittest.TestCase):
 
     def test_article_fetch_failure_is_silent_and_uses_rss_fallback(self):
         fetch = Mock(side_effect=RuntimeError("network unavailable"))
-        budget, calls = self.budget([], {}, fetcher=fetch)
+        budget, calls = self.budget(
+            [RuntimeError("provider unavailable")],
+            {"GROQ_API_KEY": "fixture"},
+            fetcher=fetch,
+        )
         summary, meta = budget.summarize("Title", SHORT, article_url="https://example.invalid/a")
         fetch.assert_called_once_with("https://example.invalid/a")
         self.assertEqual(calls, [])
