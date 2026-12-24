@@ -11,7 +11,9 @@ sys.path.insert(0, str(BACKEND))
 
 from analyse import DOT_TITLES, _mock_prompt_response
 from connect_dots import _mock_connect_dots
-from llm_summarization import _is_public_http_url
+from llm_summarization import _PublicRedirectHandler, _is_public_http_url, fetch_article_text
+from urllib.error import URLError
+from urllib.request import Request
 
 
 class ConnectDotsEvidenceTests(unittest.TestCase):
@@ -78,6 +80,20 @@ class ArticleFetchSsrfTests(unittest.TestCase):
             (None, None, None, None, ("93.184.216.34", 443))
         ]):
             self.assertTrue(_is_public_http_url("https://publisher.example/article"))
+
+
+    def test_redirect_to_private_destination_is_blocked(self):
+        handler = _PublicRedirectHandler()
+        request = Request("https://publisher.example/article")
+        with self.assertRaises(URLError):
+            handler.redirect_request(
+                request, None, 302, "Found", {}, "http://127.0.0.1/admin"
+            )
+
+    def test_private_destination_is_rejected_before_opener_runs(self):
+        opener = unittest.mock.Mock()
+        self.assertEqual(fetch_article_text("http://127.0.0.1/private", opener), "")
+        opener.assert_not_called()
 
 
 if __name__ == "__main__":
