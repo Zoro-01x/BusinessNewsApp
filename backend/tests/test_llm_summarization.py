@@ -62,7 +62,7 @@ class LlmSummaryTests(unittest.TestCase):
             result = _provider_call(provider, "fixture-token", "Title", VALID_60, "", 5)
         self.assertEqual(result, documented_native_fixture["result"]["response"])
         kwargs = post.call_args.kwargs
-        self.assertEqual(kwargs["url"], provider["url"])
+        self.assertEqual(post.call_args.args[0], provider["url"])
         self.assertEqual(kwargs["headers"]["Authorization"], "Bearer fixture-token")
         self.assertEqual(kwargs["json"]["messages"][0]["role"], "system")
         self.assertEqual(kwargs["timeout"], 5)
