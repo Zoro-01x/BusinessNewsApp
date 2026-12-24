@@ -181,8 +181,8 @@ class BusinessNewsAppTests(unittest.TestCase):
             self.assertEqual(cd_data["story_count"], 4)
             # Outlier story 4 should not be forced into a connection
             self.assertIn(4, cd_data["unconnected"])
-            if cd_data["chances"]:
-                self.assertIn("range", cd_data["chances"][0])
+            self.assertTrue(all("range" not in chance for chance in cd_data["chances"]))
+            self.assertTrue(all("%" not in chance["text"] for chance in cd_data["chances"]))
 
             # 9-dot GET for story 1 must still 404 before 9-dot is run (not return Connect-the-Dots!)
             before = self.client.get("/api/stories/1/analysis")
