@@ -43,6 +43,35 @@ class LlmSummaryTests(unittest.TestCase):
         )
         return budget, calls
 
+    def test_cloudflare_provider_uses_account_endpoint_and_extracts_response(self):
+        from llm_summarization import _provider_call
+        response = Mock()
+        response.json.return_value = {"success": True, "result": {"response": VALID_60}}
+        response.raise_for_status.return_value = None
+        provider = {
+            "name": "cloudflare",
+            "kind": "cloudflare",
+            "model": "@cf/zai-org/glm-4.7-flash",
+            "url": "https://api.cloudflare.com/client/v4/accounts/test-account/ai/run/@cf/zai-org/glm-4.7-flash",
+        }
+        with patch("llm_summarization.requests.post", return_value=response) as post:
+            result = _provider_call(provider, "fixture-token", "Title", VALID_60, "", 5)
+        self.assertEqual(result, VALID_60)
+        kwargs = post.call_args.kwargs
+        self.assertEqual(kwargs["headers"]["Authorization"], "Bearer fixture-token")
+        self.assertEqual(kwargs["json"]["max_tokens"], 180)
+        self.assertEqual(kwargs["timeout"], 5)
+
+    def test_cloudflare_requires_both_account_id_and_api_token(self):
+        budget, calls = self.budget(
+            [VALID_60],
+            {"CLOUDFLARE_API_TOKEN": "token"},
+        )
+        budget.env = {"CLOUDFLARE_API_TOKEN": "token"}
+        self.assertFalse(budget._provider_configured(PROVIDERS[1]))
+        budget.env["CLOUDFLARE_ACCOUNT_ID"] = "account"
+        self.assertTrue(budget._provider_configured(PROVIDERS[1]))
+
     def test_valid_primary_summary_is_accepted(self):
         budget, calls = self.budget([VALID_60])
         summary, meta = budget.summarize("A different title", VALID_60)
@@ -62,21 +91,21 @@ class LlmSummaryTests(unittest.TestCase):
     def test_too_long_is_retried_and_never_published(self):
         budget, calls = self.budget(
             [LONG, LONG, VALID_60],
-            {"GROQ_API_KEY": "g", "GEMINI_API_KEY": "m"},
+            {"GROQ_API_KEY": "g", "CLOUDFLARE_API_TOKEN": "m", "CLOUDFLARE_ACCOUNT_ID": "account", "CLOUDFLARE_ACCOUNT_ID": "account"},
         )
         summary, meta = budget.summarize("Title", VALID_60)
-        self.assertEqual(meta["provider"], "gemini")
+        self.assertEqual(meta["provider"], "cloudflare")
         self.assertEqual(len(calls), 3)
         self.assertEqual(budget.metrics()["llm_retry"], 1)
 
     def test_provider_429_falls_through_to_next_provider(self):
         budget, calls = self.budget(
             [RuntimeError("429"), VALID_60],
-            {"GROQ_API_KEY": "g", "GEMINI_API_KEY": "m"},
+            {"GROQ_API_KEY": "g", "CLOUDFLARE_API_TOKEN": "m", "CLOUDFLARE_ACCOUNT_ID": "account", "CLOUDFLARE_ACCOUNT_ID": "account"},
         )
         summary, meta = budget.summarize("Title", VALID_60)
-        self.assertEqual(meta["provider"], "gemini")
-        self.assertEqual([call[0] for call in calls], ["groq", "gemini"])
+        self.assertEqual(meta["provider"], "cloudflare")
+        self.assertEqual([call[0] for call in calls], ["groq", "cloudflare"])
 
     def test_auth_and_rate_limit_statuses_open_provider_circuit_for_run(self):
         from types import SimpleNamespace
@@ -100,14 +129,14 @@ class LlmSummaryTests(unittest.TestCase):
                     return VALID_60
 
                 budget = SummaryRunBudget(
-                    env={"GROQ_API_KEY": "g", "GEMINI_API_KEY": "m"},
+                    env={"GROQ_API_KEY": "g", "CLOUDFLARE_API_TOKEN": "m", "CLOUDFLARE_ACCOUNT_ID": "account", "CLOUDFLARE_ACCOUNT_ID": "account"},
                     call_provider=provider,
                     article_fetcher=lambda _url: "",
                     sleeper=lambda _seconds: None,
                 )
                 budget.summarize("Title", VALID_60)
                 budget.summarize("Title", VALID_60)
-                self.assertEqual(calls, ["groq", "gemini", "gemini"])
+                self.assertEqual(calls, ["groq", "cloudflare", "cloudflare"])
                 self.assertEqual(budget.metrics()["llm_provider_circuit_open"], {"groq": f"http_{status}"})
 
     def test_groq_calls_are_spaced_to_respect_token_and_request_limits(self):
@@ -144,13 +173,13 @@ class LlmSummaryTests(unittest.TestCase):
     def test_all_providers_down_uses_extractive_fallback(self):
         budget, calls = self.budget(
             [RuntimeError("down"), RuntimeError("down"), RuntimeError("down")],
-            {"GROQ_API_KEY": "g", "GEMINI_API_KEY": "m", "OPENROUTER_API_KEY": "o"},
+            {"GROQ_API_KEY": "g", "CLOUDFLARE_API_TOKEN": "m", "CLOUDFLARE_ACCOUNT_ID": "account", "OPENROUTER_API_KEY": "o"},
         )
         summary, meta = budget.summarize("Title", VALID_60)
         self.assertEqual(meta["provider"], "extractive")
         self.assertTrue(summary.endswith((".", "!", "?")))
         self.assertEqual(budget.metrics()["llm_fallback_extractive"], 1)
-        self.assertEqual([call[0] for call in calls], ["groq", "gemini", "openrouter"])
+        self.assertEqual([call[0] for call in calls], ["groq", "cloudflare", "openrouter"])
 
     def test_missing_keys_skip_every_provider(self):
         budget, calls = self.budget([], {})
@@ -236,16 +265,16 @@ class LlmSummaryTests(unittest.TestCase):
             calls.append(cfg["name"])
             raise RuntimeError("instant failure")
         budget = SummaryRunBudget(
-            env={"GROQ_API_KEY": "g", "GEMINI_API_KEY": "m", "OPENROUTER_API_KEY": "o"},
+            env={"GROQ_API_KEY": "g", "CLOUDFLARE_API_TOKEN": "m", "CLOUDFLARE_ACCOUNT_ID": "account", "OPENROUTER_API_KEY": "o"},
             clock=lambda: now[0],
             call_provider=provider,
             article_fetcher=lambda _url: "",
         )
         budget.summarize("Title", VALID_60)
-        self.assertEqual(calls, ["groq", "gemini", "openrouter"])
+        self.assertEqual(calls, ["groq", "cloudflare", "openrouter"])
         self.assertEqual(budget._remaining(), 90.0)
 
-    def test_gemini_error_reason_is_logged_safely_and_truncated(self):
+    def test_provider_error_reason_is_logged_safely_and_truncated(self):
         from types import SimpleNamespace
         response = SimpleNamespace(
             status_code=403,
