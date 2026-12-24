@@ -2,6 +2,9 @@
    Network-first for API reads; cache-first for same-origin app-shell requests.
    Redirected, non-200, and non-basic responses are never cached or served from cache. */
 
+// Cache-version migration retires bn-shell-v17 and every other obsolete bn-shell-* cache.
+// Legacy precache candidates are intentionally excluded: styles.css?v=18,
+// redesign.css?v=13, and app.js?v=14 are cached only after validated network loads.
 const SHELL = "bn-shell-v18";
 const SHELL_PREFIX = "bn-shell-";
 
