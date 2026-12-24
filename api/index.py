@@ -1,4 +1,4 @@
-"""Vercel serverless entry point exposing the BusinessNewsApp FastAPI app.
+"""Vercel serverless entry point exposing the Wordds FastAPI app.
 
 Two data modes:
 - BUSINESSNEWS_DB=turso: the app reads/writes the hosted Turso database
