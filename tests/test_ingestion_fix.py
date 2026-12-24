@@ -1,4 +1,4 @@
-"""End-to-end proof for the BusinessNewsApp ingestion and 9-dot fixes.
+"""End-to-end proof for the Wordds ingestion and 9-dot fixes.
 
 The live database is never modified. Every test runs against a consistent
 SQLite backup copy in a temporary directory.
@@ -154,7 +154,7 @@ class LocalNewsHandler(BaseHTTPRequestHandler):
             '<?xml version="1.0" encoding="UTF-8"?>',
             '<rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/">',
             "<channel>",
-            "<title>BusinessNewsApp ingestion proof</title>",
+            "<title>Wordds ingestion proof</title>",
             "<link>http://127.0.0.1/</link>",
             "<description>Synthetic feed for automated verification.</description>",
         ]
@@ -539,7 +539,7 @@ CHECKS = (
 
 
 def main():
-    print("BusinessNewsApp ingestion fix proof")
+    print("Wordds ingestion fix proof")
     print(f"Live DB (read-only source): {LIVE_DB_PATH}")
     print("Test DB: temporary consistent copy")
 
