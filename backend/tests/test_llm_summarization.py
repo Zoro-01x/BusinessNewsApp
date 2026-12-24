@@ -245,7 +245,12 @@ class LlmSummaryTests(unittest.TestCase):
         summary, meta = budget.summarize("Title", VALID_60)
         self.assertEqual(meta["provider"], "groq")
         self.assertEqual(len(calls), 2)
-        self.assertIn("Correction:", calls[1][1])
+        retry_prompt = calls[1][3]
+        self.assertIn("previous summary was 10 words", retry_prompt)
+        self.assertIn("add exactly 50 words", retry_prompt)
+        self.assertIn(SHORT, retry_prompt)
+        self.assertIn("exactly four complete sentences", retry_prompt)
+        self.assertIn("exactly 60 words", retry_prompt)
         self.assertEqual(budget.metrics()["llm_retry"], 1)
 
     def test_too_long_is_retried_and_never_published(self):
