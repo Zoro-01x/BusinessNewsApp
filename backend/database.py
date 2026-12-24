@@ -133,10 +133,11 @@ def _apply_migrations(conn: sqlite3.Connection) -> None:
             "ON ingestion_runs(job_id, started_at DESC, id DESC)"
         )
 
-    # Keep candidate-scoped dedup lookups indexed on older hosted databases.
-    # These statements are additive and safe to repeat.
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_dedup_url_hash ON story_dedup(source_url_hash)")
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_dedup_title_hash ON story_dedup(title_hash)")
+    # Keep candidate-scoped dedup lookups indexed on older databases.
+    # init_db calls this migration before story_dedup is created on a fresh DB.
+    if _table_columns(conn, "story_dedup"):
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_dedup_url_hash ON story_dedup(source_url_hash)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_dedup_title_hash ON story_dedup(title_hash)")
 
     # Sync story_industries from impact_tags (idempotent)
     rows = conn.execute("SELECT id, impact_tags FROM stories").fetchall()
@@ -206,6 +207,13 @@ def ensure_ingestion_jobs(conn) -> None:
         "CREATE INDEX IF NOT EXISTS idx_ingestion_runs_job_id "
         "ON ingestion_runs(job_id, started_at DESC, id DESC)"
     )
+    # Additive repair for hosted databases that predate these lookup indexes.
+    dedup_exists = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'story_dedup'"
+    ).fetchone()
+    if dedup_exists:
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_dedup_url_hash ON story_dedup(source_url_hash)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_dedup_title_hash ON story_dedup(title_hash)")
     sources_exists = conn.execute(
         "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'sources'"
     ).fetchone()
