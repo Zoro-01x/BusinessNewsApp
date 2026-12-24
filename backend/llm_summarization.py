@@ -3,6 +3,8 @@
 No provider SDKs are required: all APIs use the existing requests dependency.
 """
 import html
+import json
+import logging
 from html.parser import HTMLParser
 import os
 import re
@@ -18,6 +20,8 @@ MAX_INPUT_WORDS = 3000
 MAX_LLM_SUMMARIES_PER_RUN = 15
 MAX_LLM_BUDGET_SECONDS = 90.0
 PER_CALL_TIMEOUT_SECONDS = 12
+MAX_PROVIDER_ERROR_LOG_LINES = 30
+_logger = logging.getLogger("businessnewsapp.llm")
 ARTICLE_FETCH_TIMEOUT_SECONDS = 6
 
 # The task instruction is deliberately explicit; the title is a separate
@@ -132,6 +136,39 @@ def validate_llm_summary(summary, title=""):
     return text
 
 
+
+def _safe_provider_error(exc, key):
+    """Extract short, sanitized diagnostics without exposing credentials or prompts."""
+    response = getattr(exc, "response", None)
+    status = getattr(response, "status_code", None)
+    code = ""
+    error_type = type(exc).__name__
+    message = "Provider request failed"
+    if response is not None:
+        try:
+            payload = response.json()
+        except Exception:
+            payload = {}
+        error = payload.get("error", payload) if isinstance(payload, dict) else {}
+        if isinstance(error, dict):
+            code = error.get("code") or error.get("status") or ""
+            error_type = error.get("type") or error_type
+            message = error.get("message") or error.get("detail") or message
+    if not message or message == "Provider request failed":
+        message = str(exc) or message
+    message = str(message)
+    if key:
+        message = message.replace(str(key), "[redacted]")
+    message = re.sub(r"https?://\\S+", "[url]", message)
+    message = re.sub(r"(?i)(api[_-]?key|authorization|token|secret|password)\\s*[:=]\\s*\\S+", r"\\1=[redacted]", message)
+    message = re.sub(r"(?i)bearer\\s+\\S+", "Bearer [redacted]", message)
+    message = re.sub(r"[A-Za-z0-9_\\-]{32,}", "[redacted]", message)
+    message = re.sub(r"\\s+", " ", message).strip()
+    message = re.sub(r"[^A-Za-z0-9 .,:_()\\-/\\[\\]]", "", message)[:100]
+    return status, str(code)[:40], str(error_type)[:40], message or "Provider request failed"
+
+
+
 def _openai_call(provider, key, title, article, correction, timeout):
     prompt = (
         f"Title (context only; never repeat): {title}\n\n"
@@ -199,6 +236,10 @@ class SummaryRunBudget:
         self.llm_retry = 0
         self.llm_fallback_extractive = 0
         self.provider_ok = {}
+        self.provider_errors = {}
+        self.provider_error_log_lines = 0
+        for provider in PROVIDERS:
+            _logger.info("[llm] provider_config provider=%s configured=%s", provider["name"], bool(self.env.get(provider["env"])))
         self.extractive = None
 
     def _available(self, provider):
@@ -259,7 +300,17 @@ class SummaryRunBudget:
                     output = self.call_provider(
                         provider, key, title, article, correction, timeout
                     )
-                except Exception:
+                except Exception as exc:
+                    status, error_code, error_type, message = _safe_provider_error(exc, key)
+                    name = provider["name"]
+                    self.provider_errors[name] = self.provider_errors.get(name, 0) + 1
+                    if self.provider_error_log_lines < MAX_PROVIDER_ERROR_LOG_LINES:
+                        _logger.warning(
+                            "[llm] provider_error provider=%s status=%s error_code=%s error_type=%s attempt=%s message=%s",
+                            name, status if status is not None else "none",
+                            error_code or "none", error_type, attempt + 1, message,
+                        )
+                        self.provider_error_log_lines += 1
                     break
                 finally:
                     self.provider_elapsed_ms += int((self.clock() - call_started) * 1000)
@@ -285,6 +336,7 @@ class SummaryRunBudget:
             "llm_attempted": self.llm_attempted,
             "llm_elapsed_ms": self.provider_elapsed_ms,
             "llm_provider_ok": dict(sorted(self.provider_ok.items())),
+            "llm_provider_errors": dict(sorted(self.provider_errors.items())),
         }
 
 
