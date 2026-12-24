@@ -137,7 +137,7 @@ def validate_llm_summary(summary, title=""):
 
 
 
-def _safe_provider_error(exc, key):
+def _safe_provider_error(exc, key, sensitive_values=()):
     """Extract short, sanitized diagnostics without exposing credentials or prompts."""
     response = getattr(exc, "response", None)
     status = getattr(response, "status_code", None)
@@ -159,13 +159,18 @@ def _safe_provider_error(exc, key):
     message = str(message)
     if key:
         message = message.replace(str(key), "[redacted]")
+    for value in sensitive_values:
+        if value:
+            message = message.replace(str(value), "[redacted]")
     message = re.sub(r"https?://\\S+", "[url]", message)
     message = re.sub(r"(?i)(api[_-]?key|authorization|token|secret|password)\\s*[:=]\\s*\\S+", r"\\1=[redacted]", message)
     message = re.sub(r"(?i)bearer\\s+\\S+", "Bearer [redacted]", message)
     message = re.sub(r"[A-Za-z0-9_\\-]{32,}", "[redacted]", message)
     message = re.sub(r"\\s+", " ", message).strip()
     message = re.sub(r"[^A-Za-z0-9 .,:_()\\-/\\[\\]]", "", message)[:100]
-    return status, str(code)[:40], str(error_type)[:40], message or "Provider request failed"
+    safe_code = re.sub(r"[^A-Za-z0-9_.-]", "", str(code))[:40]
+    safe_type = re.sub(r"[^A-Za-z0-9_.-]", "", str(error_type))[:40]
+    return status, safe_code, safe_type or "ProviderError", message or "Provider request failed"
 
 
 
@@ -301,7 +306,7 @@ class SummaryRunBudget:
                         provider, key, title, article, correction, timeout
                     )
                 except Exception as exc:
-                    status, error_code, error_type, message = _safe_provider_error(exc, key)
+                    status, error_code, error_type, message = _safe_provider_error(exc, key, (title, article, correction))
                     name = provider["name"]
                     self.provider_errors[name] = self.provider_errors.get(name, 0) + 1
                     if self.provider_error_log_lines < MAX_PROVIDER_ERROR_LOG_LINES:
