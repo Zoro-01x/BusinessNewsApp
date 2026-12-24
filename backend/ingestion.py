@@ -778,7 +778,8 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, fee
                     try:
                         if summary_budget is not None:
                             summary_text, summary_meta = summary_budget.summarize(
-                                title, description, source_name, link
+                                title, description, source_name, link,
+                                classification=classification,
                             )
                         else:
                             summary_text = (
