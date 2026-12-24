@@ -572,7 +572,16 @@ def _keyword_matches(text: str, keyword: str) -> bool:
     return re.search(rf"\b{re.escape(keyword)}\b", text, re.IGNORECASE) is not None
 
 
-def categorize_story(title: str, content: str, conn) -> Optional[int]:
+def load_reference_data(conn) -> dict:
+    """Load small, static taxonomy tables once per ingestion pass."""
+    return {
+        "categories": {row["slug"]: row["id"] for row in conn.execute("SELECT id, slug FROM categories").fetchall()},
+        "industries": {row["slug"]: row["id"] for row in conn.execute("SELECT id, slug FROM industries").fetchall()},
+        "impact_dimensions": {row["slug"]: row["id"] for row in conn.execute("SELECT id, slug FROM impact_dimensions").fetchall()},
+    }
+
+
+def categorize_story(title: str, content: str, conn, reference_data=None) -> Optional[int]:
     """Keyword-based categorization using word-boundary matching."""
     text = f"{title} {content}"
     cursor = conn.cursor()
@@ -583,14 +592,17 @@ def categorize_story(title: str, content: str, conn) -> Optional[int]:
         score = sum(1 for kw in keywords if _keyword_matches(text, kw))
         if score > best_score:
             best_score = score
-            row = cursor.execute("SELECT id FROM categories WHERE slug = ?", (cat_slug,)).fetchone()
-            if row:
-                best_match = row[0]
+            if reference_data is not None:
+                best_match = reference_data["categories"].get(cat_slug)
+            else:
+                row = cursor.execute("SELECT id FROM categories WHERE slug = ?", (cat_slug,)).fetchone()
+                if row:
+                    best_match = row[0]
 
     return best_match if best_score > 0 else None
 
 
-def classify_impacts(title: str, content: str, conn) -> List[str]:
+def classify_impacts(title: str, content: str, conn, reference_data=None) -> List[str]:
     """Multi-tag impact subcategory classification for a story (max 5)."""
     text = f"{title} {content}".lower()
     cursor = conn.cursor()
@@ -598,7 +610,10 @@ def classify_impacts(title: str, content: str, conn) -> List[str]:
     for slug, keywords in IMPACT_SUBCATEGORY_KEYWORDS.items():
         score = sum(1 for kw in keywords if _keyword_matches(text, kw))
         if score > 0:
-            if cursor.execute("SELECT id FROM industries WHERE slug = ?", (slug,)).fetchone():
+            exists = (slug in reference_data["industries"]) if reference_data is not None else bool(
+                cursor.execute("SELECT id FROM industries WHERE slug = ?", (slug,)).fetchone()
+            )
+            if exists:
                 scored.append((slug, score))
     scored.sort(key=lambda x: -x[1])
     return [slug for slug, _ in scored[:5]]
@@ -648,7 +663,7 @@ def _safe_entry_error(exc: Exception) -> str:
     message = re.sub(r"\s+", " ", message).strip()
     return message[:120] or "No safe error message"
 
-def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, feed_data=None, feed_fetched: bool = False, known_hashes: Optional[Set[str]] = None, max_entries: int = 10, metrics: Optional[Dict[str, Any]] = None, summary_budget=None, error_log_budget=None) -> Dict[str, Any]:
+def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, feed_data=None, feed_fetched: bool = False, known_hashes: Optional[Set[str]] = None, max_entries: int = 10, metrics: Optional[Dict[str, Any]] = None, summary_budget=None, error_log_budget=None, reference_data=None) -> Dict[str, Any]:
     """Ingest at most max_entries newest entries using a run-scoped dedup cache."""
     articles_found = 0
     articles_processed = 0
@@ -699,6 +714,8 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, fee
             beyond_cap = max(0, len(feed.entries) - len(entries))
             examined = len(entries)
             moderation_status = "approved" if _auto_approve() else "pending"
+            if reference_data is None:
+                reference_data = load_reference_data(conn)
 
             for entry in entries:
                 try:
@@ -805,35 +822,31 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, fee
                     record_dedup(conn, story_id, url_hash, title_hash)
 
                     for slug in classify_impact_dimensions(title, description):
-                        drow = cursor.execute(
-                            "SELECT id FROM impact_dimensions WHERE slug = ?", (slug,)
-                        ).fetchone()
-                        if drow:
+                        dimension_id = reference_data["impact_dimensions"].get(slug)
+                        if dimension_id:
                             cursor.execute(
                                 "INSERT OR IGNORE INTO story_impact_tags (story_id, dimension_id) VALUES (?, ?)",
-                                (story_id, drow[0]),
+                                (story_id, dimension_id),
                             )
 
-                    category_id = categorize_story(title, description, conn)
+                    category_id = categorize_story(title, description, conn, reference_data=reference_data)
                     if category_id:
                         cursor.execute(
                             "INSERT OR IGNORE INTO story_categories (story_id, category_id) VALUES (?, ?)",
                             (story_id, category_id),
                         )
 
-                    impact_slugs = classify_impacts(title, description, conn)
+                    impact_slugs = classify_impacts(title, description, conn, reference_data=reference_data)
                     cursor.execute(
                         "UPDATE stories SET impact_tags = ? WHERE id = ?",
                         (json.dumps(impact_slugs), story_id),
                     )
                     for slug in impact_slugs:
-                        ind_row = cursor.execute(
-                            "SELECT id FROM industries WHERE slug = ?", (slug,)
-                        ).fetchone()
-                        if ind_row:
+                        industry_id = reference_data["industries"].get(slug)
+                        if industry_id:
                             cursor.execute(
                                 "INSERT OR IGNORE INTO story_industries (story_id, industry_id) VALUES (?, ?)",
-                                (story_id, ind_row[0]),
+                                (story_id, industry_id),
                             )
 
                     articles_processed += 1
