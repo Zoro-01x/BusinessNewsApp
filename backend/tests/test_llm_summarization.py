@@ -277,7 +277,7 @@ class LlmSummaryTests(unittest.TestCase):
         self.assertEqual(budget.metrics()["llm_attempted"], 1)
         self.assertEqual(budget.metrics()["llm_retry"], 1)
         self.assertEqual(budget.metrics()["llm_provider_errors"], {})
-        self.assertEqual(budget.metrics()["llm_provider_ok"], {"cloudflare": 1})
+        self.assertEqual(budget.metrics()["llm_provider_ok"], {"groq": 1})
 
     def test_provider_429_falls_through_to_next_provider(self):
         budget, calls = self.budget(
@@ -333,8 +333,8 @@ class LlmSummaryTests(unittest.TestCase):
             article_fetcher=lambda _url: "",
             sleeper=lambda seconds: now.__setitem__(0, now[0] + seconds),
         )
-        budget.summarize("Title", VALID_60)
-        budget.summarize("Title", VALID_60)
+        budget.summarize("Title one", VALID_60)
+        budget.summarize("Title two", VALID_60)
         self.assertEqual(len(call_times), 2)
         self.assertGreaterEqual(call_times[1] - call_times[0], 18.0)
 
@@ -404,10 +404,10 @@ class LlmSummaryTests(unittest.TestCase):
 
     def test_fifteen_summary_run_cap_then_extractive(self):
         budget, calls = self.budget([VALID_60] * 15)
-        for _ in range(MAX_LLM_SUMMARIES_PER_RUN):
-            budget.summarize("Title", VALID_60)
+        for index in range(MAX_LLM_SUMMARIES_PER_RUN):
+            budget.summarize(f"Title {index}", VALID_60)
         before = len(calls)
-        summary, meta = budget.summarize("Title", VALID_60)
+        summary, meta = budget.summarize("Title after cap", VALID_60)
         self.assertEqual(len(calls), before)
         self.assertEqual(meta["provider"], "extractive")
 
