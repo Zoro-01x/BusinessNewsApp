@@ -78,9 +78,13 @@ def main() -> int:
         print(f"INGESTION_ABORTED error={error_code} exception={type(exc).__name__}")
         return 1
     with db_connection() as conn:
-        ensure_ingestion_jobs(conn)
+        dedup_backfill_rows = ensure_ingestion_jobs(conn)
         job_id = _create_job(conn)
         conn.commit()
+    print("DEDUP_MIGRATION_METRICS " + json.dumps({
+        "dedup_backfill_rows": dedup_backfill_rows,
+        "dedup_backfill_batch_limit": 200,
+    }, sort_keys=True, separators=(",", ":")))
     try:
         metrics = poll_once(job_id=job_id, run_maintenance=False)
         print("INGESTION_METRICS " + json.dumps(metrics, sort_keys=True, separators=(",", ":")))
