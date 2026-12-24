@@ -39,6 +39,7 @@ class LlmSummaryTests(unittest.TestCase):
             env=env if env is not None else {"GROQ_API_KEY": "fixture"},
             call_provider=provider,
             article_fetcher=fetcher or (lambda _url: ""),
+            sleeper=lambda _seconds: None,
         )
         return budget, calls
 
@@ -76,6 +77,69 @@ class LlmSummaryTests(unittest.TestCase):
         summary, meta = budget.summarize("Title", VALID_60)
         self.assertEqual(meta["provider"], "gemini")
         self.assertEqual([call[0] for call in calls], ["groq", "gemini"])
+
+    def test_auth_and_rate_limit_statuses_open_provider_circuit_for_run(self):
+        from types import SimpleNamespace
+
+        class ProviderError(RuntimeError):
+            def __init__(self, status):
+                super().__init__(f"HTTP {status}")
+                self.response = SimpleNamespace(
+                    status_code=status,
+                    headers={},
+                    json=lambda: {"error": {"code": status, "message": "quota/auth failure"}},
+                )
+
+        for status in (401, 403, 429):
+            with self.subTest(status=status):
+                calls = []
+                def provider(cfg, *_args):
+                    calls.append(cfg["name"])
+                    if cfg["name"] == "groq":
+                        raise ProviderError(status)
+                    return VALID_60
+
+                budget = SummaryRunBudget(
+                    env={"GROQ_API_KEY": "g", "GEMINI_API_KEY": "m"},
+                    call_provider=provider,
+                    article_fetcher=lambda _url: "",
+                    sleeper=lambda _seconds: None,
+                )
+                budget.summarize("Title", VALID_60)
+                budget.summarize("Title", VALID_60)
+                self.assertEqual(calls, ["groq", "gemini", "gemini"])
+                self.assertEqual(budget.metrics()["llm_provider_circuit_open"], {"groq": f"http_{status}"})
+
+    def test_groq_calls_are_spaced_to_respect_token_and_request_limits(self):
+        now = [100.0]
+        call_times = []
+        def provider(*_args):
+            call_times.append(now[0])
+            return VALID_60
+        budget = SummaryRunBudget(
+            env={"GROQ_API_KEY": "g"},
+            clock=lambda: now[0],
+            call_provider=provider,
+            article_fetcher=lambda _url: "",
+            sleeper=lambda seconds: now.__setitem__(0, now[0] + seconds),
+        )
+        budget.summarize("Title", VALID_60)
+        budget.summarize("Title", VALID_60)
+        self.assertEqual(len(call_times), 2)
+        self.assertGreaterEqual(call_times[1] - call_times[0], 18.0)
+
+    def test_article_input_is_capped_at_1200_words(self):
+        seen = []
+        article = " ".join(f"fact{i}" for i in range(1300))
+        budget = SummaryRunBudget(
+            env={"GROQ_API_KEY": "g"},
+            call_provider=lambda _cfg, _key, _title, text, _correction, _timeout: (seen.append(text) or VALID_60),
+            article_fetcher=lambda _url: "",
+            sleeper=lambda _seconds: None,
+        )
+        summary, meta = budget.summarize("Title", article)
+        self.assertEqual(meta["provider"], "groq")
+        self.assertEqual(len(seen[0].split()), 1200)
 
     def test_all_providers_down_uses_extractive_fallback(self):
         budget, calls = self.budget(
