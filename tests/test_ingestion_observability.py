@@ -229,6 +229,9 @@ class AutomaticSummaryUpgradeTests(unittest.TestCase):
         with (
             patch.object(poller, "db_connection", return_value=context),
             patch.object(poller, "_select_due_sources", return_value=[source]),
+            patch.object(poller, "load_reference_data", return_value={
+                "categories": {}, "industries": {}, "impact_dimensions": {}
+            }),
             patch.object(poller, "fetch_rss_feed", return_value=object()),
             patch.object(poller, "ingest_feed", side_effect=lambda *a, **k: events.append("new-stories") or {
                 "articles_found": 1, "articles_processed": 1
