@@ -42,11 +42,12 @@ ARTICLE_FETCH_TIMEOUT_SECONDS = 6
 # The task instruction is deliberately explicit; the title is a separate
 # context field and never included in the counted output.
 SYSTEM_PROMPT = (
-    "Write one neutral, factual news summary in 55 to 65 words. Use complete "
-    "sentences and finish with sentence punctuation. Explain what happened, "
-    "who is affected, and why it matters. Use only facts stated in the source; "
-    "never invent figures, causes, forecasts, or details. Do not repeat or "
-    "include the title. Return only the summary, with no heading or word count."
+    "Write one neutral, factual news summary of exactly 60 words in exactly "
+    "four complete sentences. Explain what happened, who is affected, and why "
+    "it matters. Use only facts stated in the source; never invent figures, "
+    "causes, forecasts, or details. Do not repeat or include the title. Count "
+    "the words in your draft before responding and revise until it is exactly "
+    "60 words. Output only the summary, with no heading or word count."
 )
 
 PROVIDERS = (
@@ -553,6 +554,11 @@ class SummaryRunBudget:
         self.llm_input_words_total = 0
         self.llm_input_words_calls = 0
         self.retry_input_words = 0
+        self.summary_validation_failures = 0
+        self.summary_word_count_distribution = {"under_55": 0, "55_to_65": 0, "over_65": 0}
+        self.summary_word_count_total = 0
+        self.summary_word_count_min = None
+        self.summary_word_count_max = None
         self.cluster_reuse = 0
         self.llm_skipped_irrelevant = 0
         self.cluster_summaries = []
@@ -672,11 +678,19 @@ class SummaryRunBudget:
                 timeout = min(timeout_cap, max(0.1, remaining))
                 correction, call_title, call_article = "", title, compressed_article
                 if attempt:
+                    previous_count = _word_count(previous_output)
+                    if previous_count < 60:
+                        adjustment = f"add exactly {60 - previous_count} words"
+                    elif previous_count > 60:
+                        adjustment = f"remove exactly {previous_count - 60} words"
+                    else:
+                        adjustment = "keep exactly 60 words"
                     correction = (
-                        "RETRY_ONLY: Correction: the previous summary failed validation. "
-                        f"Failed summary: {previous_output}\n"
-                        f"Exact word count: {_word_count(previous_output)}. Target: {MIN_WORDS}-{MAX_WORDS} words. "
-                        "Revise only this summary, preserve its facts, use complete sentences, and end with punctuation."
+                        "RETRY_ONLY: The previous summary was "
+                        f"{previous_count} words. To reach exactly 60 words, {adjustment}. "
+                        "Write exactly four complete sentences. Count the words before output "
+                        "and revise until the count is exactly 60. Preserve the facts and "
+                        "meaning. Output only the corrected summary."
                     )
                     call_title, call_article = "", ""
                     self.llm_retry += 1
@@ -713,8 +727,31 @@ class SummaryRunBudget:
                     metadata = {"model_name": provider["model"], "model_version": provider["name"], "provider": provider["name"]}
                     self._remember_cluster(title, valid, metadata)
                     return valid, metadata
+                failed_output = output if isinstance(output, str) else str(output or "")
+                failed_word_count = _word_count(failed_output)
+                if failed_word_count < MIN_WORDS:
+                    word_count_bucket = "under_55"
+                elif failed_word_count > MAX_WORDS:
+                    word_count_bucket = "over_65"
+                else:
+                    word_count_bucket = "55_to_65"
+                self.summary_validation_failures += 1
+                self.summary_word_count_distribution[word_count_bucket] += 1
+                self.summary_word_count_total += failed_word_count
+                self.summary_word_count_min = (
+                    failed_word_count if self.summary_word_count_min is None
+                    else min(self.summary_word_count_min, failed_word_count)
+                )
+                self.summary_word_count_max = (
+                    failed_word_count if self.summary_word_count_max is None
+                    else max(self.summary_word_count_max, failed_word_count)
+                )
+                _logger.warning(
+                    "[llm] summary_validation_failed provider=%s attempt=%s word_count=%s bucket=%s",
+                    provider["name"], attempt + 1, failed_word_count, word_count_bucket,
+                )
                 if attempt == 0:
-                    previous_output = output if isinstance(output, str) else str(output or "")
+                    previous_output = failed_output
                     continue
                 break
         result = self._fallback(title, article, source_name)
@@ -737,6 +774,13 @@ class SummaryRunBudget:
             "llm_input_words_total": self.llm_input_words_total,
             "llm_input_words_avg": round(self.llm_input_words_total / self.llm_input_words_calls, 2) if self.llm_input_words_calls else 0,
             "retry_input_words": self.retry_input_words,
+            "summary_validation_failures": self.summary_validation_failures,
+            "summary_word_count_distribution": dict(self.summary_word_count_distribution),
+            "summary_word_count_min": self.summary_word_count_min,
+            "summary_word_count_max": self.summary_word_count_max,
+            "summary_word_count_avg": round(
+                self.summary_word_count_total / self.summary_validation_failures, 2
+            ) if self.summary_validation_failures else 0,
             "cluster_reuse": self.cluster_reuse,
             "llm_skipped_irrelevant": self.llm_skipped_irrelevant,
         }
