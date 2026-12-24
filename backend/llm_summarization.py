@@ -302,10 +302,10 @@ def _sanitize_cloudflare_diagnostic(value, sensitive_values=()):
     text = str(value or "")
     for secret in (str(item) for item in sensitive_values if item):
         text = text.replace(secret, "[redacted]")
-    text = re.sub(r"(?i)bearer\\s+[^\\s,;]+", "Bearer [redacted]", text)
+    text = re.sub(r"(?i)bearer\s+[^\s,;]+", "Bearer [redacted]", text)
     text = re.sub(r"(?i)(?:gsk_[A-Za-z0-9_-]{8,}|sk-[A-Za-z0-9_-]{8,}|AIza[A-Za-z0-9_-]{8,})", "[redacted]", text)
     text = re.sub(r"(?<![A-Za-z0-9])[A-Za-z0-9_-]{32,}(?![A-Za-z0-9])", "[redacted]", text)
-    return re.sub(r"[\\r\\n\\t]+", " ", text).strip()[:120]
+    return re.sub(r"[\r\n\t]+", " ", text).strip()[:120]
 
 
 def _format_cloudflare_errors(errors, sensitive_values=()):
