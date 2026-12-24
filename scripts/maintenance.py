@@ -1,4 +1,5 @@
 """Daily, explicitly separated taxonomy and retention maintenance."""
+import json
 import sys
 from pathlib import Path
 
@@ -18,7 +19,7 @@ def upgrade_extractive_summaries(limit: int = 15) -> dict:
             "SELECT s.id, s.headline, s.content, s.source_url, s.source_name "
             "FROM stories s JOIN article_summaries a ON a.story_id = s.id "
             "WHERE a.id = (SELECT MAX(a2.id) FROM article_summaries a2 WHERE a2.story_id = s.id) "
-            "AND a.model_version = 'extractive-summarizer-v3' "
+            "AND a.model_name = 'extractive-summarizer-v3' "
             "ORDER BY s.published_at DESC, s.id DESC LIMIT ?",
             (min(15, max(0, int(limit))),),
         ).fetchall()
@@ -50,7 +51,7 @@ def main() -> int:
         conn.commit()
     summary_metrics = upgrade_extractive_summaries(limit=15)
     print(f"MAINTENANCE_METRICS taxonomy_backfill=completed pruned={pruned} retention_days={retention_days}")
-    print("SUMMARY_MAINTENANCE_METRICS " + __import__("json").dumps(summary_metrics, sort_keys=True, separators=(",", ":")))
+    print("SUMMARY_MAINTENANCE_METRICS " + json.dumps(summary_metrics, sort_keys=True, separators=(",", ":")))
     return 0
 
 
