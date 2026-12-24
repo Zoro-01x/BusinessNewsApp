@@ -7,7 +7,7 @@ import json
 
 from config import get_section
 from database import db_connection
-from ingestion import _known_normalized_hashes, ensure_story_content, fetch_rss_feed, ingest_feed
+from ingestion import ensure_story_content, fetch_rss_feed, ingest_feed
 from rss_taxonomy import TAXONOMY_VERSION, classify_rss
 from summarization import get_configured_summarizer, upsert_story_summary, validate_summary_word_count
 from llm_summarization import SummaryRunBudget
@@ -143,7 +143,6 @@ def poll_once(job_id=None, run_maintenance: bool = True, source_limit: int = 5, 
         "processing_errors": 0, "source_errors": 0,
         "fetch_ms": 0, "dedup_ms": 0,
         "summary_ms": 0, "db_ms": 0, "deadline_hit": False,
-        "dedup_preload_rows": 0,
     }
     summary_budget = SummaryRunBudget()
     error_log_budget = {"logged": 0, "limit": 10}
@@ -151,13 +150,8 @@ def poll_once(job_id=None, run_maintenance: bool = True, source_limit: int = 5, 
     with db_connection() as conn:
         sources = _select_due_sources(conn, source_limit)
     totals["db_ms"] += int((time.perf_counter() - db_started) * 1000)
-    # One compatibility preload per run covers legacy stories without story_dedup rows.
-    # Indexed story_dedup lookups remain the first check for every entry.
-    db_started = time.perf_counter()
-    with db_connection() as conn:
-        known_hashes, preload_rows = _known_normalized_hashes(conn, include_row_count=True)
-    totals["db_ms"] += int((time.perf_counter() - db_started) * 1000)
-    totals["dedup_preload_rows"] = preload_rows
+    # Run-local set contains only candidates inserted during this pass (max 50).
+    known_hashes = set()
 
     for source in sources:
         if time.perf_counter() >= deadline:
