@@ -29,6 +29,11 @@ MAX_LLM_BUDGET_SECONDS = 90.0
 PER_CALL_TIMEOUT_SECONDS = 12
 MAX_PROVIDER_ERROR_LOG_LINES = 30
 _logger = logging.getLogger("businessnewsapp.llm")
+
+
+class CloudflareEmptyContentWithReasoningError(ValueError):
+    """The model returned reasoning but no publishable assistant content."""
+
 ARTICLE_FETCH_TIMEOUT_SECONDS = 6
 
 # The task instruction is deliberately explicit; the title is a separate
@@ -264,17 +269,27 @@ def _cloudflare_call(provider, key, title, article, correction, timeout):
                 {"role": "system", "content": SYSTEM_PROMPT},
                 {"role": "user", "content": prompt},
             ],
-            "max_tokens": 180,
+            "max_tokens": 800,
             "temperature": 0.1,
+            # GLM-4.7-Flash supports these Workers AI chat-completion inputs.
+            # Disable hidden reasoning so the output budget is used for the summary.
+            "reasoning_effort": None,
+            "chat_template_kwargs": {"enable_thinking": False},
         },
         timeout=timeout,
     )
     response.raise_for_status()
     data = response.json()
+    _log_cloudflare_response_diagnostics(data)
     if isinstance(data, dict) and data.get("success") is False:
         raise requests.HTTPError("Cloudflare Workers AI request failed", response=response)
     output = _extract_cloudflare_output(data)
     if output is None:
+        if _cloudflare_has_empty_content_with_reasoning(data):
+            _logger.warning("[llm] cloudflare_empty_content_with_reasoning")
+            raise CloudflareEmptyContentWithReasoningError(
+                "Cloudflare returned reasoning_content without publishable content"
+            )
         # Log schema and sanitized API error metadata only. Never log model output.
         result = data.get("result") if isinstance(data, dict) else None
         result_type = type(result).__name__
@@ -295,6 +310,77 @@ def _cloudflare_call(provider, key, title, article, correction, timeout):
         )
         raise ValueError("Unrecognized Cloudflare Workers AI response shape")
     return output
+
+
+
+def _cloudflare_chat_parts(data):
+    """Return the chat choices and usage object from supported response envelopes."""
+    if not isinstance(data, dict):
+        return [], {}
+    result = data.get("result")
+    choices = result.get("choices") if isinstance(result, dict) else None
+    if choices is None:
+        choices = data.get("choices")
+    usage = data.get("usage")
+    if not isinstance(usage, dict) and isinstance(result, dict):
+        usage = result.get("usage")
+    return (choices if isinstance(choices, list) else [],
+            usage if isinstance(usage, dict) else {})
+
+
+def _cloudflare_has_empty_content_with_reasoning(data):
+    """Detect reasoning-only chat output; reasoning must never become a summary."""
+    choices, _usage = _cloudflare_chat_parts(data)
+    for choice in choices:
+        if not isinstance(choice, dict):
+            continue
+        message = choice.get("message")
+        if not isinstance(message, dict):
+            continue
+        content = message.get("content")
+        reasoning = message.get("reasoning_content")
+        content_empty = content is None or content == "" or content == []
+        reasoning_present = isinstance(reasoning, str) and bool(reasoning.strip())
+        if content_empty and reasoning_present:
+            return True
+    return False
+
+
+def _log_cloudflare_response_diagnostics(data):
+    """Log response structure and token counts only; never log generated text."""
+    choices, usage = _cloudflare_chat_parts(data)
+    first = choices[0] if choices and isinstance(choices[0], dict) else {}
+    message = first.get("message") if isinstance(first.get("message"), dict) else {}
+    content = message.get("content")
+    if isinstance(content, str):
+        content_type, content_length = "str", len(content)
+    elif isinstance(content, list):
+        content_type = "list"
+        content_length = sum(
+            len(part.get("text", "")) for part in content
+            if isinstance(part, dict) and isinstance(part.get("text"), str)
+        )
+    elif content is None:
+        content_type, content_length = "none", 0
+    else:
+        content_type, content_length = type(content).__name__, 0
+    reasoning = message.get("reasoning_content")
+    reasoning_length = len(reasoning) if isinstance(reasoning, str) else 0
+    choice_keys = ",".join(sorted(str(k) for k in first.keys())) or "none"
+    message_keys = ",".join(sorted(str(k) for k in message.keys())) or "none"
+    finish_reason = _sanitize_cloudflare_diagnostic(first.get("finish_reason")) or "none"
+    details = usage.get("completion_tokens_details") or {}
+    reasoning_tokens = details.get("reasoning_tokens", "none") if isinstance(details, dict) else "none"
+    _logger.info(
+        "[llm] cloudflare_response_diagnostics choices_length=%s choice_keys=%s "
+        "message_keys=%s finish_reason=%s content_type=%s content_length=%s "
+        "reasoning_content_length=%s usage_prompt_tokens=%s usage_completion_tokens=%s "
+        "usage_total_tokens=%s usage_reasoning_tokens=%s",
+        len(choices), choice_keys, message_keys, finish_reason, content_type,
+        content_length, reasoning_length, usage.get("prompt_tokens", "none"),
+        usage.get("completion_tokens", "none"), usage.get("total_tokens", "none"),
+        reasoning_tokens,
+    )
 
 
 def _sanitize_cloudflare_diagnostic(value, sensitive_values=()):
@@ -400,6 +486,7 @@ class SummaryRunBudget:
         self.llm_fallback_extractive = 0
         self.provider_ok = {}
         self.provider_errors = {}
+        self.llm_empty_content_with_reasoning = 0
         self.provider_error_log_lines = 0
         for provider in PROVIDERS:
             _logger.info("[llm] provider_config provider=%s configured=%s", provider["name"], self._provider_configured(provider))
@@ -507,6 +594,8 @@ class SummaryRunBudget:
                         call_config, key, title, article, correction, timeout
                     )
                 except Exception as exc:
+                    if isinstance(exc, CloudflareEmptyContentWithReasoningError):
+                        self.llm_empty_content_with_reasoning += 1
                     status, error_code, error_type, message = _safe_provider_error(exc, key, (title, article, correction))
                     name = provider["name"]
                     self.provider_errors[name] = self.provider_errors.get(name, 0) + 1
@@ -546,6 +635,7 @@ class SummaryRunBudget:
             "llm_retry": self.llm_retry,
             "llm_fallback_extractive": self.llm_fallback_extractive,
             "llm_attempted": self.llm_attempted,
+            "llm_empty_content_with_reasoning": self.llm_empty_content_with_reasoning,
             "llm_elapsed_ms": self.provider_elapsed_ms,
             "llm_provider_ok": dict(sorted(self.provider_ok.items())),
             "llm_provider_errors": dict(sorted(self.provider_errors.items())),
