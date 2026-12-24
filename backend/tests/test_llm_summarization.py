@@ -72,6 +72,21 @@ class LlmSummaryTests(unittest.TestCase):
         budget.env["CLOUDFLARE_ACCOUNT_ID"] = "account"
         self.assertTrue(budget._provider_configured(PROVIDERS[1]))
 
+    def test_cloudflare_summary_uses_configured_account_id(self):
+        captured = []
+        budget = SummaryRunBudget(
+            env={"CLOUDFLARE_API_TOKEN": "token", "CLOUDFLARE_ACCOUNT_ID": "cf-account"},
+            call_provider=lambda cfg, *_args: (captured.append(cfg) or VALID_60),
+            article_fetcher=lambda _url: "",
+            sleeper=lambda _seconds: None,
+        )
+        summary, meta = budget.summarize("Title", VALID_60)
+        self.assertEqual(meta["provider"], "cloudflare")
+        self.assertEqual(
+            captured[0]["url"],
+            "https://api.cloudflare.com/client/v4/accounts/cf-account/ai/run/@cf/zai-org/glm-4.7-flash",
+        )
+
     def test_valid_primary_summary_is_accepted(self):
         budget, calls = self.budget([VALID_60])
         summary, meta = budget.summarize("A different title", VALID_60)
@@ -91,7 +106,7 @@ class LlmSummaryTests(unittest.TestCase):
     def test_too_long_is_retried_and_never_published(self):
         budget, calls = self.budget(
             [LONG, LONG, VALID_60],
-            {"GROQ_API_KEY": "g", "CLOUDFLARE_API_TOKEN": "m", "CLOUDFLARE_ACCOUNT_ID": "account", "CLOUDFLARE_ACCOUNT_ID": "account"},
+            {"GROQ_API_KEY": "g", "CLOUDFLARE_API_TOKEN": "m", "CLOUDFLARE_ACCOUNT_ID": "account"},
         )
         summary, meta = budget.summarize("Title", VALID_60)
         self.assertEqual(meta["provider"], "cloudflare")
@@ -101,7 +116,7 @@ class LlmSummaryTests(unittest.TestCase):
     def test_provider_429_falls_through_to_next_provider(self):
         budget, calls = self.budget(
             [RuntimeError("429"), VALID_60],
-            {"GROQ_API_KEY": "g", "CLOUDFLARE_API_TOKEN": "m", "CLOUDFLARE_ACCOUNT_ID": "account", "CLOUDFLARE_ACCOUNT_ID": "account"},
+            {"GROQ_API_KEY": "g", "CLOUDFLARE_API_TOKEN": "m", "CLOUDFLARE_ACCOUNT_ID": "account"},
         )
         summary, meta = budget.summarize("Title", VALID_60)
         self.assertEqual(meta["provider"], "cloudflare")
@@ -129,7 +144,7 @@ class LlmSummaryTests(unittest.TestCase):
                     return VALID_60
 
                 budget = SummaryRunBudget(
-                    env={"GROQ_API_KEY": "g", "CLOUDFLARE_API_TOKEN": "m", "CLOUDFLARE_ACCOUNT_ID": "account", "CLOUDFLARE_ACCOUNT_ID": "account"},
+                    env={"GROQ_API_KEY": "g", "CLOUDFLARE_API_TOKEN": "m", "CLOUDFLARE_ACCOUNT_ID": "account"},
                     call_provider=provider,
                     article_fetcher=lambda _url: "",
                     sleeper=lambda _seconds: None,
