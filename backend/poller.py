@@ -10,6 +10,7 @@ from database import db_connection
 from ingestion import _known_normalized_hashes, ensure_story_content, fetch_rss_feed, ingest_feed
 from rss_taxonomy import TAXONOMY_VERSION, classify_rss
 from summarization import get_configured_summarizer, upsert_story_summary, validate_summary_word_count
+from llm_summarization import SummaryRunBudget
 
 _logger = logging.getLogger("businessnewsapp.poller")
 
@@ -91,6 +92,7 @@ def poll_once(job_id=None, run_maintenance: bool = True, source_limit: int = 5, 
         "summary_ms": 0, "db_ms": 0, "deadline_hit": False,
         "dedup_preload_rows": 0,
     }
+    summary_budget = SummaryRunBudget()
     db_started = time.perf_counter()
     with db_connection() as conn:
         sources = _select_due_sources(conn, source_limit)
@@ -130,6 +132,7 @@ def poll_once(job_id=None, run_maintenance: bool = True, source_limit: int = 5, 
                 source["id"], source["rss_url"], source["name"], job_id=job_id,
                 feed_data=feed, feed_fetched=True, known_hashes=known_hashes,
                 max_entries=entry_limit, metrics=source_metrics,
+                summary_budget=summary_budget,
             )
             totals["found"] += result.get("articles_found", 0)
             totals["inserted"] += result.get("articles_processed", 0)
@@ -143,6 +146,7 @@ def poll_once(job_id=None, run_maintenance: bool = True, source_limit: int = 5, 
     finished = time.perf_counter()
     totals["deadline_hit"] = totals["deadline_hit"] or finished >= deadline
     totals["total_ms"] = int((finished - started) * 1000)
+    totals.update(summary_budget.metrics())
     _logger.info("INGESTION_METRICS %s", json.dumps(totals, sort_keys=True, separators=(",", ":")))
     if not run_maintenance:
         return totals
