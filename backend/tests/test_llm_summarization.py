@@ -338,7 +338,7 @@ class LlmSummaryTests(unittest.TestCase):
         self.assertEqual(len(call_times), 2)
         self.assertGreaterEqual(call_times[1] - call_times[0], 18.0)
 
-    def test_article_input_is_capped_at_1200_words(self):
+    def test_article_input_is_capped_at_300_words(self):
         seen = []
         article = " ".join(f"fact{i}" for i in range(1300))
         budget = SummaryRunBudget(
