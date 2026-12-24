@@ -90,7 +90,7 @@ class LLMProviderDiagnosticsTests(unittest.TestCase):
                         raise _error
 
                     budget = SummaryRunBudget(
-                        env={provider["env"]: secret},
+                        env={provider["env"]: secret, **({provider["account_env"]: "test-account"} if provider.get("account_env") else {})},
                         call_provider=fail_provider,
                         article_fetcher=lambda _url: "",
                     )
@@ -116,7 +116,7 @@ class LLMProviderDiagnosticsTests(unittest.TestCase):
             SummaryRunBudget(env={"GROQ_API_KEY": "secret-value"})
         log_text = "\\n".join(captured.output)
         self.assertIn("provider=groq configured=True", log_text)
-        self.assertIn("provider=gemini configured=False", log_text)
+        self.assertIn("provider=cloudflare configured=False", log_text)
         self.assertIn("provider=openrouter configured=False", log_text)
         self.assertNotIn("secret-value", log_text)
 
