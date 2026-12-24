@@ -9,6 +9,7 @@ import logging
 import os
 import re
 import sys
+import time
 from typing import Any, Dict, List, Optional, Set
 from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 
@@ -399,9 +400,10 @@ def resolve_story_image(entry, article_url: str, fetch_fallback: bool = True) ->
     return "", "none", ""
 
 
-def _known_normalized_hashes(conn) -> Set[str]:
+def _known_normalized_hashes(conn, include_row_count: bool = False):
     rows = conn.execute("SELECT source_url FROM stories").fetchall()
-    return {normalized_link_hash(row[0] or "") for row in rows if row[0]}
+    hashes = {normalized_link_hash(row[0] or "") for row in rows if row[0]}
+    return (hashes, len(rows)) if include_row_count else hashes
 
 
 def is_duplicate(
@@ -624,12 +626,24 @@ def extract_entry_content(entry) -> str:
     return ""
 
 
-def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, feed_data=None, feed_fetched: bool = False) -> Dict[str, Any]:
-    """Ingest articles from a single RSS feed."""
+def _newest_entries(feed_entries, limit: int = 10):
+    """Return at most limit entries ordered newest-first by parsed publication date."""
+    return sorted(feed_entries, key=lambda entry: parse_published_date(entry) or "", reverse=True)[:max(1, int(limit))]
+
+
+def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, feed_data=None, feed_fetched: bool = False, known_hashes: Optional[Set[str]] = None, max_entries: int = 10, metrics: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Ingest at most max_entries newest entries using a run-scoped dedup cache."""
     articles_found = 0
     articles_processed = 0
+    duplicates_skipped = 0
+    invalid_skipped = 0
     errors = 0
     error_details: List[str] = []
+    metrics = metrics if metrics is not None else {}
+    metrics.setdefault("dedup_ms", 0)
+    metrics.setdefault("summary_ms", 0)
+    metrics.setdefault("db_ms", 0)
+    process_started = time.perf_counter()
 
     with db_connection() as conn:
         cursor = conn.cursor()
@@ -660,10 +674,12 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, fee
                 summarizer = get_configured_summarizer()
             except Exception:
                 summarizer = None
-            known_hashes = _known_normalized_hashes(conn)
+            if known_hashes is None:
+                known_hashes = _known_normalized_hashes(conn)
+            entries = _newest_entries(feed.entries, max_entries)
             moderation_status = "approved" if _auto_approve() else "pending"
 
-            for entry in feed.entries:
+            for entry in entries:
                 try:
                     title = (entry.get("title") or "").strip()
                     link = (entry.get("link") or "").strip()
@@ -672,21 +688,30 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, fee
                     author = entry.get("author") or ""
 
                     if not title or not link:
+                        invalid_skipped += 1
                         continue
 
                     url_hash = normalized_link_hash(link)
                     title_hash = hash_text(title)
 
-                    if is_duplicate(conn, url_hash, title=title, source_name=source_name, _cached_hashes=known_hashes):
+                    dedup_started = time.perf_counter()
+                    duplicate = is_duplicate(conn, url_hash, title=title, source_name=source_name, _cached_hashes=known_hashes)
+                    metrics["dedup_ms"] += int((time.perf_counter() - dedup_started) * 1000)
+                    if duplicate:
+                        duplicates_skipped += 1
                         continue
 
                     if is_deal_story(title, description):
+                        invalid_skipped += 1
                         continue
 
                     # Cross-source duplicate within 30 minutes: keep the
                     # longer description, drop this copy either way.
+                    dedup_started = time.perf_counter()
                     dup_row = _cross_source_duplicate(conn, title, source_name, published)
+                    metrics["dedup_ms"] += int((time.perf_counter() - dedup_started) * 1000)
                     if dup_row is not None:
+                        duplicates_skipped += 1
                         if len(description) > (dup_row["desc_len"] or 0):
                             dup_image, dup_image_source, dup_image_at = resolve_story_image(entry, link)
                             dup_class = classify_rss(title, description)
@@ -710,6 +735,7 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, fee
                     classification = classify_rss(title, description)
                     image_url, image_source, image_fetched_at = resolve_story_image(entry, link, fetch_fallback=False)
 
+                    summary_started = time.perf_counter()
                     try:
                         summary_text = (
                             validate_summary_word_count(summarizer.summarize(title, description, source_name))
@@ -717,6 +743,7 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, fee
                         )
                     except Exception:
                         summary_text = ""
+                    metrics["summary_ms"] += int((time.perf_counter() - summary_started) * 1000)
                     # No headline-as-summary fallback: an empty summary_60
                     # keeps the story eligible for the poller's later
                     # summary backfill (WHERE summary_60 IS NULL OR '').
@@ -807,9 +834,12 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, fee
         )
         status_conn.commit()
 
+    metrics["db_ms"] += max(0, int((time.perf_counter() - process_started) * 1000) - int(metrics.get("dedup_ms", 0)) - int(metrics.get("summary_ms", 0)))
     return {
         "articles_found": articles_found,
         "articles_processed": articles_processed,
+        "duplicates_skipped": duplicates_skipped,
+        "invalid_skipped": invalid_skipped,
         "errors": errors,
     }
 

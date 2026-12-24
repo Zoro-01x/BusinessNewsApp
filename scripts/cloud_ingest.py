@@ -12,7 +12,7 @@ from pathlib import Path
 BACKEND_DIR = Path(__file__).resolve().parent.parent / "backend"
 sys.path.insert(0, str(BACKEND_DIR))
 
-from database import USE_TURSO, backfill_rss_taxonomy, db_connection, ensure_ingestion_jobs, init_app_db, seed_sources_from_file  # noqa: E402
+from database import USE_TURSO, db_connection, ensure_ingestion_jobs, init_app_db, seed_sources_from_file  # noqa: E402
 from poller import poll_once  # noqa: E402
 
 
@@ -74,23 +74,9 @@ def main() -> int:
         with db_connection() as conn:
             _finish_job(conn, job_id, status_override="failed", error_details=str(exc)[:500])
         raise
-    # Self-heal older rows whose taxonomy is stale or missing (Sam, 16 Dec:
-    # "majority of news is still uncategorized"). Idempotent; only touches
-    # rows below the current TAXONOMY_VERSION.
-    try:
-        with db_connection() as conn:
-            backfill_rss_taxonomy(conn)
-            conn.commit()
-    except Exception as exc:
-        print(f"taxonomy backfill skipped: {exc}")
     with db_connection() as conn:
         job_status = _finish_job(conn, job_id)
     print(f"ingestion_job={job_id} status={job_status}")
-    try:
-        with db_connection() as conn:
-            conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-    except Exception as exc:
-        print(f"wal checkpoint skipped: {exc}")
     with db_connection() as conn:
         row = conn.execute(
             "SELECT COUNT(*), MAX(created_at), MAX(published_at) FROM stories"
