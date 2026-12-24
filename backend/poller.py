@@ -97,7 +97,7 @@ def _upgrade_extractive_summaries(summary_budget, run_deadline, limit: int = 5) 
         return metrics
     with db_connection() as conn:
         rows = conn.execute(
-            "SELECT s.id, s.headline, s.content, s.source_url, s.source_name "
+            "SELECT s.id, s.headline, s.content, s.source_url, s.source_name, s.rss_category_slug "
             "FROM stories s JOIN article_summaries a ON a.story_id = s.id "
             "WHERE a.id = (SELECT MAX(a2.id) FROM article_summaries a2 WHERE a2.story_id = s.id) "
             "AND a.model_name = 'extractive-summarizer-v3' "
@@ -114,6 +114,7 @@ def _upgrade_extractive_summaries(summary_budget, run_deadline, limit: int = 5) 
             row["headline"] or "", row["content"] or "",
             row["source_name"] or "", row["source_url"] or "",
             hard_deadline=run_deadline,
+            classification={"category_slug": row["rss_category_slug"] or "uncategorized"},
         )
         if metadata.get("provider") == "extractive" or not summary:
             metrics["upgrade_failed"] += 1

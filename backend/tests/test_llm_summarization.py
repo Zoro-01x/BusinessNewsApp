@@ -253,7 +253,7 @@ class LlmSummaryTests(unittest.TestCase):
             {"GROQ_API_KEY": "g", "CLOUDFLARE_API_TOKEN": "m", "CLOUDFLARE_ACCOUNT_ID": "account"},
         )
         summary, meta = budget.summarize("Title", VALID_60)
-        self.assertEqual(meta["provider"], "cloudflare")
+        self.assertEqual(meta["provider"], "groq")
         self.assertEqual(len(calls), 3)
         self.assertEqual(budget.metrics()["llm_retry"], 1)
 
@@ -317,8 +317,8 @@ class LlmSummaryTests(unittest.TestCase):
                 )
                 budget.summarize("Title", VALID_60)
                 budget.summarize("Title", VALID_60)
-                self.assertEqual(calls, ["groq", "cloudflare", "cloudflare"])
-                self.assertEqual(budget.metrics()["llm_provider_circuit_open"], {"groq": f"http_{status}"})
+                self.assertEqual(calls, ["cloudflare", "groq", "groq"])
+                self.assertEqual(budget.metrics()["llm_provider_circuit_open"], {"cloudflare": f"http_{status}"})
 
     def test_groq_calls_are_spaced_to_respect_token_and_request_limits(self):
         now = [100.0]
@@ -349,7 +349,7 @@ class LlmSummaryTests(unittest.TestCase):
         )
         summary, meta = budget.summarize("Title", article)
         self.assertEqual(meta["provider"], "groq")
-        self.assertEqual(len(seen[0].split()), 1200)
+        self.assertEqual(len(seen[0].split()), 300)
 
     def test_all_providers_down_uses_extractive_fallback(self):
         budget, calls = self.budget(
@@ -360,7 +360,7 @@ class LlmSummaryTests(unittest.TestCase):
         self.assertEqual(meta["provider"], "extractive")
         self.assertTrue(summary.endswith((".", "!", "?")))
         self.assertEqual(budget.metrics()["llm_fallback_extractive"], 1)
-        self.assertEqual([call[0] for call in calls], ["groq", "cloudflare", "openrouter"])
+        self.assertEqual([call[0] for call in calls], ["cloudflare", "groq", "openrouter"])
 
     def test_missing_keys_skip_every_provider(self):
         budget, calls = self.budget([], {})
@@ -452,7 +452,7 @@ class LlmSummaryTests(unittest.TestCase):
             article_fetcher=lambda _url: "",
         )
         budget.summarize("Title", VALID_60)
-        self.assertEqual(calls, ["groq", "cloudflare", "openrouter"])
+        self.assertEqual(calls, ["cloudflare", "groq", "openrouter"])
         self.assertEqual(budget._remaining(), 90.0)
 
     def test_provider_error_reason_is_logged_safely_and_truncated(self):
@@ -474,6 +474,82 @@ class LlmSummaryTests(unittest.TestCase):
         self.assertLessEqual(len(reason), 120)
         self.assertNotIn("fixture-secret", reason)
         self.assertNotIn("private prompt", reason)
+
+
+    def test_provider_chain_is_cloudflare_groq_openrouter(self):
+        self.assertEqual([p["name"] for p in PROVIDERS], ["cloudflare", "groq", "openrouter"])
+
+    def test_compression_caps_at_300_and_keeps_lead_numbers_and_names(self):
+        from llm_summarization import compress_article_input
+        article = ("Acme announced a major expansion across three regions this morning. "
+                   "The company expects stronger demand from industrial customers next year. "
+                   "On Tuesday, Acme CEO Jane Doe said revenue will rise by 18 percent. "
+                   + " ".join(f"Additional background detail{i} describes the market outlook." for i in range(80)))
+        compressed, before = compress_article_input(article, "Acme expansion")
+        self.assertGreater(before, 300)
+        self.assertLessEqual(len(compressed.split()), 300)
+        self.assertIn("Acme announced a major expansion", compressed)
+        self.assertIn("The company expects stronger demand", compressed)
+        self.assertIn("18 percent", compressed)
+        self.assertIn("Jane Doe", compressed)
+
+    def test_validation_retry_omits_article_and_title(self):
+        captured = []
+        def provider(cfg, key, title, article, correction, timeout):
+            captured.append((title, article, correction))
+            return SHORT if len(captured) == 1 else VALID_60
+        budget = SummaryRunBudget(env={"GROQ_API_KEY": "g"}, call_provider=provider,
+                                  article_fetcher=lambda _url: "", sleeper=lambda _seconds: None)
+        summary, meta = budget.summarize("Title", VALID_60)
+        self.assertEqual(meta["provider"], "groq")
+        self.assertEqual(captured[1][0], "")
+        self.assertEqual(captured[1][1], "")
+        self.assertIn(SHORT, captured[1][2])
+        self.assertIn("Exact word count: 10", captured[1][2])
+        self.assertIn("Target: 55-65 words", captured[1][2])
+        self.assertGreater(budget.metrics()["retry_input_words"], 0)
+
+    def test_near_duplicate_cluster_reuses_summary_without_second_call(self):
+        calls = []
+        budget = SummaryRunBudget(env={"GROQ_API_KEY": "g"},
+                                  call_provider=lambda cfg, *_args: (calls.append(cfg["name"]) or VALID_60),
+                                  article_fetcher=lambda _url: "", sleeper=lambda _seconds: None)
+        first, meta = budget.summarize("Acme announces major factory expansion in Texas", VALID_60)
+        second, reused_meta = budget.summarize("Acme announces major factory expansion in Texas today", VALID_60)
+        self.assertEqual(first, second)
+        self.assertEqual(meta, reused_meta)
+        self.assertEqual(calls, ["groq"])
+        self.assertEqual(budget.metrics()["cluster_reuse"], 1)
+        self.assertEqual(budget.metrics()["llm_attempted"], 1)
+
+    def test_uncategorized_story_skips_llm_and_uses_extractive(self):
+        calls = []
+        budget = SummaryRunBudget(env={"GROQ_API_KEY": "g"},
+                                  call_provider=lambda *args: (calls.append(args) or VALID_60),
+                                  article_fetcher=lambda _url: "", sleeper=lambda _seconds: None)
+        summary, meta = budget.summarize("Local entertainment item", VALID_60,
+                                         classification={"category_slug": "uncategorized"})
+        self.assertEqual(meta["provider"], "extractive")
+        self.assertEqual(calls, [])
+        self.assertEqual(budget.metrics()["llm_attempted"], 0)
+        self.assertEqual(budget.metrics()["llm_skipped_irrelevant"], 1)
+
+    def test_cloudflare_timeout_is_20_seconds(self):
+        seen = []
+        budget = SummaryRunBudget(
+            env={"CLOUDFLARE_API_TOKEN": "token", "CLOUDFLARE_ACCOUNT_ID": "account"},
+            call_provider=lambda cfg, key, title, article, correction, timeout: (seen.append(timeout) or VALID_60),
+            article_fetcher=lambda _url: "", sleeper=lambda _seconds: None)
+        budget.summarize("Title", VALID_60)
+        self.assertEqual(seen, [20])
+
+    def test_input_word_metrics_and_provider_success_alias(self):
+        budget = SummaryRunBudget(env={"GROQ_API_KEY": "g"}, call_provider=lambda *_args: VALID_60,
+                                  article_fetcher=lambda _url: "")
+        budget.summarize("Title", VALID_60)
+        metrics = budget.metrics()
+        self.assertEqual(metrics["llm_input_words_total"], metrics["llm_input_words_avg"])
+        self.assertEqual(metrics["provider_successes"], {"groq": 1})
 
 
 if __name__ == "__main__":

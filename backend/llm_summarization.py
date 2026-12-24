@@ -2,6 +2,8 @@
 
 No provider SDKs are required: all APIs use the existing requests dependency.
 """
+import difflib
+import hashlib
 import html
 import ipaddress
 import json
@@ -19,7 +21,7 @@ import requests
 
 MIN_WORDS = 55
 MAX_WORDS = 65
-MAX_INPUT_WORDS = 1200
+MAX_INPUT_WORDS = 300
 # Free Groq currently advertises 8K TPM / 10 RPM for GPT-OSS 20B.
 # 1,200 words are roughly 1.8K input tokens; 18s leaves room for prompt/output tokens.
 DEFAULT_PROVIDER_MIN_INTERVAL_SECONDS = 6.0
@@ -27,6 +29,7 @@ GROQ_MIN_INTERVAL_SECONDS = 18.0
 MAX_LLM_SUMMARIES_PER_RUN = 15
 MAX_LLM_BUDGET_SECONDS = 90.0
 PER_CALL_TIMEOUT_SECONDS = 12
+CLOUDFLARE_PER_CALL_TIMEOUT_SECONDS = 20
 MAX_PROVIDER_ERROR_LOG_LINES = 30
 _logger = logging.getLogger("businessnewsapp.llm")
 
@@ -48,18 +51,18 @@ SYSTEM_PROMPT = (
 
 PROVIDERS = (
     {
-        "name": "groq", "env": "GROQ_API_KEY",
-        "url": "https://api.groq.com/openai/v1/chat/completions",
-        "model": "openai/gpt-oss-20b",
-        "kind": "openai",
-        "min_interval_seconds": GROQ_MIN_INTERVAL_SECONDS,
-    },
-    {
         "name": "cloudflare", "env": "CLOUDFLARE_API_TOKEN",
         "account_env": "CLOUDFLARE_ACCOUNT_ID",
         "model": "@cf/zai-org/glm-4.7-flash",
         "kind": "cloudflare",
         "min_interval_seconds": DEFAULT_PROVIDER_MIN_INTERVAL_SECONDS,
+    },
+    {
+        "name": "groq", "env": "GROQ_API_KEY",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "model": "openai/gpt-oss-20b",
+        "kind": "openai",
+        "min_interval_seconds": GROQ_MIN_INTERVAL_SECONDS,
     },
     {
         "name": "openrouter", "env": "OPENROUTER_API_KEY",
@@ -69,8 +72,7 @@ PROVIDERS = (
         "min_interval_seconds": DEFAULT_PROVIDER_MIN_INTERVAL_SECONDS,
     },
     # NVIDIA-hosted NIM free endpoints are developer/prototyping only and
-    # NVIDIA says serving real end users requires an AI Enterprise license.
-    # Deliberately not part of this production provider chain.
+    # deliberately not part of this production provider chain.
 )
 
 class _ArticleText(HTMLParser):
@@ -229,12 +231,76 @@ def _safe_provider_error(exc, key, sensitive_values=()):
     return status, safe_code or "none", safe_type, safe_reason
 
 
-def _openai_call(provider, key, title, article, correction, timeout):
-    prompt = (
-        f"Title (context only; never repeat): {title}\n\n"
-        f"Source article (facts only):\n{article}\n\n"
-        f"{correction}\nReturn only the summary."
+
+def _split_rankable_sentences(article):
+    return [part.strip() for part in re.findall(r"[^.!?]+[.!?]+|[^.!?]+$", article or "") if part.strip()]
+
+
+def _sentence_has_named_entity(sentence):
+    words = re.findall(r"\\b[A-Z][A-Za-z0-9&.'’-]*\\b", sentence or "")
+    return len(words) >= 2 or bool(re.search(r"\\b[A-Z]{2,}\\b", sentence or ""))
+
+
+def compress_article_input(article, title="", max_words=MAX_INPUT_WORDS):
+    """Select high-value sentences; keep the lead and all figure/name sentences within cap."""
+    original = " ".join((article or "").split())
+    before = _word_count(original)
+    if not original or max_words <= 0:
+        return "", before
+    sentences = _split_rankable_sentences(original)
+    if not sentences:
+        return " ".join(original.split()[:max_words]), before
+    title_terms = set(re.findall(r"[a-z0-9]+", (title or "").casefold()))
+    frequencies = {}
+    for word in re.findall(r"[a-z0-9]{3,}", original.casefold()):
+        frequencies[word] = frequencies.get(word, 0) + 1
+    scored = []
+    for index, sentence in enumerate(sentences):
+        terms = {word.casefold() for word in re.findall(r"[A-Za-z0-9][A-Za-z0-9'’-]*", sentence)}
+        overlap = len(terms & title_terms)
+        numeric = bool(re.search(r"\\d", sentence))
+        named = _sentence_has_named_entity(sentence)
+        rarity = sum(1.0 / frequencies.get(word, 1) for word in terms)
+        score = overlap * 4.0 + rarity + (8.0 if numeric else 0.0) + (6.0 if named else 0.0)
+        scored.append((index, sentence, score, numeric or named))
+    selected = {0, 1} & set(range(len(sentences)))
+    priority = sorted((x for x in scored if x[3] and x[0] not in selected), key=lambda x: (-x[2], x[0]))
+    ranked = sorted((x for x in scored if x[0] not in selected and not x[3]), key=lambda x: (-x[2], x[0]))
+    chosen, used = [], 0
+    for index in sorted(selected):
+        words, room = sentences[index].split(), max_words - used
+        if room <= 0: break
+        chosen.append((index, " ".join(words[:room])))
+        used += min(len(words), room)
+    for index, sentence, _score, _special in priority + ranked:
+        if used >= max_words: break
+        words, room = sentence.split(), max_words - used
+        chosen.append((index, " ".join(words[:room])))
+        used += min(len(words), room)
+    chosen.sort(key=lambda x: x[0])
+    return " ".join(sentence for _index, sentence in chosen), before
+
+
+def _normalized_headline(title):
+    return " ".join(re.findall(r"[a-z0-9]+", (title or "").casefold()))
+
+
+def _headline_hash(title):
+    return hashlib.sha256(_normalized_headline(title).encode("utf-8")).hexdigest()
+
+
+def _provider_user_prompt(title, article, correction):
+    marker = "RETRY_ONLY:"
+    if (correction or "").startswith(marker):
+        return correction[len(marker):].strip() + "\\nReturn only the corrected summary."
+    return (
+        f"Title (context only; never repeat): {title}\\n\\n"
+        f"Source article (facts only):\\n{article}\\n\\n"
+        f"{correction}\\nReturn only the summary."
     )
+
+def _openai_call(provider, key, title, article, correction, timeout):
+    prompt = _provider_user_prompt(title, article, correction)
     response = requests.post(
         provider["url"],
         headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
@@ -256,11 +322,7 @@ def _openai_call(provider, key, title, article, correction, timeout):
 
 
 def _cloudflare_call(provider, key, title, article, correction, timeout):
-    prompt = (
-        f"Title (context only; never repeat): {title}\n\n"
-        f"Source article (facts only):\n{article}\n\n"
-        f"{correction}\nReturn only the summary."
-    )
+    prompt = _provider_user_prompt(title, article, correction)
     response = requests.post(
         provider["url"],
         headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
@@ -488,6 +550,12 @@ class SummaryRunBudget:
         self.provider_errors = {}
         self.llm_empty_content_with_reasoning = 0
         self.provider_error_log_lines = 0
+        self.llm_input_words_total = 0
+        self.llm_input_words_calls = 0
+        self.retry_input_words = 0
+        self.cluster_reuse = 0
+        self.llm_skipped_irrelevant = 0
+        self.cluster_summaries = []
         for provider in PROVIDERS:
             _logger.info("[llm] provider_config provider=%s configured=%s", provider["name"], self._provider_configured(provider))
         self.extractive = None
@@ -541,76 +609,99 @@ class SummaryRunBudget:
             "provider": "extractive",
         }
 
-    def summarize(self, title, rss_text, source_name="", article_url="", hard_deadline=None):
-        article = (rss_text or "").strip()
-        article = " ".join(article.split()[:MAX_INPUT_WORDS])
+    def _cluster_match(self, title):
+        normalized = _normalized_headline(title)
+        if not normalized: return None
+        fingerprint = _headline_hash(title)
+        tokens = set(normalized.split())
+        for item in self.cluster_summaries:
+            if item["hash"] == fingerprint: return item
+            other_tokens = set(item["normalized"].split())
+            if (len(tokens) >= 3 and len(other_tokens) >= 3
+                    and difflib.SequenceMatcher(None, normalized, item["normalized"]).ratio() >= 0.92
+                    and len(tokens & other_tokens) / max(1, len(tokens | other_tokens)) >= 0.82):
+                return item
+        return None
+
+    def _remember_cluster(self, title, summary, metadata):
+        normalized = _normalized_headline(title)
+        if normalized and summary:
+            self.cluster_summaries.append({"hash": _headline_hash(title), "normalized": normalized,
+                                           "summary": summary, "metadata": dict(metadata)})
+
+    def summarize(self, title, rss_text, source_name="", article_url="", hard_deadline=None, classification=None):
+        article = " ".join((rss_text or "").strip().split()[:MAX_INPUT_WORDS])
         if not article:
             return self._fallback(title, article, source_name)
-
+        cluster = self._cluster_match(title)
+        if cluster is not None:
+            self.cluster_reuse += 1
+            return cluster["summary"], dict(cluster["metadata"])
+        if classification is not None and str(classification.get("category_slug") or "").casefold() == "uncategorized":
+            self.llm_skipped_irrelevant += 1
+            result = self._fallback(title, article, source_name)
+            self._remember_cluster(title, result[0], result[1])
+            _logger.info("[llm] skipped_irrelevant headline_hash=%s", _headline_hash(title))
+            return result
         configured = any(self._provider_configured(provider) for provider in PROVIDERS)
         if not configured or self.llm_attempted >= MAX_LLM_SUMMARIES_PER_RUN or self._remaining(hard_deadline) <= 0:
-            return self._fallback(title, article, source_name)
-
+            result = self._fallback(title, article, source_name)
+            self._remember_cluster(title, result[0], result[1])
+            return result
         if _word_count(article) < 120:
-            try:
-                fetched = self.article_fetcher(article_url)
-            except Exception:
-                fetched = ""
+            try: fetched = self.article_fetcher(article_url)
+            except Exception: fetched = ""
             if _word_count(fetched) > _word_count(article):
                 article = " ".join(fetched.split()[:MAX_INPUT_WORDS])
-
+        compressed_article, input_words_before = compress_article_input(article, title)
+        input_words_after = _word_count(compressed_article)
+        self.llm_input_words_total += input_words_after
+        self.llm_input_words_calls += 1
+        _logger.info("[llm] input_compression input_words_before=%s input_words_after=%s",
+                     input_words_before, input_words_after)
         self.llm_attempted += 1
         for provider in PROVIDERS:
             key = _clean_api_key(self.env.get(provider["env"]))
-            if not self._provider_configured(provider):
-                continue
-            if provider["name"] in self.provider_circuits:
+            if not self._provider_configured(provider) or provider["name"] in self.provider_circuits:
                 continue
             for attempt in range(2):
-                if not self._pace_provider(provider, hard_deadline):
-                    break
+                if not self._pace_provider(provider, hard_deadline): break
                 remaining = self._remaining(hard_deadline)
-                if remaining <= 0:
-                    break
-                timeout = min(PER_CALL_TIMEOUT_SECONDS, max(0.1, remaining))
-                correction = ""
+                if remaining <= 0: break
+                timeout_cap = CLOUDFLARE_PER_CALL_TIMEOUT_SECONDS if provider["kind"] == "cloudflare" else PER_CALL_TIMEOUT_SECONDS
+                timeout = min(timeout_cap, max(0.1, remaining))
+                correction, call_title, call_article = "", title, compressed_article
                 if attempt:
                     correction = (
-                        "Correction: the previous response failed validation. "
-                        "Return 55-65 words, complete sentences, and final punctuation."
+                        "RETRY_ONLY: The previous summary failed validation. "
+                        f"Failed summary: {previous_output}\n"
+                        f"Exact word count: {_word_count(previous_output)}. Target: {MIN_WORDS}-{MAX_WORDS} words. "
+                        "Revise only this summary, preserve its facts, use complete sentences, and end with punctuation."
                     )
+                    call_title, call_article = "", ""
                     self.llm_retry += 1
+                    self.retry_input_words += _word_count(correction)
                 call_started = self.clock()
                 self.provider_last_call[provider["name"]] = call_started
                 try:
                     call_config = provider
                     if provider["kind"] == "cloudflare":
                         account_id = _clean_api_key(self.env.get(provider["account_env"]))
-                        call_config = {
-                            **provider,
-                            "url": f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{provider['model']}",
-                        }
-                    output = self.call_provider(
-                        call_config, key, title, article, correction, timeout
-                    )
+                        call_config = {**provider, "url": f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{provider['model']}"}
+                    output = self.call_provider(call_config, key, call_title, call_article, correction, timeout)
                 except Exception as exc:
                     if isinstance(exc, CloudflareEmptyContentWithReasoningError):
                         self.llm_empty_content_with_reasoning += 1
                     status, error_code, error_type, message = _safe_provider_error(exc, key, (title, article, correction))
                     name = provider["name"]
                     self.provider_errors[name] = self.provider_errors.get(name, 0) + 1
-                    # Authentication/permission failures and every 429 (daily or per-minute)
-                    # open a per-run circuit. Per-minute 429s are skipped for the rest of
-                    # this run rather than sleeping/retrying into a shared quota wall.
                     if status in (401, 403, 429):
                         self.provider_circuits[name] = f"http_{status}"
                         _logger.warning("[llm] provider_circuit_open provider=%s reason=http_%s", name, status)
                     if self.provider_error_log_lines < MAX_PROVIDER_ERROR_LOG_LINES:
-                        _logger.warning(
-                            "[llm] provider_error provider=%s status=%s error_code=%s error_type=%s attempt=%s reason=%s",
-                            name, status if status is not None else "none",
-                            error_code or "none", error_type, attempt + 1, message,
-                        )
+                        _logger.warning("[llm] provider_error provider=%s status=%s error_code=%s error_type=%s attempt=%s reason=%s",
+                                        name, status if status is not None else "none", error_code or "none",
+                                        error_type, attempt + 1, message)
                         self.provider_error_log_lines += 1
                     break
                 finally:
@@ -619,15 +710,16 @@ class SummaryRunBudget:
                 if valid:
                     self.llm_ok += 1
                     self.provider_ok[provider["name"]] = self.provider_ok.get(provider["name"], 0) + 1
-                    return valid, {
-                        "model_name": provider["model"],
-                        "model_version": provider["name"],
-                        "provider": provider["name"],
-                    }
+                    metadata = {"model_name": provider["model"], "model_version": provider["name"], "provider": provider["name"]}
+                    self._remember_cluster(title, valid, metadata)
+                    return valid, metadata
                 if attempt == 0:
+                    previous_output = output if isinstance(output, str) else str(output or "")
                     continue
                 break
-        return self._fallback(title, article, source_name)
+        result = self._fallback(title, article, source_name)
+        self._remember_cluster(title, result[0], result[1])
+        return result
 
     def metrics(self):
         return {
@@ -641,6 +733,12 @@ class SummaryRunBudget:
             "llm_provider_errors": dict(sorted(self.provider_errors.items())),
             "llm_provider_circuit_open": dict(sorted(self.provider_circuits.items())),
             "llm_provider_configured": {p["name"]: self._provider_configured(p) for p in PROVIDERS},
+            "provider_successes": dict(sorted(self.provider_ok.items())),
+            "llm_input_words_total": self.llm_input_words_total,
+            "llm_input_words_avg": round(self.llm_input_words_total / self.llm_input_words_calls, 2) if self.llm_input_words_calls else 0,
+            "retry_input_words": self.retry_input_words,
+            "cluster_reuse": self.cluster_reuse,
+            "llm_skipped_irrelevant": self.llm_skipped_irrelevant,
         }
 
 
