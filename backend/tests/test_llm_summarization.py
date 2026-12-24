@@ -212,9 +212,10 @@ class LlmSummaryTests(unittest.TestCase):
             {"CLOUDFLARE_API_TOKEN": "token"},
         )
         budget.env = {"CLOUDFLARE_API_TOKEN": "token"}
-        self.assertFalse(budget._provider_configured(PROVIDERS[1]))
+        cloudflare = next(provider for provider in PROVIDERS if provider["name"] == "cloudflare")
+        self.assertFalse(budget._provider_configured(cloudflare))
         budget.env["CLOUDFLARE_ACCOUNT_ID"] = "account"
-        self.assertTrue(budget._provider_configured(PROVIDERS[1]))
+        self.assertTrue(budget._provider_configured(cloudflare))
 
     def test_cloudflare_summary_uses_configured_account_id(self):
         captured = []
