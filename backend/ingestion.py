@@ -631,7 +631,7 @@ def _newest_entries(feed_entries, limit: int = 10):
     return sorted(feed_entries, key=lambda entry: parse_published_date(entry) or "", reverse=True)[:max(1, int(limit))]
 
 
-def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, feed_data=None, feed_fetched: bool = False, known_hashes: Optional[Set[str]] = None, max_entries: int = 10, metrics: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, feed_data=None, feed_fetched: bool = False, known_hashes: Optional[Set[str]] = None, max_entries: int = 10, metrics: Optional[Dict[str, Any]] = None, summary_budget=None) -> Dict[str, Any]:
     """Ingest at most max_entries newest entries using a run-scoped dedup cache."""
     articles_found = 0
     articles_processed = 0
@@ -736,11 +736,17 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, fee
                     image_url, image_source, image_fetched_at = resolve_story_image(entry, link, fetch_fallback=False)
 
                     summary_started = time.perf_counter()
+                    summary_meta = None
                     try:
-                        summary_text = (
-                            validate_summary_word_count(summarizer.summarize(title, description, source_name))
-                            if summarizer is not None else ""
-                        )
+                        if summary_budget is not None:
+                            summary_text, summary_meta = summary_budget.summarize(
+                                title, description, source_name, link
+                            )
+                        else:
+                            summary_text = (
+                                validate_summary_word_count(summarizer.summarize(title, description, source_name))
+                                if summarizer is not None else ""
+                            )
                     except Exception:
                         summary_text = ""
                     metrics["summary_ms"] += int((time.perf_counter() - summary_started) * 1000)
@@ -754,16 +760,26 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, fee
                             published_at, content, image_url, image_source, image_fetched_at,
                             moderation_status, is_breaking, rss_category_slug, rss_subcategory_slug,
                             rss_taxonomy_version)
-                           VALUES (?, ?, '', ?, ?, ?, ?, '', ?, ?, ?, ?, 0, ?, ?, ?) RETURNING id""",
+                           VALUES (?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?) RETURNING id""",
                         (
                             title, summary_text, link, source_name, author, published,
-                            image_url, image_source, image_fetched_at, moderation_status,
+                            description, image_url, image_source, image_fetched_at, moderation_status,
                             classification["category_slug"], classification["subcategory_slug"],
                             TAXONOMY_VERSION,
                         ),
                     )
                     story_row = cursor.fetchone()
                     story_id = story_row[0] if story_row is not None else None
+                    if summary_text and summary_meta and story_id is not None:
+                        from types import SimpleNamespace
+                        from summarization import upsert_story_summary
+                        upsert_story_summary(
+                            conn, story_id, summary_text,
+                            SimpleNamespace(
+                                model_name=summary_meta["model_name"],
+                                model_version=summary_meta["model_version"],
+                            ),
+                        )
                     known_hashes.add(url_hash)
                     record_dedup(conn, story_id, url_hash, title_hash)
 
