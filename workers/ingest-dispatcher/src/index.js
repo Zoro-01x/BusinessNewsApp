@@ -3,7 +3,7 @@ const REPO = "BusinessNewsApp";
 const WORKFLOW = "news-update.yml";
 const API = "https://api.github.com";
 
-async function githubRequest(url, token, options = {}) {
+export async function githubRequest(url, token, options = {}) {
   return fetch(url, {
     ...options,
     headers: {
