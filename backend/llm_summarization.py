@@ -23,7 +23,7 @@ MIN_WORDS = 55
 MAX_WORDS = 65
 MAX_INPUT_WORDS = 300
 # Free Groq currently advertises 8K TPM / 10 RPM for GPT-OSS 20B.
-# 1,200 words are roughly 1.8K input tokens; 18s leaves room for prompt/output tokens.
+# 300 words are roughly 450 input tokens; keep enough room for the 55-65 word output.
 DEFAULT_PROVIDER_MIN_INTERVAL_SECONDS = 6.0
 GROQ_MIN_INTERVAL_SECONDS = 18.0
 MAX_LLM_SUMMARIES_PER_RUN = 15
@@ -673,7 +673,7 @@ class SummaryRunBudget:
                 correction, call_title, call_article = "", title, compressed_article
                 if attempt:
                     correction = (
-                        "RETRY_ONLY: The previous summary failed validation. "
+                        "RETRY_ONLY: Correction: the previous summary failed validation. "
                         f"Failed summary: {previous_output}\n"
                         f"Exact word count: {_word_count(previous_output)}. Target: {MIN_WORDS}-{MAX_WORDS} words. "
                         "Revise only this summary, preserve its facts, use complete sentences, and end with punctuation."
