@@ -98,7 +98,7 @@ def _mock_prompt_response(context: Dict[str, Any]) -> str:
     for index, title in enumerate(DOT_TITLES):
         keywords = DOT_KEYWORDS[index]
         best_index: Optional[int] = None
-        best_score = -1
+        best_score = 0
 
         for sentence_index, sentence in enumerate(sentences):
             if sentence_index in used:
