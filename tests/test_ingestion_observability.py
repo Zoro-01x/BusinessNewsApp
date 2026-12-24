@@ -100,7 +100,7 @@ class LLMProviderDiagnosticsTests(unittest.TestCase):
                         )
                     log_text = "\\n".join(captured.output)
                     self.assertEqual(metadata["provider"], "extractive")
-                    self.assertTrue(summary)
+                    self.assertEqual(budget.metrics()["llm_fallback_extractive"], 1)
                     self.assertIn(f"provider={provider['name']}", log_text)
                     self.assertIn(f"status={status}", log_text)
                     self.assertIn(f"error_code=HTTP_{status}", log_text)
