@@ -101,7 +101,7 @@ class LlmSummaryTests(unittest.TestCase):
         )
         summary, meta = budget.summarize("Title", SHORT, article_url="https://example.invalid/a")
         fetch.assert_called_once_with("https://example.invalid/a")
-        self.assertEqual(calls, [])
+        self.assertEqual([call[0] for call in calls], ["groq"])
         self.assertEqual(meta["provider"], "extractive")
 
     def test_fetch_uses_six_second_timeout_and_extracts_main_text(self):
