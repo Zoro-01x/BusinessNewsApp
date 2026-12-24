@@ -157,6 +157,8 @@ def poll_once(job_id=None, run_maintenance: bool = True, source_limit: int = 5, 
     with db_connection() as conn:
         sources = _select_due_sources(conn, source_limit)
     totals["db_ms"] += int((time.perf_counter() - db_started) * 1000)
+    if phase_timings is not None and process_started_at is not None:
+        phase_timings["sources_selected"] = int((time.perf_counter() - process_started_at) * 1000)
     with db_connection() as conn:
         reference_data = load_reference_data(conn)
     # Run-local set contains only candidates inserted during this pass (max 50).
@@ -208,13 +210,19 @@ def poll_once(job_id=None, run_maintenance: bool = True, source_limit: int = 5, 
 
     # New stories have priority. Upgrade only with remaining shared LLM budget
     # and before the poller's soft run deadline.
+    if phase_timings is not None and process_started_at is not None:
+        phase_timings["upgrade_phase_start"] = int((time.perf_counter() - process_started_at) * 1000)
     try:
         totals.update(_upgrade_extractive_summaries(summary_budget, deadline, limit=5))
     except Exception as exc:
         _logger.warning("[poller] extractive summary upgrade failed error_type=%s", type(exc).__name__)
         totals.update({"upgrade_selected": 0, "upgrade_ok": 0, "upgrade_failed": 0})
+    if phase_timings is not None and process_started_at is not None:
+        phase_timings["upgrade_phase_end"] = int((time.perf_counter() - process_started_at) * 1000)
 
     finished = time.perf_counter()
+    if phase_timings is not None and process_started_at is not None:
+        phase_timings["ingestion_pass_end"] = int((finished - process_started_at) * 1000)
     totals["deadline_hit"] = totals["deadline_hit"] or finished >= deadline
     totals["total_ms"] = int((finished - started) * 1000)
     totals["ingestion_elapsed_ms"] = totals["total_ms"]
