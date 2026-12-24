@@ -1,4 +1,5 @@
 """Daily, explicitly separated taxonomy and retention maintenance."""
+import argparse
 import json
 import sys
 from pathlib import Path
@@ -41,19 +42,31 @@ def upgrade_extractive_summaries(limit: int = 15) -> dict:
     return {"upgraded": upgraded, **budget.metrics()}
 
 
-def main() -> int:
+def main(mode: str = "full") -> int:
+    if mode not in {"full", "summaries-only"}:
+        raise ValueError(f"Unsupported maintenance mode: {mode}")
     if not USE_TURSO:
         init_app_db()
+
+    if mode == "summaries-only":
+        summary_metrics = upgrade_extractive_summaries(limit=15)
+        print("MAINTENANCE_METRICS mode=summaries-only taxonomy_backfill=skipped prune=skipped")
+        print("SUMMARY_MAINTENANCE_METRICS " + json.dumps(summary_metrics, sort_keys=True, separators=(",", ":")))
+        return 0
+
     retention_days = max(1, int(get_section("ingestion").get("retention_days", 15)))
     with db_connection() as conn:
         backfill_rss_taxonomy(conn)
         pruned = prune_old_stories(conn, retention_days=retention_days)
         conn.commit()
     summary_metrics = upgrade_extractive_summaries(limit=15)
-    print(f"MAINTENANCE_METRICS taxonomy_backfill=completed pruned={pruned} retention_days={retention_days}")
+    print(f"MAINTENANCE_METRICS mode=full taxonomy_backfill=completed pruned={pruned} retention_days={retention_days}")
     print("SUMMARY_MAINTENANCE_METRICS " + json.dumps(summary_metrics, sort_keys=True, separators=(",", ":")))
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    parser = argparse.ArgumentParser(description="Run Wordds database maintenance")
+    parser.add_argument("--mode", choices=("full", "summaries-only"), default="full")
+    args = parser.parse_args()
+    raise SystemExit(main(args.mode))

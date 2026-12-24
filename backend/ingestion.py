@@ -631,13 +631,23 @@ def _newest_entries(feed_entries, limit: int = 10):
     return sorted(feed_entries, key=lambda entry: parse_published_date(entry) or "", reverse=True)[:max(1, int(limit))]
 
 
-def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, feed_data=None, feed_fetched: bool = False, known_hashes: Optional[Set[str]] = None, max_entries: int = 10, metrics: Optional[Dict[str, Any]] = None, summary_budget=None) -> Dict[str, Any]:
+def _safe_entry_error(exc: Exception) -> str:
+    """Return a short diagnostic with URLs, credentials, and long payloads removed."""
+    message = re.sub(r"https?://\S+", "[url]", str(exc))
+    message = re.sub(r"(?i)(token|api[_-]?key|authorization|password|secret)\s*[:=]\s*\S+", r"\1=[redacted]", message)
+    message = re.sub(r"[A-Za-z0-9_\-]{40,}", "[redacted]", message)
+    message = re.sub(r"\s+", " ", message).strip()
+    return message[:120] or "No safe error message"
+
+def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, feed_data=None, feed_fetched: bool = False, known_hashes: Optional[Set[str]] = None, max_entries: int = 10, metrics: Optional[Dict[str, Any]] = None, summary_budget=None, error_log_budget=None) -> Dict[str, Any]:
     """Ingest at most max_entries newest entries using a run-scoped dedup cache."""
     articles_found = 0
     articles_processed = 0
     duplicates_skipped = 0
     invalid_skipped = 0
     errors = 0
+    processing_errors = 0
+    error_log_lines = 0
     error_details: List[str] = []
     metrics = metrics if metrics is not None else {}
     metrics.setdefault("dedup_ms", 0)
@@ -677,6 +687,8 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, fee
             if known_hashes is None:
                 known_hashes = _known_normalized_hashes(conn)
             entries = _newest_entries(feed.entries, max_entries)
+            beyond_cap = max(0, len(feed.entries) - len(entries))
+            examined = len(entries)
             moderation_status = "approved" if _auto_approve() else "pending"
 
             for entry in entries:
@@ -820,7 +832,18 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, fee
 
                 except Exception as exc:
                     errors += 1
-                    error_details.append(str(exc)[:200])
+                    processing_errors += 1
+                    error_details.append(f"{type(exc).__name__}: {_safe_entry_error(exc)}")
+                    if error_log_budget is None:
+                        error_log_budget = {"logged": 0, "limit": 10}
+                    if error_log_budget["logged"] < error_log_budget["limit"]:
+                        safe_source = re.sub(r"[\\r\\n\\t]", " ", str(source_name))[:80]
+                        _logger.warning(
+                            "[ingestion] entry failed source=%s error_type=%s message=%s",
+                            safe_source, type(exc).__name__, _safe_entry_error(exc),
+                        )
+                        error_log_lines += 1
+                        error_log_budget["logged"] += 1
                     conn.rollback()
 
             cursor.execute(
@@ -856,6 +879,9 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, fee
         "articles_processed": articles_processed,
         "duplicates_skipped": duplicates_skipped,
         "invalid_skipped": invalid_skipped,
+        "beyond_cap": max(0, articles_found - min(articles_found, max_entries)),
+        "examined": min(articles_found, max_entries),
+        "processing_errors": processing_errors,
         "errors": errors,
     }
 
