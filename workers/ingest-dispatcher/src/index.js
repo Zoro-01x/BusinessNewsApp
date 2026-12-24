@@ -8,6 +8,7 @@ async function githubRequest(url, token, options = {}) {
     ...options,
     headers: {
       Accept: "application/vnd.github+json",
+      "User-Agent": "wordds-ingest-dispatcher",
       Authorization: `Bearer ${token}`,
       "X-GitHub-Api-Version": "2022-11-28",
       ...(options.headers || {}),
