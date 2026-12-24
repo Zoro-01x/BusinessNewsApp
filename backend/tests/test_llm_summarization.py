@@ -67,6 +67,76 @@ class LlmSummaryTests(unittest.TestCase):
         self.assertEqual(kwargs["json"]["messages"][0]["role"], "system")
         self.assertEqual(kwargs["timeout"], 5)
 
+    def test_cloudflare_reasoning_only_response_is_rejected_and_logged_without_content(self):
+        from llm_summarization import CloudflareEmptyContentWithReasoningError, _cloudflare_call
+        fixture_path = Path(__file__).parent / "fixtures" / "cloudflare_glm_4_7_flash_chat_responses.json"
+        fixture = json.loads(fixture_path.read_text(encoding="utf-8"))["empty_content_with_reasoning"]
+        response = Mock()
+        response.json.return_value = fixture
+        response.raise_for_status.return_value = None
+        provider = {
+            "name": "cloudflare", "model": "@cf/zai-org/glm-4.7-flash",
+            "url": "https://api.cloudflare.com/client/v4/accounts/test-account/ai/run/@cf/zai-org/glm-4.7-flash",
+        }
+        with (
+            patch("llm_summarization.requests.post", return_value=response) as post,
+            self.assertLogs("businessnewsapp.llm", level="INFO") as captured,
+        ):
+            with self.assertRaises(CloudflareEmptyContentWithReasoningError):
+                _cloudflare_call(provider, "fixture-token", "Title", VALID_60, "", 5)
+        payload = post.call_args.kwargs["json"]
+        self.assertEqual(payload["max_tokens"], 800)
+        self.assertIsNone(payload["reasoning_effort"])
+        self.assertEqual(payload["chat_template_kwargs"], {"enable_thinking": False})
+        log_text = "\\n".join(captured.output)
+        self.assertIn("choices_length=1", log_text)
+        self.assertIn("finish_reason=length", log_text)
+        self.assertIn("content_type=str content_length=0", log_text)
+        self.assertIn("reasoning_content_length=", log_text)
+        self.assertIn("usage_prompt_tokens=17", log_text)
+        self.assertNotIn("PRIVATE_REASONING_TEXT", log_text)
+        self.assertNotIn(VALID_60, log_text)
+
+    def test_cloudflare_reasoning_only_failure_has_distinct_metric(self):
+        from llm_summarization import _provider_call
+        fixture_path = Path(__file__).parent / "fixtures" / "cloudflare_glm_4_7_flash_chat_responses.json"
+        fixture = json.loads(fixture_path.read_text(encoding="utf-8"))["empty_content_with_reasoning"]
+        response = Mock()
+        response.json.return_value = fixture
+        response.raise_for_status.return_value = None
+        with patch("llm_summarization.requests.post", return_value=response):
+            budget = SummaryRunBudget(
+                env={"CLOUDFLARE_API_TOKEN": "fixture-token", "CLOUDFLARE_ACCOUNT_ID": "test-account"},
+                call_provider=_provider_call,
+                article_fetcher=lambda _url: "",
+                sleeper=lambda _seconds: None,
+            )
+            _summary, _metadata = budget.summarize("Title", VALID_60)
+        self.assertEqual(budget.metrics()["llm_empty_content_with_reasoning"], 1)
+        self.assertEqual(budget.metrics()["llm_provider_ok"], {})
+
+    def test_cloudflare_chat_fixture_accepts_normal_content(self):
+        from llm_summarization import _cloudflare_call
+        fixture_path = Path(__file__).parent / "fixtures" / "cloudflare_glm_4_7_flash_chat_responses.json"
+        fixture = json.loads(fixture_path.read_text(encoding="utf-8"))["normal_content"]
+        response = Mock()
+        response.json.return_value = fixture
+        response.raise_for_status.return_value = None
+        provider = {
+            "name": "cloudflare", "model": "@cf/zai-org/glm-4.7-flash",
+            "url": "https://api.cloudflare.com/client/v4/accounts/test-account/ai/run/@cf/zai-org/glm-4.7-flash",
+        }
+        with (
+            patch("llm_summarization.requests.post", return_value=response) as post,
+            self.assertLogs("businessnewsapp.llm", level="INFO") as captured,
+        ):
+            output = _cloudflare_call(provider, "fixture-token", "Title", VALID_60, "", 5)
+        self.assertEqual(output, VALID_60)
+        self.assertEqual(post.call_args.kwargs["json"]["max_tokens"], 800)
+        log_text = "\\n".join(captured.output)
+        self.assertIn("content_length=", log_text)
+        self.assertNotIn(VALID_60, log_text)
+
     def test_cloudflare_parser_accepts_openai_compatible_chat_completion_shape(self):
         documented_compatible_fixture = {
             "id": "chatcmpl-fixture",
