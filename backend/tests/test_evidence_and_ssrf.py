@@ -4,7 +4,7 @@ import json
 import sys
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 BACKEND = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BACKEND))
@@ -91,7 +91,7 @@ class ArticleFetchSsrfTests(unittest.TestCase):
             )
 
     def test_private_destination_is_rejected_before_opener_runs(self):
-        opener = unittest.mock.Mock()
+        opener = Mock()
         self.assertEqual(fetch_article_text("http://127.0.0.1/private", opener), "")
         opener.assert_not_called()
 
