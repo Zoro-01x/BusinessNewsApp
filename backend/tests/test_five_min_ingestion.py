@@ -38,6 +38,9 @@ class SourceRotationTests(unittest.TestCase):
         conn = sqlite3.connect(":memory:")
         conn.row_factory = sqlite3.Row
         conn.execute("CREATE TABLE sources (id INTEGER, name TEXT, rss_url TEXT, enabled INTEGER, last_fetched_at TEXT, last_error TEXT)")
+        conn.execute("CREATE TABLE categories (id INTEGER, slug TEXT)")
+        conn.execute("CREATE TABLE industries (id INTEGER, slug TEXT)")
+        conn.execute("CREATE TABLE impact_dimensions (id INTEGER, slug TEXT)")
         conn.executemany("INSERT INTO sources VALUES (?, ?, ?, 1, NULL, NULL)", [
             (n, f"S{n}", f"https://s{n}.invalid/rss") for n in range(1, 6)
         ])
