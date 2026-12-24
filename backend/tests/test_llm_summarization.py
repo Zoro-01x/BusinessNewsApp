@@ -246,7 +246,7 @@ class LlmSummaryTests(unittest.TestCase):
         self.assertEqual(meta["provider"], "groq")
         self.assertEqual(len(calls), 2)
         retry_prompt = calls[1][1]
-        self.assertIn("previous summary was 10 words", retry_prompt)
+        self.assertIn("The previous summary was 10 words.", retry_prompt)
         self.assertIn("add exactly 50 words", retry_prompt)
         self.assertIn(SHORT, retry_prompt)
         self.assertIn("exactly four complete sentences", retry_prompt)
