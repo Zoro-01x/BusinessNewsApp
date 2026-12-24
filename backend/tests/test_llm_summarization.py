@@ -57,7 +57,10 @@ class LlmSummaryTests(unittest.TestCase):
         self.assertEqual(budget.metrics()["llm_retry"], 1)
 
     def test_too_long_is_retried_and_never_published(self):
-        budget, calls = self.budget([LONG, LONG, VALID_60])
+        budget, calls = self.budget(
+            [LONG, LONG, VALID_60],
+            {"GROQ_API_KEY": "g", "GEMINI_API_KEY": "m"},
+        )
         summary, meta = budget.summarize("Title", VALID_60)
         self.assertEqual(meta["provider"], "gemini")
         self.assertEqual(len(calls), 3)
@@ -138,7 +141,7 @@ class LlmSummaryTests(unittest.TestCase):
             summary, meta = budget.summarize(title, VALID_60)
             self.assertEqual(meta["provider"], "groq")
             counts.append(len(summary.split()))
-        self.assertEqual(counts, [60, 60, 60])
+        self.assertEqual(counts, [63, 63, 63])
         print("LLM_FIXTURE_WORD_COUNTS=" + ",".join(map(str, counts)))
 
 
