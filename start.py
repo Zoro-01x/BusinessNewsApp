@@ -1,4 +1,4 @@
-"""BusinessNewsApp Startup Script.
+"""Wordds startup script.
 
 Initializes the SQLite database, starts the FastAPI backend server,
 and opens the web UI in the default browser.
@@ -34,7 +34,7 @@ def start_backend() -> subprocess.Popen:
     health_url = f"http://{local_host}:{port}/health"
 
     print("=" * 60)
-    print("BusinessNewsApp - Starting Backend")
+    print("Wordds - Starting Backend")
     print("=" * 60)
 
     print("[1/3] Initializing database...")
@@ -74,7 +74,7 @@ def main() -> None:
         webbrowser.open(app_url)
 
         print("\n" + "=" * 60)
-        print("BusinessNewsApp is running!")
+        print("Wordds is running!")
         print(f"Frontend UI: {app_url}")
         print(f"Backend API: http://localhost:{port}")
         print(f"API Docs:    http://localhost:{port}/docs")
