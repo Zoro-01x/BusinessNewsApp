@@ -19,7 +19,11 @@ import requests
 
 MIN_WORDS = 55
 MAX_WORDS = 65
-MAX_INPUT_WORDS = 3000
+MAX_INPUT_WORDS = 1200
+# Free Groq currently advertises 8K TPM / 10 RPM for GPT-OSS 20B.
+# 1,200 words are roughly 1.8K input tokens; 18s leaves room for prompt/output tokens.
+DEFAULT_PROVIDER_MIN_INTERVAL_SECONDS = 6.0
+GROQ_MIN_INTERVAL_SECONDS = 18.0
 MAX_LLM_SUMMARIES_PER_RUN = 15
 MAX_LLM_BUDGET_SECONDS = 90.0
 PER_CALL_TIMEOUT_SECONDS = 12
@@ -43,18 +47,21 @@ PROVIDERS = (
         "url": "https://api.groq.com/openai/v1/chat/completions",
         "model": "openai/gpt-oss-20b",
         "kind": "openai",
+        "min_interval_seconds": GROQ_MIN_INTERVAL_SECONDS,
     },
     {
         "name": "gemini", "env": "GEMINI_API_KEY",
         "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
         "model": "gemini-3.5-flash-lite",
         "kind": "gemini",
+        "min_interval_seconds": DEFAULT_PROVIDER_MIN_INTERVAL_SECONDS,
     },
     {
         "name": "openrouter", "env": "OPENROUTER_API_KEY",
         "url": "https://openrouter.ai/api/v1/chat/completions",
         "model": "nvidia/nemotron-3.5-lightning:free",
         "kind": "openai",
+        "min_interval_seconds": DEFAULT_PROVIDER_MIN_INTERVAL_SECONDS,
     },
     # NVIDIA-hosted NIM free endpoints are developer/prototyping only and
     # NVIDIA says serving real end users requires an AI Enterprise license.
@@ -271,11 +278,14 @@ def _provider_call(provider, key, title, article, correction, timeout):
 class SummaryRunBudget:
     """Shared, per-ingestion-run LLM budget and provider metrics."""
 
-    def __init__(self, env=None, clock=time.monotonic, call_provider=None, article_fetcher=None):
+    def __init__(self, env=None, clock=time.monotonic, call_provider=None, article_fetcher=None, sleeper=time.sleep):
         self.env = env if env is not None else os.environ
         self.clock = clock
         self.call_provider = call_provider or _provider_call
         self.article_fetcher = article_fetcher or fetch_article_text
+        self.sleeper = sleeper
+        self.provider_last_call = {}
+        self.provider_circuits = {}
         self.started = clock()
         self.deadline = self.started + MAX_LLM_BUDGET_SECONDS
         self.provider_elapsed_ms = 0
@@ -292,6 +302,21 @@ class SummaryRunBudget:
 
     def _available(self, provider):
         return bool(_clean_api_key(self.env.get(provider["env"])))
+
+    def _pace_provider(self, provider, hard_deadline=None):
+        """Wait for this provider's minimum call interval; never exceed the run deadline."""
+        name = provider["name"]
+        last_call = self.provider_last_call.get(name)
+        if last_call is None:
+            return True
+        interval = float(provider.get("min_interval_seconds", DEFAULT_PROVIDER_MIN_INTERVAL_SECONDS))
+        wait_seconds = max(0.0, last_call + interval - self.clock())
+        if wait_seconds <= 0:
+            return True
+        if wait_seconds >= self._remaining(hard_deadline):
+            return False
+        self.sleeper(wait_seconds)
+        return True
 
     def _remaining(self, hard_deadline=None):
         # Provider budget measures time spent inside provider calls, not database,
@@ -341,7 +366,11 @@ class SummaryRunBudget:
             key = _clean_api_key(self.env.get(provider["env"]))
             if not key:
                 continue
+            if provider["name"] in self.provider_circuits:
+                continue
             for attempt in range(2):
+                if not self._pace_provider(provider, hard_deadline):
+                    break
                 remaining = self._remaining(hard_deadline)
                 if remaining <= 0:
                     break
@@ -354,6 +383,7 @@ class SummaryRunBudget:
                     )
                     self.llm_retry += 1
                 call_started = self.clock()
+                self.provider_last_call[provider["name"]] = call_started
                 try:
                     output = self.call_provider(
                         provider, key, title, article, correction, timeout
@@ -362,6 +392,12 @@ class SummaryRunBudget:
                     status, error_code, error_type, message = _safe_provider_error(exc, key, (title, article, correction))
                     name = provider["name"]
                     self.provider_errors[name] = self.provider_errors.get(name, 0) + 1
+                    # Authentication/permission failures and every 429 (daily or per-minute)
+                    # open a per-run circuit. Per-minute 429s are skipped for the rest of
+                    # this run rather than sleeping/retrying into a shared quota wall.
+                    if status in (401, 403, 429):
+                        self.provider_circuits[name] = f"http_{status}"
+                        _logger.warning("[llm] provider_circuit_open provider=%s reason=http_%s", name, status)
                     if self.provider_error_log_lines < MAX_PROVIDER_ERROR_LOG_LINES:
                         _logger.warning(
                             "[llm] provider_error provider=%s status=%s error_code=%s error_type=%s attempt=%s reason=%s",
@@ -395,6 +431,7 @@ class SummaryRunBudget:
             "llm_elapsed_ms": self.provider_elapsed_ms,
             "llm_provider_ok": dict(sorted(self.provider_ok.items())),
             "llm_provider_errors": dict(sorted(self.provider_errors.items())),
+            "llm_provider_circuit_open": dict(sorted(self.provider_circuits.items())),
             "llm_provider_configured": {p["name"]: bool(_clean_api_key(self.env.get(p["env"]))) for p in PROVIDERS},
         }
 
