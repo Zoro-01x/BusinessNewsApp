@@ -511,7 +511,7 @@ class LlmSummaryTests(unittest.TestCase):
         self.assertEqual(captured[1][0], "")
         self.assertEqual(captured[1][1], "")
         self.assertIn(SHORT, captured[1][2])
-        self.assertIn("Previous summary was 10 words", captured[1][2])
+        self.assertIn("The previous summary was 10 words.", captured[1][2])
         self.assertIn("add exactly 50 words", captured[1][2])
         self.assertIn("exactly four complete sentences", captured[1][2])
         self.assertIn("exactly 60 words", captured[1][2])
