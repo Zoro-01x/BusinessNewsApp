@@ -34,7 +34,6 @@ jobs:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
         run: python scripts/cloud_ingest.py
       # No DB commit step: production ingestion writes to Turso (above), so
       # data/businessnews.db in the runner never changes. Pushing it to
