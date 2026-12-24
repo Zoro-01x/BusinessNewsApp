@@ -153,14 +153,16 @@ class LlmSummaryTests(unittest.TestCase):
 
 
     def test_provider_key_is_normalized_before_header_use(self):
-        budget, calls = self.budget(
-            [VALID_60],
-            {"GROQ_API_KEY": '  "fixture-secret"  \r\n'},
+        seen = []
+        budget = SummaryRunBudget(
+            env={"GROQ_API_KEY": '  "fixture-secret"  \r\n'},
+            call_provider=lambda provider, key, *_args: (seen.append(key) or VALID_60),
+            article_fetcher=lambda _url: "",
         )
         summary, meta = budget.summarize("Title", VALID_60)
         self.assertEqual(meta["provider"], "groq")
         self.assertEqual(_clean_api_key('  "fixture-secret"  \r\n'), "fixture-secret")
-        self.assertEqual(len(calls), 1)
+        self.assertEqual(seen, ["fixture-secret"])
 
     def test_instant_provider_failures_do_not_consume_wall_clock_budget(self):
         now = [100.0]
