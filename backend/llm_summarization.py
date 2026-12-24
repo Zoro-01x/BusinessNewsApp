@@ -271,7 +271,7 @@ def _cloudflare_call(provider, key, title, article, correction, timeout):
     )
     response.raise_for_status()
     data = response.json()
-    if data.get("success") is False:
+    if isinstance(data, dict) and data.get("success") is False:
         raise requests.HTTPError("Cloudflare Workers AI request failed", response=response)
     output = _extract_cloudflare_output(data)
     if output is None:
