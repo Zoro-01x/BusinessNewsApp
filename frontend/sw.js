@@ -32,9 +32,10 @@ async function cacheSuccessfulResponse(request, response) {
 
 async function fetchForServiceWorker(request) {
   const response = await fetch(request);
-  // Safari can reject redirected responses returned by a service worker.
-  // Fail closed instead of forwarding or caching a redirect.
-  if (isRedirectedResponse(response)) return Response.error();
+  // Fetch with redirect:"follow" returns the final response after following the
+  // redirect. Forward that response unchanged, but never cache it. Manual-redirect
+  // requests are bypassed by the fetch handler before respondWith() is installed.
+  if (isRedirectedResponse(response)) return response;
 
   try {
     await cacheSuccessfulResponse(request, response);
@@ -65,6 +66,9 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   const request = event.request;
+  // Let the browser own navigations so normal document redirects (for example / -> /app)
+  // complete outside the service worker. Manual-redirect requests are also left alone.
+  if (request.mode === "navigate" || request.redirect !== "follow") return;
   if (request.method !== "GET") return;
 
   const url = new URL(request.url);
