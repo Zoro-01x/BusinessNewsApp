@@ -137,11 +137,19 @@ def validate_llm_summary(summary, title=""):
 
 
 
+def _clean_api_key(value):
+    """Normalize secret values supplied by CI/local env without logging them."""
+    if value is None:
+        return ""
+    return str(value).strip().strip("\"'").strip()
+
+
 def _safe_provider_error(exc, key, sensitive_values=()):
-    """Return allowlisted diagnostics; never include provider response text or request content."""
+    """Return short, sanitized provider diagnostics; never log request/key material."""
     response = getattr(exc, "response", None)
     status = getattr(response, "status_code", None)
     code = ""
+    reason = ""
     error_type = type(exc).__name__
     if response is not None:
         try:
@@ -150,23 +158,27 @@ def _safe_provider_error(exc, key, sensitive_values=()):
             payload = {}
         error = payload.get("error", payload) if isinstance(payload, dict) else {}
         if isinstance(error, dict):
-            code = error.get("code") or error.get("status") or ""
+            code = error.get("status") or error.get("code") or error.get("reason") or ""
+            reason = error.get("message") or error.get("detail") or ""
             error_type = error.get("type") or error_type
 
-    def safe_label(value, fallback):
-        value = str(value or "")
-        if key and str(key) in value:
-            return fallback
-        if any(item and str(item) in value for item in sensitive_values):
-            return fallback
-        value = re.sub(r"[A-Za-z0-9_\\-]{32,}", "[redacted]", value)
-        value = re.sub(r"[^A-Za-z0-9_.-]", "", value)[:40]
-        return value or fallback
+    secrets = [str(v) for v in (key, *sensitive_values) if v]
 
-    safe_code = safe_label(code, "none")
-    safe_type = safe_label(error_type, "ProviderError")
-    safe_message = "HTTP response error" if status is not None else "Provider transport error"
-    return status, safe_code, safe_type, safe_message
+    def redact(value):
+        value = str(value or "")
+        for secret in secrets:
+            value = value.replace(secret, "[redacted]")
+        value = re.sub(r"(?i)bearer\s+[^\s,;]+", "Bearer [redacted]", value)
+        value = re.sub(r"(?i)(?:gsk_[A-Za-z0-9_-]{8,}|sk-[A-Za-z0-9_-]{8,}|AIza[A-Za-z0-9_-]{8,})", "[redacted]", value)
+        value = re.sub(r"(?<![A-Za-z0-9])[A-Za-z0-9_-]{32,}(?![A-Za-z0-9])", "[redacted]", value)
+        return re.sub(r"\s+", " ", value).strip()[:120]
+
+    safe_code = redact(code)
+    safe_type = re.sub(r"[^A-Za-z0-9_.-]", "", str(error_type or ""))[:40] or "ProviderError"
+    safe_reason = redact(reason)
+    if not safe_reason:
+        safe_reason = "HTTP response error" if status is not None else "Provider transport error"
+    return status, safe_code or "none", safe_type, safe_reason
 
 
 def _openai_call(provider, key, title, article, correction, timeout):
@@ -239,15 +251,19 @@ class SummaryRunBudget:
         self.provider_errors = {}
         self.provider_error_log_lines = 0
         for provider in PROVIDERS:
-            _logger.info("[llm] provider_config provider=%s configured=%s", provider["name"], bool(self.env.get(provider["env"])))
+            _logger.info("[llm] provider_config provider=%s configured=%s", provider["name"], bool(_clean_api_key(self.env.get(provider["env"]))))
         self.extractive = None
 
     def _available(self, provider):
-        return bool(self.env.get(provider["env"]))
+        return bool(_clean_api_key(self.env.get(provider["env"])))
 
     def _remaining(self, hard_deadline=None):
-        deadline = min(self.deadline, hard_deadline) if hard_deadline is not None else self.deadline
-        return max(0.0, deadline - self.clock())
+        # Provider budget measures time spent inside provider calls, not database,
+        # feed, or dedup work. Fast failures therefore leave budget for fallback providers.
+        provider_remaining = max(0.0, MAX_LLM_BUDGET_SECONDS - self.provider_elapsed_ms / 1000.0)
+        if hard_deadline is None:
+            return provider_remaining
+        return min(provider_remaining, max(0.0, hard_deadline - self.clock()))
 
     def can_attempt(self, hard_deadline=None):
         return (any(self.env.get(p["env"]) for p in PROVIDERS)
@@ -272,7 +288,7 @@ class SummaryRunBudget:
         if not article:
             return self._fallback(title, article, source_name)
 
-        configured = any(self.env.get(provider["env"]) for provider in PROVIDERS)
+        configured = any(_clean_api_key(self.env.get(provider["env"])) for provider in PROVIDERS)
         if not configured or self.llm_attempted >= MAX_LLM_SUMMARIES_PER_RUN or self._remaining(hard_deadline) <= 0:
             return self._fallback(title, article, source_name)
 
@@ -286,7 +302,7 @@ class SummaryRunBudget:
 
         self.llm_attempted += 1
         for provider in PROVIDERS:
-            key = self.env.get(provider["env"])
+            key = _clean_api_key(self.env.get(provider["env"]))
             if not key:
                 continue
             for attempt in range(2):
@@ -312,7 +328,7 @@ class SummaryRunBudget:
                     self.provider_errors[name] = self.provider_errors.get(name, 0) + 1
                     if self.provider_error_log_lines < MAX_PROVIDER_ERROR_LOG_LINES:
                         _logger.warning(
-                            "[llm] provider_error provider=%s status=%s error_code=%s error_type=%s attempt=%s message=%s",
+                            "[llm] provider_error provider=%s status=%s error_code=%s error_type=%s attempt=%s reason=%s",
                             name, status if status is not None else "none",
                             error_code or "none", error_type, attempt + 1, message,
                         )
@@ -343,7 +359,7 @@ class SummaryRunBudget:
             "llm_elapsed_ms": self.provider_elapsed_ms,
             "llm_provider_ok": dict(sorted(self.provider_ok.items())),
             "llm_provider_errors": dict(sorted(self.provider_errors.items())),
-            "llm_provider_configured": {p["name"]: bool(self.env.get(p["env"])) for p in PROVIDERS},
+            "llm_provider_configured": {p["name"]: bool(_clean_api_key(self.env.get(p["env"]))) for p in PROVIDERS},
         }
 
 
