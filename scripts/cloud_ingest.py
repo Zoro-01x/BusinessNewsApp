@@ -34,7 +34,14 @@ def _emit_phase_log() -> None:
         "upgrade_phase_start", "upgrade_phase_end", "process_exit",
     )
     phases = {name: _PHASE_MS.get(name) for name in ordered}
-    print("INGESTION_PHASE_TIMING " + json.dumps({"phase_ms": phases}, sort_keys=True, separators=(",", ":")))
+    print(_phase_log_line(phases))
+
+
+def _phase_log_line(phases: dict) -> str:
+    """Format the single structured phase-timing record."""
+    return "INGESTION_PHASE_TIMING " + json.dumps(
+        {"phase_ms": phases}, sort_keys=True, separators=(",", ":")
+    )
 
 
 def _create_job(conn):
