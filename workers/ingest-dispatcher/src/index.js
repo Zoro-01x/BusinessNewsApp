@@ -3,11 +3,12 @@ const REPO = "BusinessNewsApp";
 const WORKFLOW = "news-update.yml";
 const API = "https://api.github.com";
 
-async function githubRequest(url, token, options = {}) {
+export async function githubRequest(url, token, options = {}) {
   return fetch(url, {
     ...options,
     headers: {
       Accept: "application/vnd.github+json",
+      "User-Agent": "wordds-ingest-dispatcher",
       Authorization: `Bearer ${token}`,
       "X-GitHub-Api-Version": "2022-11-28",
       ...(options.headers || {}),

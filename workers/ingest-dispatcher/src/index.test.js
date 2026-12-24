@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dispatchNewsUpdate, runScheduled } from "./index.js";
+import { dispatchNewsUpdate, githubRequest, runScheduled } from "./index.js";
 
 function mockFetch({ queued = [], running = [], dispatchStatus = 204, dispatchBody = "" } = {}) {
   const calls = [];
@@ -12,6 +12,25 @@ function mockFetch({ queued = [], running = [], dispatchStatus = 204, dispatchBo
   };
   return { fetchImpl, calls };
 }
+
+
+test("GitHub API helper sends all required headers", async () => {
+  let captured;
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, options) => {
+    captured = { url, options };
+    return Response.json({ workflow_runs: [] });
+  };
+  try {
+    await githubRequest("https://api.github.com/repos/Zoro-01x/BusinessNewsApp/actions/workflows/news-update.yml/runs", "test-secret");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+  assert.equal(captured.options.headers.Accept, "application/vnd.github+json");
+  assert.equal(captured.options.headers["User-Agent"], "wordds-ingest-dispatcher");
+  assert.equal(captured.options.headers.Authorization, "Bearer test-secret");
+  assert.equal(captured.options.headers["X-GitHub-Api-Version"], "2022-11-28");
+});
 
 test("skips dispatch when a queued run exists", async () => {
   const { fetchImpl, calls } = mockFetch({ queued: [{ id: 7, status: "queued" }] });
