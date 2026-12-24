@@ -252,9 +252,9 @@ def _openai_call(provider, key, title, article, correction, timeout):
 
 def _cloudflare_call(provider, key, title, article, correction, timeout):
     prompt = (
-        f"Title (context only; never repeat): {title}\\n\\n"
-        f"Source article (facts only):\\n{article}\\n\\n"
-        f"{correction}\\nReturn only the summary."
+        f"Title (context only; never repeat): {title}\n\n"
+        f"Source article (facts only):\n{article}\n\n"
+        f"{correction}\nReturn only the summary."
     )
     response = requests.post(
         provider["url"],
