@@ -138,12 +138,11 @@ def validate_llm_summary(summary, title=""):
 
 
 def _safe_provider_error(exc, key, sensitive_values=()):
-    """Extract short, sanitized diagnostics without exposing credentials or prompts."""
+    """Return allowlisted diagnostics; never include provider response text or request content."""
     response = getattr(exc, "response", None)
     status = getattr(response, "status_code", None)
     code = ""
     error_type = type(exc).__name__
-    message = "Provider request failed"
     if response is not None:
         try:
             payload = response.json()
@@ -153,25 +152,21 @@ def _safe_provider_error(exc, key, sensitive_values=()):
         if isinstance(error, dict):
             code = error.get("code") or error.get("status") or ""
             error_type = error.get("type") or error_type
-            message = error.get("message") or error.get("detail") or message
-    if not message or message == "Provider request failed":
-        message = str(exc) or message
-    message = str(message)
-    if key:
-        message = message.replace(str(key), "[redacted]")
-    for value in sensitive_values:
-        if value:
-            message = message.replace(str(value), "[redacted]")
-    message = re.sub(r"https?://\\S+", "[url]", message)
-    message = re.sub(r"(?i)(api[_-]?key|authorization|token|secret|password)\\s*[:=]\\s*\\S+", r"\\1=[redacted]", message)
-    message = re.sub(r"(?i)bearer\\s+\\S+", "Bearer [redacted]", message)
-    message = re.sub(r"[A-Za-z0-9_\\-]{32,}", "[redacted]", message)
-    message = re.sub(r"\\s+", " ", message).strip()
-    message = re.sub(r"[^A-Za-z0-9 .,:_()\\-/\\[\\]]", "", message)[:100]
-    safe_code = re.sub(r"[^A-Za-z0-9_.-]", "", str(code))[:40]
-    safe_type = re.sub(r"[^A-Za-z0-9_.-]", "", str(error_type))[:40]
-    return status, safe_code, safe_type or "ProviderError", message or "Provider request failed"
 
+    def safe_label(value, fallback):
+        value = str(value or "")
+        if key and str(key) in value:
+            return fallback
+        if any(item and str(item) in value for item in sensitive_values):
+            return fallback
+        value = re.sub(r"[A-Za-z0-9_\\-]{32,}", "[redacted]", value)
+        value = re.sub(r"[^A-Za-z0-9_.-]", "", value)[:40]
+        return value or fallback
+
+    safe_code = safe_label(code, "none")
+    safe_type = safe_label(error_type, "ProviderError")
+    safe_message = "HTTP response error" if status is not None else "Provider transport error"
+    return status, safe_code, safe_type, safe_message
 
 
 def _openai_call(provider, key, title, article, correction, timeout):
