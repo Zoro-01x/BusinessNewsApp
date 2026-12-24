@@ -70,6 +70,10 @@ class TursoDedupBudgetTests(unittest.TestCase):
                 source_name TEXT,
                 headline TEXT,
                 published_at TEXT,
+                author TEXT,
+                image_url TEXT,
+                image_source TEXT,
+                image_fetched_at TEXT,
                 content TEXT,
                 summary_60 TEXT
             );
@@ -200,11 +204,11 @@ class TursoDedupBudgetTests(unittest.TestCase):
         conn.close()
 
     def test_query_plan_uses_dedup_indexes(self):
-        url_plan = " ".join(str(row) for row in self.raw.execute(
+        url_plan = " ".join(str(row[3]) for row in self.raw.execute(
             "EXPLAIN QUERY PLAN SELECT id FROM story_dedup WHERE source_url_hash = ?",
             ("x",),
         ).fetchall())
-        title_plan = " ".join(str(row) for row in self.raw.execute(
+        title_plan = " ".join(str(row[3]) for row in self.raw.execute(
             "EXPLAIN QUERY PLAN SELECT id FROM story_dedup WHERE title_hash = ?",
             ("x",),
         ).fetchall())
