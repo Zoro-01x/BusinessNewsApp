@@ -62,9 +62,21 @@ def main() -> int:
     # init there trips "duplicate column" migrations.
     if not USE_TURSO:
         init_app_db()
-    added_sources = seed_sources_from_file()
-    if added_sources:
-        print(f"new_sources_added={added_sources}")
+    try:
+        added_sources = seed_sources_from_file()
+        if added_sources:
+            print(f"new_sources_added={added_sources}")
+    except Exception as exc:
+        message = str(exc).lower()
+        capacity = any(token in message for token in ("capacity", "resource exhausted", "too many rows"))
+        error_code = "turso_capacity" if capacity else "source_seed_failed"
+        print("INGESTION_METRICS " + json.dumps({
+            "seed_sources_failed": 1,
+            "seed_sources_error": error_code,
+            "ingestion_started": 0,
+        }, sort_keys=True, separators=(",", ":")))
+        print(f"INGESTION_ABORTED error={error_code} exception={type(exc).__name__}")
+        return 1
     with db_connection() as conn:
         ensure_ingestion_jobs(conn)
         job_id = _create_job(conn)
