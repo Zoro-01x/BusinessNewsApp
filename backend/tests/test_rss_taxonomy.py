@@ -11,7 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from rss_taxonomy import classify_rss  # noqa: E402
-from ingestion import _cross_source_duplicate, is_deal_story  # noqa: E402
+from ingestion import _cross_source_duplicate, is_deal_story, hash_text, normalized_link_hash  # noqa: E402
 
 
 class ClassifyRssTests(unittest.TestCase):
@@ -126,6 +126,14 @@ class CrossSourceDuplicateTests(unittest.TestCase):
         self.conn.execute(
             "INSERT INTO stories (id, headline, source_name, source_url, published_at, content) "
             "VALUES (1, 'Same Headline', 'BBC', 'http://a/1', '2026-12-11 10:00:00', 'body')"
+        )
+        self.conn.execute(
+            "CREATE TABLE story_dedup (id INTEGER PRIMARY KEY, story_id INTEGER, "
+            "source_url_hash TEXT UNIQUE, title_hash TEXT UNIQUE)"
+        )
+        self.conn.execute(
+            "INSERT INTO story_dedup(story_id, source_url_hash, title_hash) VALUES (?, ?, ?)",
+            (1, normalized_link_hash("http://a/1"), hash_text("Same Headline")),
         )
         self.conn.commit()
 
