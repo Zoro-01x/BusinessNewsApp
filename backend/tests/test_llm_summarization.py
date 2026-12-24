@@ -1,3 +1,4 @@
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -12,6 +13,7 @@ from llm_summarization import (
     validate_llm_summary,
     _clean_api_key,
     _safe_provider_error,
+    _extract_cloudflare_output,
 )
 
 VALID_60 = (
@@ -43,10 +45,12 @@ class LlmSummaryTests(unittest.TestCase):
         )
         return budget, calls
 
-    def test_cloudflare_provider_uses_account_endpoint_and_extracts_response(self):
+    def test_cloudflare_provider_uses_native_glm_47_flash_fixture_and_account_endpoint(self):
         from llm_summarization import _provider_call
+        fixture_path = Path(__file__).parent / "fixtures" / "cloudflare_glm_4_7_flash_native_response.json"
+        documented_native_fixture = json.loads(fixture_path.read_text(encoding="utf-8"))
         response = Mock()
-        response.json.return_value = {"success": True, "result": {"response": VALID_60}}
+        response.json.return_value = documented_native_fixture
         response.raise_for_status.return_value = None
         provider = {
             "name": "cloudflare",
@@ -56,11 +60,45 @@ class LlmSummaryTests(unittest.TestCase):
         }
         with patch("llm_summarization.requests.post", return_value=response) as post:
             result = _provider_call(provider, "fixture-token", "Title", VALID_60, "", 5)
-        self.assertEqual(result, VALID_60)
+        self.assertEqual(result, documented_native_fixture["result"]["response"])
         kwargs = post.call_args.kwargs
+        self.assertEqual(post.call_args.args[0], provider["url"])
         self.assertEqual(kwargs["headers"]["Authorization"], "Bearer fixture-token")
-        self.assertEqual(kwargs["json"]["max_tokens"], 180)
+        self.assertEqual(kwargs["json"]["messages"][0]["role"], "system")
         self.assertEqual(kwargs["timeout"], 5)
+
+    def test_cloudflare_parser_accepts_openai_compatible_chat_completion_shape(self):
+        documented_compatible_fixture = {
+            "id": "chatcmpl-fixture",
+            "object": "chat.completion",
+            "model": "@cf/zai-org/glm-4.7-flash",
+            "choices": [{"index": 0, "message": {"role": "assistant", "content": VALID_60},
+                         "finish_reason": "stop"}],
+        }
+        self.assertEqual(_extract_cloudflare_output(documented_compatible_fixture), VALID_60)
+
+    def test_cloudflare_parse_failure_logs_only_top_level_keys(self):
+        from llm_summarization import _cloudflare_call
+        response = Mock()
+        response.json.return_value = {
+            "success": True, "result": {"unexpected": "PRIVATE_RESPONSE_CONTENT"},
+            "api_key": "PRIVATE_SECRET_VALUE",
+        }
+        response.raise_for_status.return_value = None
+        provider = {
+            "name": "cloudflare", "model": "@cf/zai-org/glm-4.7-flash",
+            "url": "https://api.cloudflare.com/client/v4/accounts/test-account/ai/run/@cf/zai-org/glm-4.7-flash",
+        }
+        with (
+            patch("llm_summarization.requests.post", return_value=response),
+            self.assertLogs("businessnewsapp.llm", level="WARNING") as captured,
+        ):
+            with self.assertRaisesRegex(ValueError, "Unrecognized Cloudflare"):
+                _cloudflare_call(provider, "PRIVATE_SECRET_VALUE", "Title", VALID_60, "", 5)
+        log_text = "\n".join(captured.output)
+        self.assertIn("top_level_keys=api_key,result,success", log_text)
+        self.assertNotIn("PRIVATE_RESPONSE_CONTENT", log_text)
+        self.assertNotIn("PRIVATE_SECRET_VALUE", log_text)
 
     def test_cloudflare_requires_both_account_id_and_api_token(self):
         budget, calls = self.budget(
@@ -112,6 +150,28 @@ class LlmSummaryTests(unittest.TestCase):
         self.assertEqual(meta["provider"], "cloudflare")
         self.assertEqual(len(calls), 3)
         self.assertEqual(budget.metrics()["llm_retry"], 1)
+
+    def test_groq_validation_failures_are_not_provider_errors_and_fall_through(self):
+        calls = []
+        def provider(cfg, *_args):
+            calls.append(cfg["name"])
+            if cfg["name"] == "groq":
+                return SHORT
+            return VALID_60
+
+        budget = SummaryRunBudget(
+            env={"GROQ_API_KEY": "g", "CLOUDFLARE_API_TOKEN": "m", "CLOUDFLARE_ACCOUNT_ID": "account"},
+            call_provider=provider,
+            article_fetcher=lambda _url: "",
+            sleeper=lambda _seconds: None,
+        )
+        summary, metadata = budget.summarize("Title", VALID_60)
+        self.assertEqual(metadata["provider"], "cloudflare")
+        self.assertEqual(calls, ["groq", "groq", "cloudflare"])
+        self.assertEqual(budget.metrics()["llm_attempted"], 1)
+        self.assertEqual(budget.metrics()["llm_retry"], 1)
+        self.assertEqual(budget.metrics()["llm_provider_errors"], {})
+        self.assertEqual(budget.metrics()["llm_provider_ok"], {"cloudflare": 1})
 
     def test_provider_429_falls_through_to_next_provider(self):
         budget, calls = self.budget(

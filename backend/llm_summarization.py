@@ -271,10 +271,60 @@ def _cloudflare_call(provider, key, title, article, correction, timeout):
     )
     response.raise_for_status()
     data = response.json()
-    if data.get("success") is False:
+    if isinstance(data, dict) and data.get("success") is False:
         raise requests.HTTPError("Cloudflare Workers AI request failed", response=response)
-    result = data.get("result") or {}
-    return result["response"]
+    output = _extract_cloudflare_output(data)
+    if output is None:
+        # Log only schema metadata. Never include response values, prompts, or credentials.
+        top_level_keys = sorted(
+            key for key in data.keys() if isinstance(key, str)
+        ) if isinstance(data, dict) else []
+        _logger.warning(
+            "[llm] cloudflare_response_parse_failed top_level_keys=%s",
+            ",".join(top_level_keys),
+        )
+        raise ValueError("Unrecognized Cloudflare Workers AI response shape")
+    return output
+
+
+def _extract_cloudflare_output(data):
+    """Extract text from native Workers AI REST or OpenAI-compatible responses."""
+    if not isinstance(data, dict):
+        return None
+
+    # Native REST: {success: true, result: {response: "..."}}
+    result = data.get("result")
+    if isinstance(result, dict):
+        response_text = result.get("response")
+        if isinstance(response_text, str) and response_text.strip():
+            return response_text
+        # Some model adapters may return a chat-completions payload in result.
+        choices = result.get("choices")
+    else:
+        choices = None
+
+    # OpenAI-compatible: {choices: [{message: {content: "..."}}]}
+    if choices is None:
+        choices = data.get("choices")
+    if isinstance(choices, list) and choices:
+        first = choices[0]
+        if isinstance(first, dict):
+            message = first.get("message")
+            if isinstance(message, dict):
+                content = message.get("content")
+                if isinstance(content, str) and content.strip():
+                    return content
+                # Be tolerant of structured text content parts.
+                if isinstance(content, list):
+                    parts = [
+                        part.get("text", "")
+                        for part in content
+                        if isinstance(part, dict) and isinstance(part.get("text"), str)
+                    ]
+                    joined = "".join(parts).strip()
+                    if joined:
+                        return joined
+    return None
 
 
 def _provider_call(provider, key, title, article, correction, timeout):
