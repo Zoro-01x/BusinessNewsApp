@@ -50,10 +50,10 @@ PROVIDERS = (
         "min_interval_seconds": GROQ_MIN_INTERVAL_SECONDS,
     },
     {
-        "name": "gemini", "env": "GEMINI_API_KEY",
-        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
-        "model": "gemini-3.5-flash-lite",
-        "kind": "gemini",
+        "name": "cloudflare", "env": "CLOUDFLARE_API_TOKEN",
+        "account_env": "CLOUDFLARE_ACCOUNT_ID",
+        "model": "@cf/zai-org/glm-4.7-flash",
+        "kind": "cloudflare",
         "min_interval_seconds": DEFAULT_PROVIDER_MIN_INTERVAL_SECONDS,
     },
     {
@@ -250,28 +250,36 @@ def _openai_call(provider, key, title, article, correction, timeout):
     return data["choices"][0]["message"]["content"]
 
 
-def _gemini_call(provider, key, title, article, correction, timeout):
+def _cloudflare_call(provider, key, title, article, correction, timeout):
     prompt = (
-        f"{SYSTEM_PROMPT}\n\nTitle (context only; do not repeat): {title}\n\n"
-        f"Source article:\n{article}\n\n{correction}\nReturn only the summary."
+        f"Title (context only; never repeat): {title}\\n\\n"
+        f"Source article (facts only):\\n{article}\\n\\n"
+        f"{correction}\\nReturn only the summary."
     )
     response = requests.post(
         provider["url"],
-        headers={"x-goog-api-key": key, "Content-Type": "application/json"},
+        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
         json={
-            "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-            "generationConfig": {"temperature": 0.1, "maxOutputTokens": 180},
+            "messages": [
+                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "user", "content": prompt},
+            ],
+            "max_tokens": 180,
+            "temperature": 0.1,
         },
         timeout=timeout,
     )
     response.raise_for_status()
     data = response.json()
-    return data["candidates"][0]["content"]["parts"][0]["text"]
+    if data.get("success") is False:
+        raise requests.HTTPError("Cloudflare Workers AI request failed", response=response)
+    result = data.get("result") or {}
+    return result["response"]
 
 
 def _provider_call(provider, key, title, article, correction, timeout):
-    if provider["kind"] == "gemini":
-        return _gemini_call(provider, key, title, article, correction, timeout)
+    if provider["kind"] == "cloudflare":
+        return _cloudflare_call(provider, key, title, article, correction, timeout)
     return _openai_call(provider, key, title, article, correction, timeout)
 
 
@@ -297,11 +305,17 @@ class SummaryRunBudget:
         self.provider_errors = {}
         self.provider_error_log_lines = 0
         for provider in PROVIDERS:
-            _logger.info("[llm] provider_config provider=%s configured=%s", provider["name"], bool(_clean_api_key(self.env.get(provider["env"]))))
+            _logger.info("[llm] provider_config provider=%s configured=%s", provider["name"], self._provider_configured(provider))
         self.extractive = None
 
     def _available(self, provider):
-        return bool(_clean_api_key(self.env.get(provider["env"])))
+        return self._provider_configured(provider)
+
+    def _provider_configured(self, provider):
+        if not _clean_api_key(self.env.get(provider["env"])):
+            return False
+        account_env = provider.get("account_env")
+        return not account_env or bool(_clean_api_key(self.env.get(account_env)))
 
     def _pace_provider(self, provider, hard_deadline=None):
         """Wait for this provider's minimum call interval; never exceed the run deadline."""
@@ -327,7 +341,7 @@ class SummaryRunBudget:
         return min(provider_remaining, max(0.0, hard_deadline - self.clock()))
 
     def can_attempt(self, hard_deadline=None):
-        return (any(self.env.get(p["env"]) for p in PROVIDERS)
+        return (any(self._provider_configured(p) for p in PROVIDERS)
                 and self.llm_attempted < MAX_LLM_SUMMARIES_PER_RUN
                 and self._remaining(hard_deadline) > 0)
 
@@ -349,7 +363,7 @@ class SummaryRunBudget:
         if not article:
             return self._fallback(title, article, source_name)
 
-        configured = any(_clean_api_key(self.env.get(provider["env"])) for provider in PROVIDERS)
+        configured = any(self._provider_configured(provider) for provider in PROVIDERS)
         if not configured or self.llm_attempted >= MAX_LLM_SUMMARIES_PER_RUN or self._remaining(hard_deadline) <= 0:
             return self._fallback(title, article, source_name)
 
@@ -364,7 +378,7 @@ class SummaryRunBudget:
         self.llm_attempted += 1
         for provider in PROVIDERS:
             key = _clean_api_key(self.env.get(provider["env"]))
-            if not key:
+            if not self._provider_configured(provider):
                 continue
             if provider["name"] in self.provider_circuits:
                 continue
@@ -385,8 +399,15 @@ class SummaryRunBudget:
                 call_started = self.clock()
                 self.provider_last_call[provider["name"]] = call_started
                 try:
+                    call_config = provider
+                    if provider["kind"] == "cloudflare":
+                        account_id = _clean_api_key(self.env.get(provider["account_env"]))
+                        call_config = {
+                            **provider,
+                            "url": f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{provider['model']}",
+                        }
                     output = self.call_provider(
-                        provider, key, title, article, correction, timeout
+                        call_config, key, title, article, correction, timeout
                     )
                 except Exception as exc:
                     status, error_code, error_type, message = _safe_provider_error(exc, key, (title, article, correction))
@@ -432,7 +453,7 @@ class SummaryRunBudget:
             "llm_provider_ok": dict(sorted(self.provider_ok.items())),
             "llm_provider_errors": dict(sorted(self.provider_errors.items())),
             "llm_provider_circuit_open": dict(sorted(self.provider_circuits.items())),
-            "llm_provider_configured": {p["name"]: bool(_clean_api_key(self.env.get(p["env"]))) for p in PROVIDERS},
+            "llm_provider_configured": {p["name"]: self._provider_configured(p) for p in PROVIDERS},
         }
 
 
