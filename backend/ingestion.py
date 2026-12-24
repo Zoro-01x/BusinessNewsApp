@@ -401,9 +401,11 @@ def resolve_story_image(entry, article_url: str, fetch_fallback: bool = True) ->
 
 
 def _known_normalized_hashes(conn, include_row_count: bool = False):
-    rows = conn.execute("SELECT source_url FROM stories").fetchall()
-    hashes = {normalized_link_hash(row[0] or "") for row in rows if row[0]}
-    return (hashes, len(rows)) if include_row_count else hashes
+    """Compatibility shim: dedup is now indexed and candidate-scoped.
+
+    Deliberately never scans stories. The second return value is therefore zero.
+    """
+    return (set(), 0) if include_row_count else set()
 
 
 def is_duplicate(
@@ -412,28 +414,34 @@ def is_duplicate(
     title: Optional[str] = None,
     source_name: Optional[str] = None,
     _cached_hashes: Optional[Set[str]] = None,
+    source_url: Optional[str] = None,
 ) -> bool:
-    """Check for an existing story by normalized link hash or same-source headline."""
-    cursor = conn.cursor()
-    cursor.execute("SELECT id FROM story_dedup WHERE source_url_hash = ?", (url_hash,))
-    if cursor.fetchone() is not None:
+    """Use bounded indexed lookups only; never preload the stories table."""
+    if source_url:
+        row = conn.execute(
+            "SELECT id FROM stories WHERE source_url = ? LIMIT 1", (source_url,)
+        ).fetchone()
+        if row is not None:
+            return True
+
+    row = conn.execute(
+        "SELECT id FROM story_dedup WHERE source_url_hash = ? LIMIT 1", (url_hash,)
+    ).fetchone()
+    if row is not None:
         return True
 
-    if _cached_hashes is not None:
-        if url_hash in _cached_hashes:
-            return True
-    else:
-        for row in cursor.execute("SELECT source_url FROM stories").fetchall():
-            existing_hash = normalized_link_hash(row[0] or "")
-            if existing_hash and existing_hash == url_hash:
-                return True
+    if _cached_hashes is not None and url_hash in _cached_hashes:
+        return True
 
     if source_name and title:
-        cursor.execute(
-            "SELECT id FROM stories WHERE source_name = ? AND lower(trim(headline)) = lower(trim(?)) LIMIT 1",
-            (source_name, title),
-        )
-        if cursor.fetchone() is not None:
+        title_hash = hash_text(title)
+        row = conn.execute(
+            "SELECT s.id FROM story_dedup d "
+            "JOIN stories s ON s.id = d.story_id "
+            "WHERE d.title_hash = ? AND s.source_name = ? LIMIT 1",
+            (title_hash, source_name),
+        ).fetchone()
+        if row is not None:
             return True
 
     return False
@@ -453,11 +461,12 @@ def _cross_source_duplicate(conn, title: str, source_name: str, published: str):
     except (TypeError, ValueError):
         return None
     rows = conn.execute(
-        "SELECT id, source_url, source_name, author, published_at, image_url, "
-        "image_source, image_fetched_at, "
-        "length(COALESCE(NULLIF(content, ''), summary_60, '')) AS desc_len "
-        "FROM stories WHERE lower(trim(headline)) = lower(trim(?)) AND source_name != ?",
-        (title, source_name),
+        "SELECT s.id, s.source_url, s.source_name, s.author, s.published_at, s.image_url, "
+        "s.image_source, s.image_fetched_at, "
+        "length(COALESCE(NULLIF(s.content, ''), s.summary_60, '')) AS desc_len "
+        "FROM story_dedup d JOIN stories s ON s.id = d.story_id "
+        "WHERE d.title_hash = ? AND s.source_name != ?",
+        (hash_text(title), source_name),
     ).fetchall()
     for row in rows:
         try:
@@ -685,7 +694,7 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, fee
             except Exception:
                 summarizer = None
             if known_hashes is None:
-                known_hashes = _known_normalized_hashes(conn)
+                known_hashes = set()
             entries = _newest_entries(feed.entries, max_entries)
             beyond_cap = max(0, len(feed.entries) - len(entries))
             examined = len(entries)
@@ -707,7 +716,7 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, fee
                     title_hash = hash_text(title)
 
                     dedup_started = time.perf_counter()
-                    duplicate = is_duplicate(conn, url_hash, title=title, source_name=source_name, _cached_hashes=known_hashes)
+                    duplicate = is_duplicate(conn, url_hash, title=title, source_name=source_name, _cached_hashes=known_hashes, source_url=link)
                     metrics["dedup_ms"] += int((time.perf_counter() - dedup_started) * 1000)
                     if duplicate:
                         duplicates_skipped += 1
