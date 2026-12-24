@@ -237,8 +237,8 @@ def _split_rankable_sentences(article):
 
 
 def _sentence_has_named_entity(sentence):
-    words = re.findall(r"\\b[A-Z][A-Za-z0-9&.'’-]*\\b", sentence or "")
-    return len(words) >= 2 or bool(re.search(r"\\b[A-Z]{2,}\\b", sentence or ""))
+    words = re.findall(r"\b[A-Z][A-Za-z0-9&.'’-]*\\b", sentence or "")
+    return len(words) >= 2 or bool(re.search(r"\b[A-Z]{2,}\\b", sentence or ""))
 
 
 def compress_article_input(article, title="", max_words=MAX_INPUT_WORDS):
@@ -258,7 +258,7 @@ def compress_article_input(article, title="", max_words=MAX_INPUT_WORDS):
     for index, sentence in enumerate(sentences):
         terms = {word.casefold() for word in re.findall(r"[A-Za-z0-9][A-Za-z0-9'’-]*", sentence)}
         overlap = len(terms & title_terms)
-        numeric = bool(re.search(r"\\d", sentence))
+        numeric = bool(re.search(r"\d", sentence))
         named = _sentence_has_named_entity(sentence)
         rarity = sum(1.0 / frequencies.get(word, 1) for word in terms)
         score = overlap * 4.0 + rarity + (8.0 if numeric else 0.0) + (6.0 if named else 0.0)
@@ -292,7 +292,7 @@ def _headline_hash(title):
 def _provider_user_prompt(title, article, correction):
     marker = "RETRY_ONLY:"
     if (correction or "").startswith(marker):
-        return correction[len(marker):].strip() + "\\nReturn only the corrected summary."
+        return correction[len(marker):].strip() + "\nReturn only the corrected summary."
     return (
         f"Title (context only; never repeat): {title}\\n\\n"
         f"Source article (facts only):\\n{article}\\n\\n"
@@ -630,7 +630,7 @@ class SummaryRunBudget:
                                            "summary": summary, "metadata": dict(metadata)})
 
     def summarize(self, title, rss_text, source_name="", article_url="", hard_deadline=None, classification=None):
-        article = " ".join((rss_text or "").strip().split()[:MAX_INPUT_WORDS])
+        article = (rss_text or "").strip()
         if not article:
             return self._fallback(title, article, source_name)
         cluster = self._cluster_match(title)
