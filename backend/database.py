@@ -133,6 +133,11 @@ def _apply_migrations(conn: sqlite3.Connection) -> None:
             "ON ingestion_runs(job_id, started_at DESC, id DESC)"
         )
 
+    # Keep candidate-scoped dedup lookups indexed on older hosted databases.
+    # These statements are additive and safe to repeat.
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_dedup_url_hash ON story_dedup(source_url_hash)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_dedup_title_hash ON story_dedup(title_hash)")
+
     # Sync story_industries from impact_tags (idempotent)
     rows = conn.execute("SELECT id, impact_tags FROM stories").fetchall()
     for row in rows:
