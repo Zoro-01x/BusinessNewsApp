@@ -1,4 +1,4 @@
-"""Central configuration loader for BusinessNewsApp."""
+"""Central configuration loader for Wordds."""
 
 from pathlib import Path
 from typing import Any, Dict
@@ -11,9 +11,9 @@ PROMPTS_DIR = BASE_DIR / "prompts"
 
 DEFAULT_CONFIG: Dict[str, Any] = {
     "app": {
-        "name": "BusinessNews",
+        "name": "Wordds",
         "version": "0.1.0",
-        "description": "60-word news for entrepreneurs and businessmen",
+        "description": "Business news in 60 wordds. Updated automatically for busy people.",
         "host": "0.0.0.0",
         "port": 8000,
     },
