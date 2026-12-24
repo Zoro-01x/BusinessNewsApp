@@ -245,8 +245,14 @@ class SummaryRunBudget:
     def _available(self, provider):
         return bool(self.env.get(provider["env"]))
 
-    def _remaining(self):
-        return max(0.0, self.deadline - self.clock())
+    def _remaining(self, hard_deadline=None):
+        deadline = min(self.deadline, hard_deadline) if hard_deadline is not None else self.deadline
+        return max(0.0, deadline - self.clock())
+
+    def can_attempt(self, hard_deadline=None):
+        return (any(self.env.get(p["env"]) for p in PROVIDERS)
+                and self.llm_attempted < MAX_LLM_SUMMARIES_PER_RUN
+                and self._remaining(hard_deadline) > 0)
 
     def _fallback(self, title, article, source_name=""):
         if self.extractive is None:
@@ -260,14 +266,14 @@ class SummaryRunBudget:
             "provider": "extractive",
         }
 
-    def summarize(self, title, rss_text, source_name="", article_url=""):
+    def summarize(self, title, rss_text, source_name="", article_url="", hard_deadline=None):
         article = (rss_text or "").strip()
         article = " ".join(article.split()[:MAX_INPUT_WORDS])
         if not article:
             return self._fallback(title, article, source_name)
 
         configured = any(self.env.get(provider["env"]) for provider in PROVIDERS)
-        if not configured or self.llm_attempted >= MAX_LLM_SUMMARIES_PER_RUN or self._remaining() <= 0:
+        if not configured or self.llm_attempted >= MAX_LLM_SUMMARIES_PER_RUN or self._remaining(hard_deadline) <= 0:
             return self._fallback(title, article, source_name)
 
         if _word_count(article) < 120:
@@ -284,7 +290,7 @@ class SummaryRunBudget:
             if not key:
                 continue
             for attempt in range(2):
-                remaining = self._remaining()
+                remaining = self._remaining(hard_deadline)
                 if remaining <= 0:
                     break
                 timeout = min(PER_CALL_TIMEOUT_SECONDS, max(0.1, remaining))
@@ -337,6 +343,7 @@ class SummaryRunBudget:
             "llm_elapsed_ms": self.provider_elapsed_ms,
             "llm_provider_ok": dict(sorted(self.provider_ok.items())),
             "llm_provider_errors": dict(sorted(self.provider_errors.items())),
+            "llm_provider_configured": {p["name"]: bool(self.env.get(p["env"])) for p in PROVIDERS},
         }
 
 
