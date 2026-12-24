@@ -32,6 +32,12 @@ test("dispatches master when no run is active", async () => {
   const result = await dispatchNewsUpdate({ GITHUB_TOKEN: "test-secret" }, fetchImpl);
   assert.deepEqual(result, { action: "dispatched", ref: "master" });
   assert.equal(calls.length, 3);
+  for (const call of calls) {
+    assert.equal(call.options.headers.Accept, "application/vnd.github+json");
+    assert.equal(call.options.headers["User-Agent"], "wordds-ingest-dispatcher");
+    assert.equal(call.options.headers.Authorization, "Bearer test-secret");
+    assert.equal(call.options.headers["X-GitHub-Api-Version"], "2022-11-28");
+  }
   assert.equal(calls[2].options.method, "POST");
   assert.deepEqual(JSON.parse(calls[2].options.body), { ref: "master" });
 });
