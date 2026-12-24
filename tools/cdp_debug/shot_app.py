@@ -1,4 +1,4 @@
-"""Screenshot the BusinessNewsApp tab via CDP and save as PNG."""
+"""Screenshot the Wordds tab via CDP and save as PNG."""
 import base64
 import json
 import sys
