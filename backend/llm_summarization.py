@@ -3,14 +3,17 @@
 No provider SDKs are required: all APIs use the existing requests dependency.
 """
 import html
+import ipaddress
 import json
 import logging
 from html.parser import HTMLParser
 import os
 import re
+import socket
 import time
 from urllib.error import URLError
-from urllib.request import Request, urlopen
+from urllib.parse import urljoin, urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 import requests
 
@@ -94,11 +97,44 @@ def _plain_text(value):
     return re.sub(r"\s+", " ", html.unescape(" ".join(parser.parts))).strip()
 
 
-def fetch_article_text(url, opener=urlopen):
-    """Fetch and parse an article page with a hard six-second network timeout."""
-    if not url or not str(url).startswith(("http://", "https://")):
+def _is_public_http_url(url):
+    """Allow only HTTP(S) destinations whose resolved addresses are globally routable."""
+    try:
+        parsed = urlsplit(str(url))
+        if parsed.scheme.lower() not in ("http", "https") or not parsed.hostname:
+            return False
+        if parsed.username is not None or parsed.password is not None:
+            return False
+        host = parsed.hostname.rstrip(".").lower()
+        if host in ("localhost", "metadata.google.internal") or host.endswith((".localhost", ".local", ".internal")):
+            return False
+        port = parsed.port or (443 if parsed.scheme.lower() == "https" else 80)
+        try:
+            addresses = [ipaddress.ip_address(host)]
+        except ValueError:
+            records = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+            addresses = [ipaddress.ip_address(record[4][0]) for record in records]
+        return bool(addresses) and all(address.is_global for address in addresses)
+    except (ValueError, OSError):
+        return False
+
+
+class _PublicRedirectHandler(HTTPRedirectHandler):
+    """Revalidate every redirect target to prevent redirect-based SSRF."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        target = urljoin(req.full_url, newurl)
+        if not _is_public_http_url(target):
+            raise URLError("Blocked non-public article redirect")
+        return super().redirect_request(req, fp, code, msg, headers, target)
+
+
+def fetch_article_text(url, opener=None):
+    """Fetch public article pages only, with redirects revalidated and a six-second timeout."""
+    if not _is_public_http_url(url):
         return ""
     try:
+        if opener is None:
+            opener = build_opener(_PublicRedirectHandler()).open
         request = Request(str(url), headers={"User-Agent": "BusinessNewsApp/1.0 (+news summarization)"})
         with opener(request, timeout=ARTICLE_FETCH_TIMEOUT_SECONDS) as response:
             content_type = response.headers.get("Content-Type", "")
