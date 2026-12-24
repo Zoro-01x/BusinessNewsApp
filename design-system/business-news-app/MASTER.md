@@ -6,7 +6,7 @@
 
 ---
 
-**Project:** Business News App
+**Project:** Wordds
 **Generated:** 2026-12-17 15:18:49
 **Category:** News/Media Platform
 
