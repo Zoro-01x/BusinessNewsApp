@@ -90,7 +90,7 @@ class LlmSummaryTests(unittest.TestCase):
         summary, meta = budget.summarize("Title", VALID_60)
         self.assertEqual(calls, [])
         self.assertEqual(meta["provider"], "extractive")
-        self.assertEqual(budget.metrics()["llm_attempted"], 1)
+        self.assertEqual(budget.metrics()["llm_attempted"], 0)
 
     def test_article_fetch_failure_is_silent_and_uses_rss_fallback(self):
         fetch = Mock(side_effect=RuntimeError("network unavailable"))
