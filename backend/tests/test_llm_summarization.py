@@ -315,8 +315,8 @@ class LlmSummaryTests(unittest.TestCase):
                     article_fetcher=lambda _url: "",
                     sleeper=lambda _seconds: None,
                 )
-                budget.summarize("Title", VALID_60)
-                budget.summarize("Title", VALID_60)
+                budget.summarize("Title first", VALID_60)
+                budget.summarize("Title second", VALID_60)
                 self.assertEqual(calls, ["cloudflare", "groq", "groq"])
                 self.assertEqual(budget.metrics()["llm_provider_circuit_open"], {"cloudflare": f"http_{status}"})
 
