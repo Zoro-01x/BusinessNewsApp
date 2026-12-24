@@ -100,7 +100,7 @@ You can configure only one, two, or all three secrets. Do not put keys in source
 - Title is context only and excluded from the summary and word count.
 - LLM output is accepted only at 55–65 whitespace-delimited words and with terminal sentence punctuation. Invalid output is retried once on that provider with a correction instruction, then the chain advances. Invalid model output is never stored.
 - A run makes at most 15 LLM summary jobs, with a 90-second shared LLM budget and 12-second per-request timeout. Article-page fallback fetches use a 6-second timeout and standard-library HTML parsing.
-- Remaining stories receive extractive summaries. Their `article_summaries.model_version` is `extractive-summarizer-v3`, making them identifiable for a future maintenance upgrade without a schema migration.
+- Remaining stories receive extractive summaries. Their `article_summaries.model_name` is `extractive-summarizer-v3` (version `0.3.0`), making them identifiable for the daily maintenance upgrade without a schema migration.
 - The existing `article_summaries.model_name` and `model_version` columns record the chosen model and provider. No schema migration is required.
 - CI uses mocked provider responses only; it never makes real LLM API calls or writes to the production database.
 
