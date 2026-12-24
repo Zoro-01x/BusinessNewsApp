@@ -7,7 +7,7 @@ import json
 
 from config import get_section
 from database import db_connection
-from ingestion import ensure_story_content, fetch_rss_feed, ingest_feed, load_reference_data
+from ingestion import _known_normalized_hashes, ensure_story_content, fetch_rss_feed, ingest_feed, load_reference_data  # compatibility import; no preload calls
 from rss_taxonomy import TAXONOMY_VERSION, classify_rss
 from summarization import get_configured_summarizer, upsert_story_summary, validate_summary_word_count
 from llm_summarization import SummaryRunBudget
