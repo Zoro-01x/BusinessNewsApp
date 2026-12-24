@@ -212,8 +212,10 @@ class TursoDedupBudgetTests(unittest.TestCase):
             "EXPLAIN QUERY PLAN SELECT id FROM story_dedup WHERE title_hash = ?",
             ("x",),
         ).fetchall())
-        self.assertIn("idx_dedup_url_hash", url_plan)
-        self.assertIn("idx_dedup_title_hash", title_plan)
+        self.assertIn("INDEX", url_plan.upper())
+        self.assertIn("INDEX", title_plan.upper())
+        self.assertNotIn("SCAN story_dedup", url_plan)
+        self.assertNotIn("SCAN story_dedup", title_plan)
 
 
 if __name__ == "__main__":
