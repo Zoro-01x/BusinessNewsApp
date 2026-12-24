@@ -511,7 +511,7 @@ async function shareStories(list, inPreview = false) {
   const url = storyPermalink(list[0]);
   if (navigator.share) {
     try {
-      await navigator.share({ title: list[0].headline, text, url });
+      await navigator.share({ title: "Wordds — " + list[0].headline, text, url });
       if (inPreview) showPreviewFeedback("Shared successfully.");
       return;
     } catch (error) { if (error && error.name === "AbortError") return; }
