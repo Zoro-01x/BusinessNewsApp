@@ -401,9 +401,11 @@ def resolve_story_image(entry, article_url: str, fetch_fallback: bool = True) ->
 
 
 def _known_normalized_hashes(conn, include_row_count: bool = False):
-    rows = conn.execute("SELECT source_url FROM stories").fetchall()
-    hashes = {normalized_link_hash(row[0] or "") for row in rows if row[0]}
-    return (hashes, len(rows)) if include_row_count else hashes
+    """Compatibility shim: dedup is now indexed and candidate-scoped.
+
+    Deliberately never scans stories. The second return value is therefore zero.
+    """
+    return (set(), 0) if include_row_count else set()
 
 
 def is_duplicate(
@@ -412,28 +414,34 @@ def is_duplicate(
     title: Optional[str] = None,
     source_name: Optional[str] = None,
     _cached_hashes: Optional[Set[str]] = None,
+    source_url: Optional[str] = None,
 ) -> bool:
-    """Check for an existing story by normalized link hash or same-source headline."""
-    cursor = conn.cursor()
-    cursor.execute("SELECT id FROM story_dedup WHERE source_url_hash = ?", (url_hash,))
-    if cursor.fetchone() is not None:
+    """Use bounded indexed lookups only; never preload the stories table."""
+    if source_url:
+        row = conn.execute(
+            "SELECT id FROM stories WHERE source_url = ? LIMIT 1", (source_url,)
+        ).fetchone()
+        if row is not None:
+            return True
+
+    row = conn.execute(
+        "SELECT id FROM story_dedup WHERE source_url_hash = ? LIMIT 1", (url_hash,)
+    ).fetchone()
+    if row is not None:
         return True
 
-    if _cached_hashes is not None:
-        if url_hash in _cached_hashes:
-            return True
-    else:
-        for row in cursor.execute("SELECT source_url FROM stories").fetchall():
-            existing_hash = normalized_link_hash(row[0] or "")
-            if existing_hash and existing_hash == url_hash:
-                return True
+    if _cached_hashes is not None and url_hash in _cached_hashes:
+        return True
 
     if source_name and title:
-        cursor.execute(
-            "SELECT id FROM stories WHERE source_name = ? AND lower(trim(headline)) = lower(trim(?)) LIMIT 1",
-            (source_name, title),
-        )
-        if cursor.fetchone() is not None:
+        title_hash = hash_text(title)
+        row = conn.execute(
+            "SELECT s.id FROM story_dedup d "
+            "JOIN stories s ON s.id = d.story_id "
+            "WHERE d.title_hash = ? AND s.source_name = ? LIMIT 1",
+            (title_hash, source_name),
+        ).fetchone()
+        if row is not None:
             return True
 
     return False
@@ -453,11 +461,12 @@ def _cross_source_duplicate(conn, title: str, source_name: str, published: str):
     except (TypeError, ValueError):
         return None
     rows = conn.execute(
-        "SELECT id, source_url, source_name, author, published_at, image_url, "
-        "image_source, image_fetched_at, "
-        "length(COALESCE(NULLIF(content, ''), summary_60, '')) AS desc_len "
-        "FROM stories WHERE lower(trim(headline)) = lower(trim(?)) AND source_name != ?",
-        (title, source_name),
+        "SELECT s.id, s.source_url, s.source_name, s.author, s.published_at, s.image_url, "
+        "s.image_source, s.image_fetched_at, "
+        "length(COALESCE(NULLIF(s.content, ''), s.summary_60, '')) AS desc_len "
+        "FROM story_dedup d JOIN stories s ON s.id = d.story_id "
+        "WHERE d.title_hash = ? AND s.source_name != ?",
+        (hash_text(title), source_name),
     ).fetchall()
     for row in rows:
         try:
@@ -563,7 +572,16 @@ def _keyword_matches(text: str, keyword: str) -> bool:
     return re.search(rf"\b{re.escape(keyword)}\b", text, re.IGNORECASE) is not None
 
 
-def categorize_story(title: str, content: str, conn) -> Optional[int]:
+def load_reference_data(conn) -> dict:
+    """Load small, static taxonomy tables once per ingestion pass."""
+    return {
+        "categories": {row["slug"]: row["id"] for row in conn.execute("SELECT id, slug FROM categories").fetchall()},
+        "industries": {row["slug"]: row["id"] for row in conn.execute("SELECT id, slug FROM industries").fetchall()},
+        "impact_dimensions": {row["slug"]: row["id"] for row in conn.execute("SELECT id, slug FROM impact_dimensions").fetchall()},
+    }
+
+
+def categorize_story(title: str, content: str, conn, reference_data=None) -> Optional[int]:
     """Keyword-based categorization using word-boundary matching."""
     text = f"{title} {content}"
     cursor = conn.cursor()
@@ -574,14 +592,17 @@ def categorize_story(title: str, content: str, conn) -> Optional[int]:
         score = sum(1 for kw in keywords if _keyword_matches(text, kw))
         if score > best_score:
             best_score = score
-            row = cursor.execute("SELECT id FROM categories WHERE slug = ?", (cat_slug,)).fetchone()
-            if row:
-                best_match = row[0]
+            if reference_data is not None:
+                best_match = reference_data["categories"].get(cat_slug)
+            else:
+                row = cursor.execute("SELECT id FROM categories WHERE slug = ?", (cat_slug,)).fetchone()
+                if row:
+                    best_match = row[0]
 
     return best_match if best_score > 0 else None
 
 
-def classify_impacts(title: str, content: str, conn) -> List[str]:
+def classify_impacts(title: str, content: str, conn, reference_data=None) -> List[str]:
     """Multi-tag impact subcategory classification for a story (max 5)."""
     text = f"{title} {content}".lower()
     cursor = conn.cursor()
@@ -589,7 +610,10 @@ def classify_impacts(title: str, content: str, conn) -> List[str]:
     for slug, keywords in IMPACT_SUBCATEGORY_KEYWORDS.items():
         score = sum(1 for kw in keywords if _keyword_matches(text, kw))
         if score > 0:
-            if cursor.execute("SELECT id FROM industries WHERE slug = ?", (slug,)).fetchone():
+            exists = (slug in reference_data["industries"]) if reference_data is not None else bool(
+                cursor.execute("SELECT id FROM industries WHERE slug = ?", (slug,)).fetchone()
+            )
+            if exists:
                 scored.append((slug, score))
     scored.sort(key=lambda x: -x[1])
     return [slug for slug, _ in scored[:5]]
@@ -639,7 +663,7 @@ def _safe_entry_error(exc: Exception) -> str:
     message = re.sub(r"\s+", " ", message).strip()
     return message[:120] or "No safe error message"
 
-def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, feed_data=None, feed_fetched: bool = False, known_hashes: Optional[Set[str]] = None, max_entries: int = 10, metrics: Optional[Dict[str, Any]] = None, summary_budget=None, error_log_budget=None) -> Dict[str, Any]:
+def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, feed_data=None, feed_fetched: bool = False, known_hashes: Optional[Set[str]] = None, max_entries: int = 10, metrics: Optional[Dict[str, Any]] = None, summary_budget=None, error_log_budget=None, reference_data=None) -> Dict[str, Any]:
     """Ingest at most max_entries newest entries using a run-scoped dedup cache."""
     articles_found = 0
     articles_processed = 0
@@ -685,11 +709,13 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, fee
             except Exception:
                 summarizer = None
             if known_hashes is None:
-                known_hashes = _known_normalized_hashes(conn)
+                known_hashes = set()
             entries = _newest_entries(feed.entries, max_entries)
             beyond_cap = max(0, len(feed.entries) - len(entries))
             examined = len(entries)
             moderation_status = "approved" if _auto_approve() else "pending"
+            if reference_data is None:
+                reference_data = load_reference_data(conn)
 
             for entry in entries:
                 try:
@@ -707,7 +733,7 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, fee
                     title_hash = hash_text(title)
 
                     dedup_started = time.perf_counter()
-                    duplicate = is_duplicate(conn, url_hash, title=title, source_name=source_name, _cached_hashes=known_hashes)
+                    duplicate = is_duplicate(conn, url_hash, title=title, source_name=source_name, _cached_hashes=known_hashes, source_url=link)
                     metrics["dedup_ms"] += int((time.perf_counter() - dedup_started) * 1000)
                     if duplicate:
                         duplicates_skipped += 1
@@ -796,35 +822,31 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, fee
                     record_dedup(conn, story_id, url_hash, title_hash)
 
                     for slug in classify_impact_dimensions(title, description):
-                        drow = cursor.execute(
-                            "SELECT id FROM impact_dimensions WHERE slug = ?", (slug,)
-                        ).fetchone()
-                        if drow:
+                        dimension_id = reference_data["impact_dimensions"].get(slug)
+                        if dimension_id:
                             cursor.execute(
                                 "INSERT OR IGNORE INTO story_impact_tags (story_id, dimension_id) VALUES (?, ?)",
-                                (story_id, drow[0]),
+                                (story_id, dimension_id),
                             )
 
-                    category_id = categorize_story(title, description, conn)
+                    category_id = categorize_story(title, description, conn, reference_data=reference_data)
                     if category_id:
                         cursor.execute(
                             "INSERT OR IGNORE INTO story_categories (story_id, category_id) VALUES (?, ?)",
                             (story_id, category_id),
                         )
 
-                    impact_slugs = classify_impacts(title, description, conn)
+                    impact_slugs = classify_impacts(title, description, conn, reference_data=reference_data)
                     cursor.execute(
                         "UPDATE stories SET impact_tags = ? WHERE id = ?",
                         (json.dumps(impact_slugs), story_id),
                     )
                     for slug in impact_slugs:
-                        ind_row = cursor.execute(
-                            "SELECT id FROM industries WHERE slug = ?", (slug,)
-                        ).fetchone()
-                        if ind_row:
+                        industry_id = reference_data["industries"].get(slug)
+                        if industry_id:
                             cursor.execute(
                                 "INSERT OR IGNORE INTO story_industries (story_id, industry_id) VALUES (?, ?)",
-                                (story_id, ind_row[0]),
+                                (story_id, industry_id),
                             )
 
                     articles_processed += 1

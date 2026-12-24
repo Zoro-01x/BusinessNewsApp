@@ -62,13 +62,29 @@ def main() -> int:
     # init there trips "duplicate column" migrations.
     if not USE_TURSO:
         init_app_db()
-    added_sources = seed_sources_from_file()
-    if added_sources:
-        print(f"new_sources_added={added_sources}")
-    with db_connection() as conn:
-        ensure_ingestion_jobs(conn)
-        job_id = _create_job(conn)
-        conn.commit()
+    try:
+        added_sources = seed_sources_from_file()
+        if added_sources:
+            print(f"new_sources_added={added_sources}")
+        with db_connection() as conn:
+            dedup_backfill_rows = ensure_ingestion_jobs(conn)
+            job_id = _create_job(conn)
+            conn.commit()
+        print("DEDUP_MIGRATION_METRICS " + json.dumps({
+            "dedup_backfill_rows": dedup_backfill_rows,
+            "dedup_backfill_batch_limit": 200,
+        }, sort_keys=True, separators=(",", ":")))
+    except Exception as exc:
+        message = str(exc).lower()
+        capacity = any(token in message for token in ("capacity", "resource exhausted", "too many rows"))
+        error_code = "turso_capacity" if capacity else "ingestion_setup_failed"
+        print("INGESTION_METRICS " + json.dumps({
+            "ingestion_setup_failed": 1,
+            "ingestion_setup_error": error_code,
+            "ingestion_started": 0,
+        }, sort_keys=True, separators=(",", ":")))
+        print(f"INGESTION_ABORTED error={error_code} exception={type(exc).__name__}")
+        return 1
     try:
         metrics = poll_once(job_id=job_id, run_maintenance=False)
         print("INGESTION_METRICS " + json.dumps(metrics, sort_keys=True, separators=(",", ":")))
