@@ -1,4 +1,4 @@
-"""Evidence-grounded nine-dot analysis for BusinessNewsApp stories."""
+"""Evidence-grounded nine-dot analysis for Wordds stories."""
 
 import json
 import os

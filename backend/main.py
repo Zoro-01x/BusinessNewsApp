@@ -1,4 +1,4 @@
-"""Business News App - FastAPI Backend entrypoint."""
+"""Wordds API - FastAPI backend entrypoint."""
 
 from contextlib import asynccontextmanager
 import hashlib
@@ -42,7 +42,7 @@ async def lifespan(app: FastAPI):
 
 app_cfg = get_section("app")
 app = FastAPI(
-    title="BusinessNewsApp API",
+    title="Wordds API",
     description=app_cfg.get("description", "InShorts-style news aggregator for entrepreneurs and businessmen"),
     version=app_cfg.get("version", "0.1.0"),
     lifespan=lifespan,

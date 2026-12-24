@@ -1,6 +1,6 @@
-# BusinessNewsApp Configuration
+# Wordds Configuration
 app:
-  name: "BusinessNews"
+  name: "Wordds"
   version: "0.1.0"
   description: "60-word news for entrepreneurs and businessmen"
   host: "0.0.0.0"
@@ -28,8 +28,8 @@ moderation:
   require_review: true
 
 frontend:
-  title: "BusinessNews"
-  tagline: "60-word news for entrepreneurs and businessmen"
+  title: "Wordds"
+  tagline: "Business news in 60 wordds. Updated automatically for busy people."
 
 security:
   user_accounts: false

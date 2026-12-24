@@ -1,4 +1,4 @@
-"""Multi-story 'Connect the Dots' analysis for BusinessNewsApp.
+"""Multi-story 'Connect the Dots' analysis for Wordds.
 
 Accepts a list of story IDs and produces a 5-layer analysis:
   1. Evidence      — what is proven in the stories (FACT)

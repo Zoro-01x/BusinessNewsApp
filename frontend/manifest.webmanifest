@@ -1,6 +1,6 @@
 {
-  "name": "BusinessNews — 60-word business news",
-  "short_name": "BusinessNews",
+  "name": "Wordds — Business news in 60 wordds",
+  "short_name": "Wordds",
   "description": "Business and startup news condensed to 60 words per story.",
   "start_url": "/",
   "scope": "/",

@@ -56,7 +56,7 @@ def run_fetch_once() -> Dict[str, Any]:
 
 
 FETCH_AGENT_INSTRUCTION = (
-    "You are the Fetch worker for BusinessNewsApp ingestion. "
+    "You are the Fetch worker for Wordds ingestion. "
     "Use only the provided tools. Fetch stories only from enabled trusted RSS sources. "
     "Dedupe by normalized link hash and GUID before returning records. "
     "A failing feed is logged and skipped; it must never stop the run. "

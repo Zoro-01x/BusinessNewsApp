@@ -1,4 +1,4 @@
-# BusinessNewsApp Ingestion — ADK Specs
+# Wordds Ingestion — ADK Specs
 
 Status: approved by Sam on 2026-12-15 (simplified plan).
 Decisions recorded: **Turso** database, **every 15 minutes**, **Python ADK**.

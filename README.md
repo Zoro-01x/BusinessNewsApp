@@ -1,4 +1,4 @@
-# BusinessNewsApp
+# Wordds
 
 InShorts-style business news aggregator for entrepreneurs and executives. Delivers concise 60-word news summaries, impact-dimension filtering, single-story 9-dot analysis, and multi-story Connect-the-Dots synthesis.
 

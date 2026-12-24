@@ -1,4 +1,4 @@
-"""Regression test suite for BusinessNewsApp bug fixes and API contracts."""
+"""Regression test suite for Wordds bug fixes and API contracts."""
 
 from contextlib import closing
 import os
@@ -22,7 +22,7 @@ import main  # noqa: E402
 from summarization import MockSummarizer  # noqa: E402
 
 
-class BusinessNewsAppTests(unittest.TestCase):
+class WorddsTests(unittest.TestCase):
     """Verify backend endpoints, concurrency fixes, analysis isolation, and UI assets."""
 
     def setUp(self) -> None:

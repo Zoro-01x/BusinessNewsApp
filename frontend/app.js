@@ -1,4 +1,4 @@
-/* BusinessNews Feed — front-end only, full feature parity with the legacy app.
+/* Wordds Feed — front-end only, full feature parity with the legacy app.
    Design tokens: design-system/businessnews-feed/MASTER.md (+ pages/feed.md). */
 
 import { fmtIST } from "./lib/date.mjs";
@@ -507,11 +507,11 @@ function renderNotes() {
 
 async function shareStories(list, inPreview = false) {
   if (!list.length) return;
-  const text = list.map((s) => s.headline).join("\n");
+  const text = "Wordds — " + list.map((s) => s.headline).join("\n");
   const url = storyPermalink(list[0]);
   if (navigator.share) {
     try {
-      await navigator.share({ title: list[0].headline, text, url });
+      await navigator.share({ title: "Wordds — " + list[0].headline, text, url });
       if (inPreview) showPreviewFeedback("Shared successfully.");
       return;
     } catch (error) { if (error && error.name === "AbortError") return; }
@@ -641,7 +641,7 @@ async function openOps() {
 function openFeedback() { el.feedbackDialog.showModal(); el.feedbackText.focus(); }
 async function copyFeedback() {
   const report = [
-    "Bug report - BusinessNews",
+    "Bug report - Wordds",
     "Time: " + fmtIST(new Date().toISOString()),
     "Page: " + location.href,
     "Theme: " + document.documentElement.getAttribute("data-theme"),
@@ -1074,7 +1074,7 @@ window.addEventListener("beforeinstallprompt", (e) => {
 window.addEventListener("appinstalled", () => {
   deferredPrompt = null;
   el.installBtn.hidden = true;
-  toast("BusinessNews installed");
+  toast("Wordds installed");
 });
 
 function installStepsFor() {
@@ -1085,7 +1085,7 @@ function installStepsFor() {
     return [
       "Tap the <strong>Share</strong> button in Safari (the square with an arrow).",
       "Scroll down and choose <strong>Add to Home Screen</strong>.",
-      "Tap <strong>Add</strong>. BusinessNews appears on your home screen.",
+      "Tap <strong>Add</strong>. Wordds appears on your home screen.",
     ];
   }
   const isFirefox = /Firefox/.test(ua);
