@@ -70,7 +70,7 @@ async def require_admin_token(request: Request, call_next):
     protected = (
         request.method not in ("GET", "HEAD", "OPTIONS")
         or path.startswith("/moderation")
-        or path in ("/stats", "/ops/status")
+        or path == "/stats"
     )
     if not protected:
         return await call_next(request)
