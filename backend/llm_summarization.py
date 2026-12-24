@@ -237,8 +237,8 @@ def _split_rankable_sentences(article):
 
 
 def _sentence_has_named_entity(sentence):
-    words = re.findall(r"\b[A-Z][A-Za-z0-9&.'’-]*\\b", sentence or "")
-    return len(words) >= 2 or bool(re.search(r"\b[A-Z]{2,}\\b", sentence or ""))
+    words = re.findall(r"\b[A-Z][A-Za-z0-9&.'’-]*\b", sentence or "")
+    return len(words) >= 2 or bool(re.search(r"\b[A-Z]{2,}\b", sentence or ""))
 
 
 def compress_article_input(article, title="", max_words=MAX_INPUT_WORDS):
@@ -294,9 +294,9 @@ def _provider_user_prompt(title, article, correction):
     if (correction or "").startswith(marker):
         return correction[len(marker):].strip() + "\nReturn only the corrected summary."
     return (
-        f"Title (context only; never repeat): {title}\\n\\n"
-        f"Source article (facts only):\\n{article}\\n\\n"
-        f"{correction}\\nReturn only the summary."
+        f"Title (context only; never repeat): {title}\n\n"
+        f"Source article (facts only):\n{article}\n\n"
+        f"{correction}\nReturn only the summary."
     )
 
 def _openai_call(provider, key, title, article, correction, timeout):
@@ -652,7 +652,7 @@ class SummaryRunBudget:
             try: fetched = self.article_fetcher(article_url)
             except Exception: fetched = ""
             if _word_count(fetched) > _word_count(article):
-                article = " ".join(fetched.split()[:MAX_INPUT_WORDS])
+                article = fetched
         compressed_article, input_words_before = compress_article_input(article, title)
         input_words_after = _word_count(compressed_article)
         self.llm_input_words_total += input_words_after
