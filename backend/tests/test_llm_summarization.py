@@ -149,6 +149,28 @@ class LlmSummaryTests(unittest.TestCase):
         self.assertEqual(len(calls), 3)
         self.assertEqual(budget.metrics()["llm_retry"], 1)
 
+    def test_groq_validation_failures_are_not_provider_errors_and_fall_through(self):
+        calls = []
+        def provider(cfg, *_args):
+            calls.append(cfg["name"])
+            if cfg["name"] == "groq":
+                return SHORT
+            return VALID_60
+
+        budget = SummaryRunBudget(
+            env={"GROQ_API_KEY": "g", "CLOUDFLARE_API_TOKEN": "m", "CLOUDFLARE_ACCOUNT_ID": "account"},
+            call_provider=provider,
+            article_fetcher=lambda _url: "",
+            sleeper=lambda _seconds: None,
+        )
+        summary, metadata = budget.summarize("Title", VALID_60)
+        self.assertEqual(metadata["provider"], "cloudflare")
+        self.assertEqual(calls, ["groq", "groq", "cloudflare"])
+        self.assertEqual(budget.metrics()["llm_attempted"], 1)
+        self.assertEqual(budget.metrics()["llm_retry"], 1)
+        self.assertEqual(budget.metrics()["llm_provider_errors"], {})
+        self.assertEqual(budget.metrics()["llm_provider_ok"], {"cloudflare": 1})
+
     def test_provider_429_falls_through_to_next_provider(self):
         budget, calls = self.budget(
             [RuntimeError("429"), VALID_60],
