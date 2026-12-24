@@ -142,8 +142,10 @@ def _mock_connect_dots(stories: List[Dict[str, Any]]) -> Dict[str, Any]:
                 "sources": matching,
             })
 
+    # Scenarios require an explicit cross-story evidence link. Story count
+    # alone is not evidence of a connection.
     possibilities = []
-    if len(stories) >= 2:
+    if evidence_items and len(stories) >= 2:
         possibilities.append({
             "text": (
                 "If the trend in the connected stories continues, affected sectors may see "
@@ -163,12 +165,10 @@ def _mock_connect_dots(stories: List[Dict[str, Any]]) -> Dict[str, Any]:
     chances = []
     for i, poss in enumerate(possibilities):
         conf = "Medium" if i == 0 else "Low"
-        pct = "40-50%" if i == 0 else "20-30%"
         chances.append({
-            "text": f"Probability: {conf} ({pct}) — based on the evidence strength across the connected stories.",
+            "text": f"Evidence-based likelihood: {conf.lower()} — qualitative assessment only; no numeric probability is established.",
             "sources": poss["sources"],
             "confidence": conf,
-            "range": pct,
         })
 
     clusters = None
