@@ -245,7 +245,12 @@ class LlmSummaryTests(unittest.TestCase):
         summary, meta = budget.summarize("Title", VALID_60)
         self.assertEqual(meta["provider"], "groq")
         self.assertEqual(len(calls), 2)
-        self.assertIn("Correction:", calls[1][1])
+        retry_prompt = calls[1][1]
+        self.assertIn("The previous summary was 10 words.", retry_prompt)
+        self.assertIn("add exactly 50 words", retry_prompt)
+        self.assertIn(SHORT, retry_prompt)
+        self.assertIn("exactly four complete sentences", retry_prompt)
+        self.assertIn("exactly 60 words", retry_prompt)
         self.assertEqual(budget.metrics()["llm_retry"], 1)
 
     def test_too_long_is_retried_and_never_published(self):
@@ -506,9 +511,67 @@ class LlmSummaryTests(unittest.TestCase):
         self.assertEqual(captured[1][0], "")
         self.assertEqual(captured[1][1], "")
         self.assertIn(SHORT, captured[1][2])
-        self.assertIn("Exact word count: 10", captured[1][2])
-        self.assertIn("Target: 55-65 words", captured[1][2])
+        self.assertIn("The previous summary was 10 words.", captured[1][2])
+        self.assertIn("add exactly 50 words", captured[1][2])
+        self.assertIn("exactly four complete sentences", captured[1][2])
+        self.assertIn("exactly 60 words", captured[1][2])
         self.assertGreater(budget.metrics()["retry_input_words"], 0)
+
+
+    def test_summary_prompt_requires_exactly_60_words_and_four_sentences(self):
+        from llm_summarization import SYSTEM_PROMPT
+        self.assertIn("exactly 60 words", SYSTEM_PROMPT)
+        self.assertIn("exactly four", SYSTEM_PROMPT)
+        self.assertIn("Count the words in your draft before responding", SYSTEM_PROMPT)
+        self.assertIn("Output only the summary", SYSTEM_PROMPT)
+
+    def test_failed_summary_word_count_metrics_and_logs_are_content_free(self):
+        responses = []
+        invalid_outputs = [SHORT, " ".join(["excess"] * 70), " ".join(["plain"] * 60)]
+        for invalid in invalid_outputs:
+            responses.extend([invalid, VALID_60])
+        budget = SummaryRunBudget(
+            env={"GROQ_API_KEY": "g"},
+            call_provider=lambda *_args: responses.pop(0),
+            article_fetcher=lambda _url: "",
+            sleeper=lambda _seconds: None,
+        )
+        with self.assertLogs("businessnewsapp.llm", level="WARNING") as captured:
+            for index in range(3):
+                summary, metadata = budget.summarize(f"Story {index}", VALID_60)
+                self.assertEqual(metadata["provider"], "groq")
+        log_text = "\\n".join(captured.output)
+        self.assertIn("summary_validation_failed provider=groq attempt=1 word_count=10 bucket=under_55", log_text)
+        self.assertIn("summary_validation_failed provider=groq attempt=1 word_count=70 bucket=over_65", log_text)
+        self.assertIn("summary_validation_failed provider=groq attempt=1 word_count=60 bucket=55_to_65", log_text)
+        self.assertNotIn(SHORT, log_text)
+        self.assertNotIn("excess excess", log_text)
+        self.assertNotIn("plain plain", log_text)
+        metrics = budget.metrics()
+        self.assertEqual(metrics["summary_validation_failures"], 3)
+        self.assertEqual(metrics["summary_word_count_distribution"],
+                         {"under_55": 1, "55_to_65": 1, "over_65": 1})
+        self.assertEqual(metrics["summary_word_count_min"], 10)
+        self.assertEqual(metrics["summary_word_count_max"], 70)
+        self.assertEqual(metrics["summary_word_count_avg"], 46.67)
+
+    def test_retry_adjustment_direction_is_exact(self):
+        captured = []
+        def provider(_cfg, _key, _title, _article, correction, _timeout):
+            captured.append(correction)
+            return SHORT if len(captured) == 1 else VALID_60
+        budget = SummaryRunBudget(env={"GROQ_API_KEY": "g"}, call_provider=provider,
+                                  article_fetcher=lambda _url: "", sleeper=lambda _seconds: None)
+        budget.summarize("Title", VALID_60)
+        self.assertIn("add exactly 50 words", captured[1])
+        captured.clear()
+        def long_provider(_cfg, _key, _title, _article, correction, _timeout):
+            captured.append(correction)
+            return " ".join(["long"] * 70) if len(captured) == 1 else VALID_60
+        budget = SummaryRunBudget(env={"GROQ_API_KEY": "g"}, call_provider=long_provider,
+                                  article_fetcher=lambda _url: "", sleeper=lambda _seconds: None)
+        budget.summarize("Title", VALID_60)
+        self.assertIn("remove exactly 10 words", captured[1])
 
     def test_near_duplicate_cluster_reuses_summary_without_second_call(self):
         calls = []
