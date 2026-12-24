@@ -261,7 +261,7 @@ class LlmSummaryTests(unittest.TestCase):
         calls = []
         def provider(cfg, *_args):
             calls.append(cfg["name"])
-            if cfg["name"] == "groq":
+            if cfg["name"] == "cloudflare":
                 return SHORT
             return VALID_60
 
@@ -272,8 +272,8 @@ class LlmSummaryTests(unittest.TestCase):
             sleeper=lambda _seconds: None,
         )
         summary, metadata = budget.summarize("Title", VALID_60)
-        self.assertEqual(metadata["provider"], "cloudflare")
-        self.assertEqual(calls, ["groq", "groq", "cloudflare"])
+        self.assertEqual(metadata["provider"], "groq")
+        self.assertEqual(calls, ["cloudflare", "cloudflare", "groq"])
         self.assertEqual(budget.metrics()["llm_attempted"], 1)
         self.assertEqual(budget.metrics()["llm_retry"], 1)
         self.assertEqual(budget.metrics()["llm_provider_errors"], {})
@@ -285,8 +285,8 @@ class LlmSummaryTests(unittest.TestCase):
             {"GROQ_API_KEY": "g", "CLOUDFLARE_API_TOKEN": "m", "CLOUDFLARE_ACCOUNT_ID": "account"},
         )
         summary, meta = budget.summarize("Title", VALID_60)
-        self.assertEqual(meta["provider"], "cloudflare")
-        self.assertEqual([call[0] for call in calls], ["groq", "cloudflare"])
+        self.assertEqual(meta["provider"], "groq")
+        self.assertEqual([call[0] for call in calls], ["cloudflare", "groq"])
 
     def test_auth_and_rate_limit_statuses_open_provider_circuit_for_run(self):
         from types import SimpleNamespace
@@ -305,7 +305,7 @@ class LlmSummaryTests(unittest.TestCase):
                 calls = []
                 def provider(cfg, *_args):
                     calls.append(cfg["name"])
-                    if cfg["name"] == "groq":
+                    if cfg["name"] == "cloudflare":
                         raise ProviderError(status)
                     return VALID_60
 
