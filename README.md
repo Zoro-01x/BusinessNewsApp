@@ -104,3 +104,9 @@ You can configure only one, two, or all three secrets. Do not put keys in source
 - The existing `article_summaries.model_name` and `model_version` columns record the chosen model and provider. No schema migration is required.
 - CI uses mocked provider responses only; it never makes real LLM API calls or writes to the production database.
 
+### Provider quota and model references
+
+- [Groq rate limits](https://console.groq.com/docs/rate-limits) and [supported models](https://console.groq.com/docs/models): free-plan quotas are model-specific and the organization Limits page is authoritative.
+- [Gemini API rate limits](https://ai.google.dev/gemini-api/docs/rate-limits), [Gemini API models](https://ai.google.dev/gemini-api/docs/models), and [Google AI Developers Forum confirmation for Flash-Lite free quotas and the 3.5 Flash-Lite replacement](https://discuss.ai.google.dev/t/gemini-3-1-flash-lite-free-tier-stable-api-and-quota-enforcement-clarification/211324). Google says quotas vary by project and model; the live AI Studio rate-limit view is authoritative for your key.
+- [OpenRouter free models](https://openrouter.ai/collections/free-models/) and [free-model rate-limit rules](https://openrouter.ai/docs/api-reference/limits): free variants are currently capped at 20 RPM and 50 RPD without at least $10 of purchased credits.
+- [NVIDIA NIM Developer Program FAQ](https://docs.api.nvidia.com/nim/docs/product): hosted API access is free for prototyping, while real end-user production use requires an NVIDIA AI Enterprise license.
