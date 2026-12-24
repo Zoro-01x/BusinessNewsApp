@@ -4,12 +4,17 @@ import sqlite3
 import sys
 import time
 import unittest
+import contextlib
+import io
+from unittest.mock import patch
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
+sys.path.insert(0, str(ROOT / "scripts"))
 
-from ingestion import is_duplicate, normalized_link_hash
+from ingestion import is_duplicate, normalized_link_hash, load_reference_data
+import cloud_ingest
 
 
 class CountingRow:
@@ -123,6 +128,45 @@ class TursoDedupBudgetTests(unittest.TestCase):
             self.conn, normalized_link_hash("https://new.example/x"),
             title=title, source_name="Archive",
         ))
+
+
+    def test_reference_data_is_loaded_in_three_bounded_queries(self):
+        class Result:
+            def __init__(self, rows):
+                self.rows = rows
+            def fetchall(self):
+                return self.rows
+        class FakeConnection:
+            def __init__(self):
+                self.queries = []
+            def execute(self, sql):
+                self.queries.append(sql)
+                if "FROM categories" in sql:
+                    return Result([{"id": 1, "slug": "markets"}])
+                if "FROM industries" in sql:
+                    return Result([{"id": 2, "slug": "credit"}])
+                return Result([{"id": 3, "slug": "economy"}])
+        fake = FakeConnection()
+        data = load_reference_data(fake)
+        self.assertEqual(len(fake.queries), 3)
+        self.assertEqual(data["categories"]["markets"], 1)
+        self.assertEqual(data["industries"]["credit"], 2)
+        self.assertEqual(data["impact_dimensions"]["economy"], 3)
+
+    def test_turso_capacity_during_source_seed_fails_with_metric_not_traceback(self):
+        output = io.StringIO()
+        with (
+            patch.object(cloud_ingest, "USE_TURSO", True),
+            patch.object(cloud_ingest, "seed_sources_from_file",
+                         side_effect=RuntimeError("Server database capacity temporarily exceeded")),
+            contextlib.redirect_stdout(output),
+        ):
+            code = cloud_ingest.main()
+        self.assertEqual(code, 1)
+        text = output.getvalue()
+        self.assertIn('"seed_sources_error":"turso_capacity"', text)
+        self.assertIn('"seed_sources_failed":1', text)
+        self.assertNotIn("Traceback", text)
 
     def test_query_plan_uses_dedup_indexes(self):
         url_plan = " ".join(str(row) for row in self.raw.execute(
