@@ -275,35 +275,79 @@ def _cloudflare_call(provider, key, title, article, correction, timeout):
         raise requests.HTTPError("Cloudflare Workers AI request failed", response=response)
     output = _extract_cloudflare_output(data)
     if output is None:
-        # Log only schema metadata. Never include response values, prompts, or credentials.
-        top_level_keys = sorted(
-            key for key in data.keys() if isinstance(key, str)
-        ) if isinstance(data, dict) else []
+        # Log schema and sanitized API error metadata only. Never log model output.
+        result = data.get("result") if isinstance(data, dict) else None
+        result_type = type(result).__name__
+        result_keys = (
+            ",".join(sorted(key for key in result if isinstance(key, str)))
+            if isinstance(result, dict) else "none"
+        )
+        success = data.get("success") if isinstance(data, dict) else None
+        safe_success = _sanitize_cloudflare_diagnostic(success, (key, title, article, correction))
+        errors = []
+        if isinstance(data, dict):
+            errors.extend(_format_cloudflare_errors(data.get("errors"), (key, title, article, correction)))
+            if isinstance(result, dict):
+                errors.extend(_format_cloudflare_errors(result.get("errors"), (key, title, article, correction)))
         _logger.warning(
-            "[llm] cloudflare_response_parse_failed top_level_keys=%s",
-            ",".join(top_level_keys),
+            "[llm] cloudflare_response_parse_failed result_type=%s result_keys=%s success=%s errors=%s",
+            result_type, result_keys, safe_success or "none", ";".join(errors)[:500] or "none",
         )
         raise ValueError("Unrecognized Cloudflare Workers AI response shape")
     return output
 
 
+def _sanitize_cloudflare_diagnostic(value, sensitive_values=()):
+    """Sanitize and truncate diagnostic scalars without exposing model/request content."""
+    text = str(value or "")
+    for secret in (str(item) for item in sensitive_values if item):
+        text = text.replace(secret, "[redacted]")
+    text = re.sub(r"(?i)bearer\\s+[^\\s,;]+", "Bearer [redacted]", text)
+    text = re.sub(r"(?i)(?:gsk_[A-Za-z0-9_-]{8,}|sk-[A-Za-z0-9_-]{8,}|AIza[A-Za-z0-9_-]{8,})", "[redacted]", text)
+    text = re.sub(r"(?<![A-Za-z0-9])[A-Za-z0-9_-]{32,}(?![A-Za-z0-9])", "[redacted]", text)
+    return re.sub(r"[\\r\\n\\t]+", " ", text).strip()[:120]
+
+
+def _format_cloudflare_errors(errors, sensitive_values=()):
+    """Format only error code/message fields; never serialize arbitrary API payloads."""
+    if isinstance(errors, dict):
+        errors = [errors]
+    if not isinstance(errors, list):
+        return []
+    formatted = []
+    for error in errors[:5]:
+        if not isinstance(error, dict):
+            continue
+        code = _sanitize_cloudflare_diagnostic(
+            error.get("code") or error.get("status") or error.get("type"), sensitive_values
+        )
+        message = _sanitize_cloudflare_diagnostic(
+            error.get("message") or error.get("detail"), sensitive_values
+        )
+        if code or message:
+            formatted.append(f"{code or 'unknown'}:{message or 'no message'}")
+    return formatted
+
+
 def _extract_cloudflare_output(data):
-    """Extract text from native Workers AI REST or OpenAI-compatible responses."""
+    """Extract text from native Workers AI and OpenAI-compatible response envelopes."""
     if not isinstance(data, dict):
         return None
 
-    # Native REST: {success: true, result: {response: "..."}}
+    # Native Workers AI REST text-generation response: {result: {response: "..."}}
     result = data.get("result")
+    if isinstance(result, str) and result.strip():
+        return result
     if isinstance(result, dict):
         response_text = result.get("response")
         if isinstance(response_text, str) and response_text.strip():
             return response_text
-        # Some model adapters may return a chat-completions payload in result.
         choices = result.get("choices")
     else:
         choices = None
 
-    # OpenAI-compatible: {choices: [{message: {content: "..."}}]}
+    # Chat-completion models may expose choices inside the REST result envelope
+    # or directly at the top level (OpenAI-compatible response).
     if choices is None:
         choices = data.get("choices")
     if isinstance(choices, list) and choices:
@@ -314,7 +358,6 @@ def _extract_cloudflare_output(data):
                 content = message.get("content")
                 if isinstance(content, str) and content.strip():
                     return content
-                # Be tolerant of structured text content parts.
                 if isinstance(content, list):
                     parts = [
                         part.get("text", "")
@@ -324,6 +367,10 @@ def _extract_cloudflare_output(data):
                     joined = "".join(parts).strip()
                     if joined:
                         return joined
+            # Text-generation adapters can put the completion directly on a choice.
+            choice_text = first.get("text")
+            if isinstance(choice_text, str) and choice_text.strip():
+                return choice_text
     return None
 
 
