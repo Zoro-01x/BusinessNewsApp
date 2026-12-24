@@ -141,7 +141,7 @@ def _clean_api_key(value):
     """Normalize secret values supplied by CI/local env without logging them."""
     if value is None:
         return ""
-    return str(value).strip().strip("\\\"'").strip()
+    return str(value).strip().strip("\"'").strip()
 
 
 def _safe_provider_error(exc, key, sensitive_values=()):
@@ -168,10 +168,10 @@ def _safe_provider_error(exc, key, sensitive_values=()):
         value = str(value or "")
         for secret in secrets:
             value = value.replace(secret, "[redacted]")
-        value = re.sub(r"(?i)bearer\\s+[^\\s,;]+", "Bearer [redacted]", value)
+        value = re.sub(r"(?i)bearer\s+[^\s,;]+", "Bearer [redacted]", value)
         value = re.sub(r"(?i)(?:gsk_[A-Za-z0-9_-]{8,}|sk-[A-Za-z0-9_-]{8,}|AIza[A-Za-z0-9_-]{8,})", "[redacted]", value)
-        value = re.sub(r"(?<![A-Za-z0-9])[A-Za-z0-9_\\-]{32,}(?![A-Za-z0-9])", "[redacted]", value)
-        return re.sub(r"\\s+", " ", value).strip()[:120]
+        value = re.sub(r"(?<![A-Za-z0-9])[A-Za-z0-9_-]{32,}(?![A-Za-z0-9])", "[redacted]", value)
+        return re.sub(r"\s+", " ", value).strip()[:120]
 
     safe_code = redact(code)
     safe_type = re.sub(r"[^A-Za-z0-9_.-]", "", str(error_type or ""))[:40] or "ProviderError"
