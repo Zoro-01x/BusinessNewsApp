@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>BusinessNews — 60-word business news for entrepreneurs</title>
+<title>Wordds — Business news in 60 wordds</title>
 <meta name="description" content="Business and startup news condensed to 60 words per story. Filter by topic, industry and source. Built for entrepreneurs who read fast.">
 <meta name="theme-color" content="#F4F7F9" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0A0A0A" media="(prefers-color-scheme: dark)">
@@ -17,7 +17,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:wght@400;500;600;700&family=Roboto:wght@300;400;500;700&display=swap">
-<link rel="stylesheet" href="/assets/styles.css?v=15">
+<link rel="stylesheet" href="/assets/styles.css?v=18">
+<link rel="stylesheet" href="/assets/redesign.css?v=13">
 <script>
 /* Runs before first paint so the saved theme never flashes. */
 (function () {
@@ -43,7 +44,7 @@
       </svg>
     </button>
 
-    <h1 class="wordmark"><button class="wordmark-btn" id="logoReset" type="button" title="Reset all filters">Business<span>News</span></button></h1>
+    <h1 class="wordmark"><button class="wordmark-btn" id="logoReset" type="button" title="Reset all filters">Wordds</button></h1>
 
     <form class="search" id="searchForm" role="search" action="#main">
       <label class="visually-hidden" for="searchInput">Search headlines and summaries</label>
@@ -62,30 +63,21 @@
       <button class="search-cancel" id="searchCancel" type="button" hidden>Cancel</button>
     </form>
 
-    <button class="get-app-btn" id="installBtn" type="button" hidden>
-      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
-        <path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"
-              fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>
-      Get the app
-    </button>
-
     <div class="topbar-actions" id="toolbarControls">
-      <span class="feed-freshness" id="feedFreshness" aria-live="polite" title="News is updated as publisher feeds are ingested">Live updates</span>
-      <details class="filters" id="filters">
-          <summary class="btn btn-ghost filters-toggle" id="filtersToggle">
+      <span class="feed-freshness" id="feedFreshness" aria-live="polite" title="News is updated as publisher feeds are ingested">Auto-refreshing</span>
+      <div class="filters" id="filters">
+          <button class="btn btn-ghost filters-toggle" id="filtersToggle" type="button" aria-expanded="false" aria-controls="filtersBody">
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
               <path d="M4 6h16M7 12h10M10 18h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
             </svg>
             Filters<span class="filter-count" id="filterCount" hidden></span>
-          </summary>
+          </button>
 
-          <div class="filters-body" id="filtersBody">
-            <div class="sheet-grabber" aria-hidden="true"></div>
+          <div class="filters-body" id="filtersBody" aria-labelledby="filtersToggle">
             <div class="filter-panel-head"><div><span class="filter-panel-eyebrow">PERSONALIZE YOUR FEED</span><h3>Refine stories</h3></div><button class="icon-btn filter-close" id="filterClose" type="button" aria-label="Close filters">×</button></div>
             <div class="sheet-scroll">
               <fieldset class="filter-group">
-                <legend>Topic</legend>
+                <legend>Industry</legend>
                 <div class="chip-row" id="industryList"></div>
               </fieldset>
 
@@ -108,8 +100,7 @@
               <button class="filter-reset" id="filtersClear" type="button"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M4 5v4h4M5.2 8a6 6 0 1 1-.2 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Reset all filters</span></button>
             </div>
           </div>
-        </details>
-      <div class="filters-backdrop" id="filtersBackdrop" hidden></div>
+        </div>
     </div>
     <button class="icon-btn" id="themeToggle" type="button" aria-pressed="false" aria-label="Switch to dark theme">
       <svg class="icon-sun" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
@@ -156,8 +147,16 @@
     <div class="toolbar">
       <div class="toolbar-title">
         <h2 id="feedHeading">Latest stories</h2>
+        <p class="feed-positioning">Business news in 60 wordds. Updated automatically for busy people.</p>
         <p class="status visually-hidden" id="status" role="status" aria-live="polite">Loading stories…</p>
       </div>
+      <button class="get-app-btn" id="installBtn" type="button" hidden>
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
+          <path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"
+                fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        Get the app
+      </button>
     </div>
 
     <div class="feed-tools" id="feedTools">
@@ -306,6 +305,7 @@
   </button>
 </nav>
 
-<script type="module" src="/assets/app.js?v=11"></script>
+<script type="module" src="/assets/app.js?v=14"></script>
+
 </body>
 </html>

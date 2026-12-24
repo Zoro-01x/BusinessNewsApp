@@ -25,3 +25,8 @@ for (const [name, c] of Object.entries(themes)) {
   console.log("meta line  tertiary on surface: " + contrast(c.tertiary, c.surface).toFixed(2) + ":1  (normal text AA needs 4.5:1)");
   console.log("chip text  ink on surface     : " + contrast(c.ink, c.surface).toFixed(2) + ":1  (normal text AA needs 4.5:1)");
 }
+
+const overlay = { surface: "#2c2c2e", text: "#f5f5f7" };
+const overlayRatio = contrast(overlay.text, overlay.surface);
+console.log("overlay text on drawer/sheet: " + overlayRatio.toFixed(2) + ":1 (normal text AA needs 4.5:1)");
+if (overlayRatio < 4.5) process.exitCode = 1;

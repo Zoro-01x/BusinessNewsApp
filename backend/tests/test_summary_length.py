@@ -4,19 +4,104 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from summarization import SUMMARY_MAX_WORDS, validate_summary_word_count
+from summarization import (
+    SUMMARY_MAX_WORDS,
+    SUMMARY_MIN_WORDS,
+    MockSummarizer,
+    validate_summary_word_count,
+)
+from ingestion import extract_entry_content
+
+
+LONG_SOURCE = (
+    "Company leaders announced a major expansion across regional manufacturing facilities this morning. "
+    "Investors welcomed the plan because demand has strengthened in several important markets. "
+    "Management expects new production capacity to support additional customer orders next year. "
+    "Suppliers will receive larger contracts while local businesses benefit from hiring. "
+    "Analysts said execution risks remain as construction costs and financing conditions change. "
+    "Company officials will publish detailed milestones after the board approves final budgets."
+)
+
+SHORT_SOURCE = (
+    "The company reported stronger quarterly revenue after demand improved. "
+    "Executives said hiring will continue through the next financial year."
+)
 
 
 class SummaryLengthTests(unittest.TestCase):
-    def test_summary_limit_is_strictly_under_sixty_words(self):
-        self.assertEqual(SUMMARY_MAX_WORDS, 59)
-        summary = " ".join(["fact."] * 60)
-        result = validate_summary_word_count(summary)
-        self.assertEqual(len(result.split()), 59)
+    def setUp(self):
+        self.summarizer = MockSummarizer()
 
-    def test_long_unpunctuated_summary_is_not_stored_as_a_sentence(self):
-        summary = " ".join(["fact"] * 60)
-        self.assertEqual(validate_summary_word_count(summary), "")
+    def test_limits_configure_55_to_65_words(self):
+        self.assertEqual(SUMMARY_MIN_WORDS, 55)
+        self.assertEqual(SUMMARY_MAX_WORDS, 65)
+
+    def test_long_source_targets_55_to_65_words(self):
+        summary = self.summarizer.summarize("Manufacturing expansion announced", LONG_SOURCE)
+        count = len(summary.split())
+        self.assertGreaterEqual(count, 55, summary)
+        self.assertLessEqual(count, 65, summary)
+        self.assertTrue(summary.endswith((".", "!", "?")), summary)
+        print(f"LONG_FIXTURE_WORDS={count}")
+
+    def test_short_source_stays_short_and_complete(self):
+        summary = self.summarizer.summarize("Company reports growth", SHORT_SOURCE)
+        count = len(summary.split())
+        self.assertLess(count, 55, summary)
+        print(f"SHORT_FIXTURE_WORDS={count}")
+        self.assertTrue(summary.endswith((".", "!", "?")), summary)
+        self.assertNotEqual(summary, "")
+
+    def test_no_fake_period_is_appended_to_unfinished_source(self):
+        summary = self.summarizer.summarize("A headline", "This source ends without a complete sentence")
+        self.assertEqual(summary, "")
+
+    def test_headline_is_never_used_as_fallback(self):
+        self.assertEqual(self.summarizer.summarize("Headline only", ""), "")
+
+    def test_headline_duplicate_is_not_repeated_as_lead(self):
+        summary = self.summarizer.summarize(
+            "Company reports stronger quarterly revenue",
+            "Company reports stronger quarterly revenue. " + LONG_SOURCE,
+        )
+        self.assertFalse(summary.startswith("Company reports stronger quarterly revenue."))
+
+    def test_abbreviation_is_preserved_when_splitting_sentences(self):
+        sentences = self.summarizer._split_sentences(
+            "U.S. companies announced new contracts across several regions. Analysts expect further growth."
+        )
+        self.assertEqual(len(sentences), 2)
+        self.assertTrue(sentences[0].startswith("U.S. companies"))
+
+    def test_near_identical_sentences_are_deduplicated(self):
+        repeated = "Company leaders announced a major expansion across regional manufacturing facilities this morning. "
+        summary = self.summarizer.summarize("Expansion announced", repeated + repeated + LONG_SOURCE)
+        self.assertEqual(summary.count("Company leaders announced a major expansion"), 1)
+
+    def test_validator_trims_overlong_input_at_sentence_boundary(self):
+        first = " ".join(["fact"] * 30) + "."
+        second = " ".join(["detail"] * 30) + "."
+        third = " ".join(["overflow"] * 20) + "."
+        result = validate_summary_word_count(f"{first} {second} {third}")
+        self.assertEqual(len(result.split()), 60)
+        self.assertTrue(result.endswith("."))
+
+    def test_validator_drops_unfinished_tail_without_faking_punctuation(self):
+        result = validate_summary_word_count("A complete sentence has enough words. This ending is incomplete")
+        self.assertEqual(result, "A complete sentence has enough words.")
+
+    def test_content_encoded_is_preferred_over_description(self):
+        full = "<p>Full RSS article body with detailed reporting.</p>"
+        entry = {
+            "content": [{"type": "text/html", "value": full}],
+            "summary": "Short RSS description.",
+            "description": "Alternate short description.",
+        }
+        self.assertEqual(extract_entry_content(entry), full)
+
+    def test_description_then_summary_are_fallbacks(self):
+        self.assertEqual(extract_entry_content({"description": "Description"}), "Description")
+        self.assertEqual(extract_entry_content({"summary": "Summary"}), "Summary")
 
 
 if __name__ == "__main__":

@@ -593,6 +593,37 @@ def classify_impacts(title: str, content: str, conn) -> List[str]:
     return [slug for slug, _ in scored[:5]]
 
 
+def extract_entry_content(entry) -> str:
+    """Prefer RSS full-content fields; fall back to description/summary."""
+    def value_text(value):
+        if isinstance(value, dict):
+            value = value.get("value") or value.get("content") or ""
+        return str(value or "").strip()
+
+    candidates = []
+    for key in ("content:encoded", "content_encoded", "encoded"):
+        value = entry.get(key)
+        if value:
+            candidates.append(value)
+
+    content_field = entry.get("content")
+    if isinstance(content_field, (list, tuple)):
+        candidates.extend(content_field)
+    elif content_field:
+        candidates.append(content_field)
+
+    for candidate in candidates:
+        text = value_text(candidate)
+        if text:
+            return text
+
+    for key in ("description", "summary"):
+        text = value_text(entry.get(key))
+        if text:
+            return text
+    return ""
+
+
 def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, feed_data=None, feed_fetched: bool = False) -> Dict[str, Any]:
     """Ingest articles from a single RSS feed."""
     articles_found = 0
@@ -636,7 +667,7 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, fee
                 try:
                     title = (entry.get("title") or "").strip()
                     link = (entry.get("link") or "").strip()
-                    description = (entry.get("summary") or entry.get("description") or "").strip()
+                    description = extract_entry_content(entry)
                     published = parse_published_date(entry)
                     author = entry.get("author") or ""
 

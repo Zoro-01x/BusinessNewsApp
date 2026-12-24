@@ -198,11 +198,11 @@ class BusinessNewsAppTests(unittest.TestCase):
             self.assertEqual(after.status_code, 200)
             self.assertEqual(len(after.json()["dots"]), 9)
 
-    def test_mock_summarizer_long_single_sentence_fallback(self) -> None:
+    def test_mock_summarizer_does_not_fall_back_to_headline(self) -> None:
         summarizer = MockSummarizer(max_words=10)
         long_sentence = " ".join(["business"] * 25) + "."
         out = summarizer.summarize("Quarterly earnings rise", long_sentence)
-        self.assertEqual(out, "Quarterly earnings rise.")
+        self.assertEqual(out, "")
 
 
 if __name__ == "__main__":
