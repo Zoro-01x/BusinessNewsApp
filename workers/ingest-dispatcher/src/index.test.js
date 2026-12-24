@@ -1,14 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dispatchNewsUpdate } from "./index.js";
+import { dispatchNewsUpdate, runScheduled } from "./index.js";
 
-function mockFetch({ queued = [], running = [], dispatchStatus = 204 } = {}) {
+function mockFetch({ queued = [], running = [], dispatchStatus = 204, dispatchBody = "" } = {}) {
   const calls = [];
   const fetchImpl = async (url, token, options = {}) => {
     calls.push({ url, token, options });
     if (url.includes("status=queued")) return Response.json({ workflow_runs: queued });
     if (url.includes("status=in_progress")) return Response.json({ workflow_runs: running });
-    return new Response(null, { status: dispatchStatus });
+    return new Response(dispatchBody || null, { status: dispatchStatus });
   };
   return { fetchImpl, calls };
 }
@@ -36,11 +36,58 @@ test("dispatches master when no run is active", async () => {
   assert.deepEqual(JSON.parse(calls[2].options.body), { ref: "master" });
 });
 
-test("fails closed when workflow status cannot be checked", async () => {
-  const fetchImpl = async () => new Response("denied", { status: 403 });
-  await assert.rejects(() => dispatchNewsUpdate({ GITHUB_TOKEN: "test-secret" }, fetchImpl), /status lookup failed/);
+test("includes GitHub status and response body for dispatch failures", async () => {
+  const { fetchImpl } = mockFetch({
+    dispatchStatus: 403,
+    dispatchBody: '{"message":"Resource not accessible by integration"}',
+  });
+  await assert.rejects(
+    () => dispatchNewsUpdate({ GITHUB_TOKEN: "test-secret" }, fetchImpl),
+    /HTTP 403.*Resource not accessible by integration/,
+  );
+});
+
+test("includes status and body when workflow status lookup fails", async () => {
+  const fetchImpl = async () => new Response('{"message":"Bad credentials"}', { status: 401 });
+  await assert.rejects(
+    () => dispatchNewsUpdate({ GITHUB_TOKEN: "test-secret" }, fetchImpl),
+    /HTTP 401.*Bad credentials/,
+  );
 });
 
 test("requires a Worker secret", async () => {
   await assert.rejects(() => dispatchNewsUpdate({}, async () => Response.json({ workflow_runs: [] })), /GITHUB_TOKEN/);
+});
+
+test("scheduled handler logs structured success without leaking the token", async () => {
+  const logs = [];
+  let scheduledTask;
+  const ctx = { waitUntil(task) { scheduledTask = task; } };
+  const logger = { log(value) { logs.push(value); }, error(value) { logs.push(value); } };
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    if (url.includes("status=")) return Response.json({ workflow_runs: [] });
+    return new Response(null, { status: 204 });
+  };
+  try {
+    await runScheduled({ cron: "*/5 * * * *" }, { GITHUB_TOKEN: "never-log-this" }, ctx, logger);
+    await scheduledTask;
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+  assert.match(logs[0], /dispatcher_success/);
+  assert.match(logs[0], /\*\/5 \* \* \* \*/);
+  assert.doesNotMatch(logs[0], /never-log-this/);
+});
+
+test("scheduled handler catches failures and logs the error instead of rejecting", async () => {
+  const logs = [];
+  let scheduledTask;
+  const ctx = { waitUntil(task) { scheduledTask = task; } };
+  const logger = { log(value) { logs.push(value); }, error(value) { logs.push(value); } };
+  await runScheduled({ cron: "*/5 * * * *" }, {}, ctx, logger);
+  await scheduledTask;
+  assert.match(logs[0], /dispatcher_failure/);
+  assert.match(logs[0], /GITHUB_TOKEN Worker secret is not configured/);
+  assert.doesNotMatch(logs[0], /"error":"\*\/5/);
 });
