@@ -19,7 +19,8 @@ summarization:
   provider: "mock"  # mock | llama.cpp
   model_path: ""  # Path to Qwen3-4B-Instruct-2507 Q4_K_M GGUF file for llama.cpp
   llm_binary: "llama-cli"
-  max_words: 59
+  min_words: 55
+  max_words: 65
   temperature: 0.3
 
 moderation:

@@ -6,12 +6,14 @@ Supports:
 """
 
 import re
+from difflib import SequenceMatcher
 import subprocess
 from typing import Any, Dict, List, Optional
 
-SUMMARY_MAX_WORDS = 59
+SUMMARY_MIN_WORDS = 55
+SUMMARY_MAX_WORDS = 65
 
-SUMMARY_PROMPT_TEMPLATE = """You are a business news analyst. Summarize the provided article in under 60 words. Focus on:
+SUMMARY_PROMPT_TEMPLATE = """You are a business news analyst. Write a factual extractive summary of 55–65 words when the source supports it. The headline is context only and is excluded from the summary and word count. Do not repeat the headline. Focus on:
 1. What happened?
 2. Which companies, industries or markets are affected?
 3. Why does this matter to business owners, investors or executives?
@@ -23,7 +25,10 @@ Rules:
 - Maintain neutral, factual language.
 - Avoid unnecessary background information.
 - Clearly distinguish reported facts from implications.
-- Output no more than 59 words.
+- Output 55–65 words when the source supports it; never exceed 65 words.
+- Use complete source sentences only, preserving their original order.
+- Do not repeat or include the headline.
+- If the source is too short, return a shorter honest summary without padding.
 
 Article:
 {article_text}
@@ -32,7 +37,7 @@ Summary:"""
 
 
 class MockSummarizer:
-    """Extractive summarizer (no AI model needed)."""
+    """Deterministic extractive summarizer that preserves complete source sentences."""
 
     JUNK_MARKERS = [
         "to play this video", "enable javascript", "video can not be played",
@@ -42,124 +47,94 @@ class MockSummarizer:
         "all rights reserved", "related topics", "more on this story",
     ]
 
-    BUSINESS_KEYWORDS = [
-        "company", "business", "market", "invest", "stock", "share", "shares",
-        "revenue", "profit", "ceo", "cfo", "industry", "economy", "trade",
-        "finance", "corporate", "capital", "growth", "deal", "acquisition",
-        "merger", "startup", "funding", "bank", "inflation", "gdp", "warn",
-        "price", "cost", "sales", "earnings", "valuation", "regulator",
-        "tariff", "jobs", "layoff", "economist", "analyst", "forecast",
-    ]
-
-    def __init__(self, max_words: int = SUMMARY_MAX_WORDS):
-        self.model_name = "extractive-summarizer-v2"
-        self.model_version = "0.2.0"
-        self.max_words = max_words
+    def __init__(self, max_words: int = SUMMARY_MAX_WORDS, min_words: int = SUMMARY_MIN_WORDS):
+        self.model_name = "extractive-summarizer-v3"
+        self.model_version = "0.3.0"
+        self.max_words = min(int(max_words), SUMMARY_MAX_WORDS)
+        self.min_words = min(int(min_words), self.max_words)
 
     def _clean(self, text: str) -> str:
-        """Strip HTML tags, entities and normalize whitespace."""
+        """Strip HTML tags and normalize whitespace."""
         if not text:
             return ""
-        text = re.sub(r"<[^>]+>", " ", text)
-        text = re.sub(r"&[a-z]+;|&#\d+;", " ", text)
+        text = re.sub(r"<[^>]+>", " ", str(text))
+        text = re.sub(r"&(?:[a-z]+|#\d+|#x[0-9a-f]+);", " ", text, flags=re.IGNORECASE)
         return re.sub(r"\s+", " ", text).strip()
 
     def _is_junk(self, sentence: str) -> bool:
-        s = sentence.lower()
-        return any(marker in s for marker in self.JUNK_MARKERS)
+        lowered = sentence.lower()
+        return any(marker in lowered for marker in self.JUNK_MARKERS)
 
     @staticmethod
     def _split_sentences(text: str) -> List[str]:
+        """Return complete sentences only; never promote an unfinished tail."""
         parts = re.split(
             r"(?<!\bMr)(?<!\bMrs)(?<!\bMs)(?<!\bDr)(?<!\bSt)(?<!\bvs)(?<!\bInc)(?<!\bLtd)(?<!\bU\.S)(?<!\bNo)([.!?]+)\s+",
             text,
         )
         sentences = []
-        for i in range(0, len(parts) - 1, 2):
-            s = (parts[i] + parts[i + 1]).strip()
-            if s:
-                sentences.append(s)
+        for index in range(0, len(parts) - 1, 2):
+            sentence = (parts[index] + parts[index + 1]).strip()
+            if sentence and sentence.endswith((".", "!", "?")):
+                sentences.append(sentence)
         if parts:
             tail = parts[-1].strip()
-            if tail and not re.match(r"^[.!?]+$", tail):
+            if tail and tail.endswith((".", "!", "?")) and not re.fullmatch(r"[.!?]+", tail):
                 sentences.append(tail)
-        return [s for s in sentences if len(s.split()) >= 4]
+        return [sentence for sentence in sentences if len(sentence.split()) >= 4]
 
-    def _score(self, sentence: str, index: int, headline: str) -> float:
-        score = 0.0
-        if index == 0:
-            score += 4.0
-        elif index == 1:
-            score += 3.0
-        elif index < 4:
-            score += 1.5
+    @staticmethod
+    def _normalized(text: str) -> str:
+        return " ".join(re.findall(r"[a-z0-9]+", text.lower()))
 
-        word_count = len(sentence.split())
-        if 8 <= word_count <= 40:
-            score += 1.0
-        elif word_count < 6:
-            score -= 2.0
-
-        lower = sentence.lower()
-        score += 0.4 * sum(1 for kw in self.BUSINESS_KEYWORDS if kw in lower)
-
-        title_words = set(re.findall(r"[a-z]{4,}", headline.lower()))
-        body_words = set(re.findall(r"[a-z]{4,}", lower))
-        if title_words:
-            score += 2.0 * len(title_words & body_words) / len(title_words)
-
-        return score
+    @classmethod
+    def _near_duplicate(cls, first: str, second: str) -> bool:
+        a, b = cls._normalized(first), cls._normalized(second)
+        if not a or not b:
+            return False
+        return SequenceMatcher(None, a, b).ratio() >= 0.92
 
     def summarize(self, headline: str, content: str, source_name: str = "") -> str:
-        """Generate a coherent ~60 word summary from article text."""
+        """Select source-order sentences up to 65 words, targeting at least 55."""
         text = self._clean(content)
-        sentences = [s for s in self._split_sentences(text) if not self._is_junk(s)]
+        sentences = [
+            sentence for sentence in self._split_sentences(text)
+            if not self._is_junk(sentence)
+        ]
 
-        if not sentences:
-            fallback = self._clean(headline).rstrip(".")
-            return f"{fallback}." if fallback else "Summary unavailable."
+        # A headline repeated verbatim or near-verbatim as the lead is not summary content.
+        if sentences and self._near_duplicate(headline or "", sentences[0]):
+            sentences = sentences[1:]
 
-        scored = sorted(
-            ((self._score(s, i, headline), i, s) for i, s in enumerate(sentences)),
-            key=lambda t: (-t[0], t[1]),
-        )
-
-        selected: List[tuple] = []
-        word_total = 0
-        for _, idx, sentence in scored:
-            w = len(sentence.split())
-            if word_total + w > self.max_words:
+        unique_sentences: List[str] = []
+        for sentence in sentences:
+            if any(self._near_duplicate(sentence, prior) for prior in unique_sentences):
                 continue
-            selected.append((idx, sentence))
-            word_total += w
-            if len(selected) >= 4:
+            unique_sentences.append(sentence)
+
+        selected: List[str] = []
+        word_total = 0
+        cap = min(self.max_words, SUMMARY_MAX_WORDS)
+        for sentence in unique_sentences:
+            count = len(sentence.split())
+            if word_total >= self.min_words:
                 break
+            if word_total + count <= cap:
+                selected.append(sentence)
+                word_total += count
+            elif word_total >= 45:
+                break
+            # Below 45 words, skip an oversized sentence and try shorter later ones.
 
-        selected.sort(key=lambda t: t[0])
-        summary = " ".join(s for _, s in selected)
-
-        if len(summary.split()) > self.max_words:
-            kept = []
-            for _, sentence in selected:
-                if len(" ".join(kept + [sentence]).split()) > self.max_words:
-                    break
-                kept.append(sentence)
-            summary = " ".join(kept)
-
-        if not summary:
-            fallback = self._clean(headline).rstrip(".")
-            return f"{fallback}." if fallback else "Summary unavailable."
-
-        if not summary.endswith((".", "!", "?")):
-            summary = summary.rsplit(" ", 1)[0] + "."
-        return summary
+        return " ".join(selected)
 
     def get_info(self) -> Dict[str, Any]:
         return {
             "model_name": self.model_name,
             "model_version": self.model_version,
             "type": "extractive",
-            "max_words": self.max_words,
+            "min_words": self.min_words,
+            "max_words": min(self.max_words, SUMMARY_MAX_WORDS),
         }
 
 
@@ -222,6 +197,7 @@ def get_summarizer(
     llm_binary: str = "llama-cli",
     max_words: int = SUMMARY_MAX_WORDS,
     temperature: float = 0.3,
+    min_words: int = SUMMARY_MIN_WORDS,
 ):
     """Factory function to return the configured summarizer."""
     if model_type == "llama.cpp" and model_path:
@@ -231,7 +207,7 @@ def get_summarizer(
             max_words=max_words,
             temperature=temperature,
         )
-    return MockSummarizer(max_words=max_words)
+    return MockSummarizer(max_words=max_words, min_words=min_words)
 
 
 def get_configured_summarizer():
@@ -247,6 +223,7 @@ def get_configured_summarizer():
         model_path=str(cfg.get("model_path") or "").strip() or None,
         llm_binary=str(cfg.get("llm_binary") or "llama-cli"),
         max_words=int(cfg.get("max_words") or SUMMARY_MAX_WORDS),
+        min_words=int(cfg.get("min_words") or SUMMARY_MIN_WORDS),
         temperature=float(cfg.get("temperature") or 0.3),
     )
 
@@ -279,24 +256,21 @@ def upsert_story_summary(conn, story_id: int, summary: str, summarizer) -> None:
 
 
 def validate_summary_word_count(summary: str, max_words: int = SUMMARY_MAX_WORDS) -> str:
-    """Trim summary to max_words at a complete-sentence boundary.
+    """Enforce the hard word cap and retain only complete sentences.
 
-    Returns "" when no sentence ends within the limit, so callers can
-    retry later instead of storing a cut-off sentence made to look
-    complete with an added full stop.
+    The headline is not an input to this function and is never included in
+    the count. An unfinished tail is discarded; no punctuation is invented.
     """
     if not summary:
         return ""
+    cap = min(int(max_words), SUMMARY_MAX_WORDS)
     words = summary.split()
-    if len(words) <= max_words:
-        return summary
-    cut = 0
-    for idx, word in enumerate(words[:max_words], start=1):
-        if word.endswith((".", "!", "?")):
-            cut = idx
-    if cut == 0:
-        return ""
-    return " ".join(words[:cut])
+    last_complete = 0
+    for index, word in enumerate(words[:cap], start=1):
+        ending = word.rstrip("\"'”’)]}")
+        if ending.endswith((".", "!", "?")):
+            last_complete = index
+    return " ".join(words[:last_complete]) if last_complete else ""
 
 
 if __name__ == "__main__":
