@@ -11,7 +11,8 @@ sys.path.insert(0, str(ROOT / "backend"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import poller
-from llm_summarization import SummaryRunBudget
+from llm_summarization import PROVIDERS, SummaryRunBudget
+import requests
 import maintenance
 
 
@@ -64,6 +65,60 @@ class IngestionObservabilityTests(unittest.TestCase):
         self.assertTrue(output)
         self.assertEqual(metrics["llm_elapsed_ms"], 2000)
         self.assertEqual(metrics["llm_attempted"], 1)
+
+
+
+class LLMProviderDiagnosticsTests(unittest.TestCase):
+    def test_provider_http_failures_are_sanitized_and_fall_back(self):
+        article = " ".join(["PROMPT_SENTINEL"] * 130)
+        secret = "test-secret-value-never-log"
+        for provider in PROVIDERS:
+            for status in (401, 404, 429):
+                with self.subTest(provider=provider["name"], status=status):
+                    response = unittest.mock.Mock()
+                    response.status_code = status
+                    response.json.return_value = {
+                        "error": {
+                            "code": f"HTTP_{status}",
+                            "type": "provider_error",
+                            "message": f"Request rejected key={secret} prompt={article}",
+                        }
+                    }
+                    error = requests.HTTPError("provider request failed", response=response)
+
+                    def fail_provider(*_args, _error=error):
+                        raise _error
+
+                    budget = SummaryRunBudget(
+                        env={provider["env"]: secret},
+                        call_provider=fail_provider,
+                        article_fetcher=lambda _url: "",
+                    )
+                    with self.assertLogs("businessnewsapp.llm", level="WARNING") as captured:
+                        summary, metadata = budget.summarize(
+                            "Sensitive title sentinel", article, "Test Source"
+                        )
+                    log_text = "\\n".join(captured.output)
+                    self.assertEqual(metadata["provider"], "extractive")
+                    self.assertEqual(budget.metrics()["llm_fallback_extractive"], 1)
+                    self.assertIn(f"provider={provider['name']}", log_text)
+                    self.assertIn(f"status={status}", log_text)
+                    self.assertIn(f"error_code=HTTP_{status}", log_text)
+                    self.assertIn("error_type=provider_error", log_text)
+                    self.assertIn("attempt=1", log_text)
+                    self.assertNotIn(secret, log_text)
+                    self.assertNotIn("PROMPT_SENTINEL", log_text)
+                    self.assertNotIn("Sensitive title sentinel", log_text)
+                    self.assertEqual(budget.metrics()["llm_provider_errors"], {provider["name"]: 1})
+
+    def test_startup_logs_provider_configuration_without_secret_values(self):
+        with self.assertLogs("businessnewsapp.llm", level="INFO") as captured:
+            SummaryRunBudget(env={"GROQ_API_KEY": "secret-value"})
+        log_text = "\\n".join(captured.output)
+        self.assertIn("provider=groq configured=True", log_text)
+        self.assertIn("provider=gemini configured=False", log_text)
+        self.assertIn("provider=openrouter configured=False", log_text)
+        self.assertNotIn("secret-value", log_text)
 
 
 class MaintenanceModeTests(unittest.TestCase):
