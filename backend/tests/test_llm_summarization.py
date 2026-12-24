@@ -77,11 +77,44 @@ class LlmSummaryTests(unittest.TestCase):
         }
         self.assertEqual(_extract_cloudflare_output(documented_compatible_fixture), VALID_60)
 
+    def test_cloudflare_parser_accepts_every_supported_response_envelope(self):
+        fixtures = (
+            ("native result.response", {"success": True, "result": {"response": VALID_60}}),
+            ("nested chat choices", {"success": True, "result": {"choices": [
+                {"message": {"role": "assistant", "content": VALID_60}}
+            ]}}),
+            ("nested text choice", {"success": True, "result": {"choices": [
+                {"text": VALID_60}
+            ]}}),
+            ("top-level chat choices", {"choices": [
+                {"message": {"role": "assistant", "content": VALID_60}}
+            ]}),
+            ("top-level text choice", {"choices": [{"text": VALID_60}]}),
+            ("string result", {"success": True, "result": VALID_60}),
+        )
+        for label, payload in fixtures:
+            with self.subTest(shape=label):
+                self.assertEqual(_extract_cloudflare_output(payload), VALID_60)
+
+    def test_cloudflare_parser_rejects_unknown_or_empty_shapes(self):
+        for payload in (
+            None,
+            [],
+            {},
+            {"result": {}},
+            {"result": {"choices": []}},
+            {"choices": [{"message": {"content": ""}}]},
+        ):
+            with self.subTest(payload_type=type(payload).__name__):
+                self.assertIsNone(_extract_cloudflare_output(payload))
+
     def test_cloudflare_parse_failure_logs_only_top_level_keys(self):
         from llm_summarization import _cloudflare_call
         response = Mock()
         response.json.return_value = {
-            "success": True, "result": {"unexpected": "PRIVATE_RESPONSE_CONTENT"},
+            "success": True,
+            "errors": [{"code": "BAD_GATEWAY", "message": "upstream failed PRIVATE_SECRET_VALUE"}],
+            "result": {"unexpected": "PRIVATE_RESPONSE_CONTENT"},
             "api_key": "PRIVATE_SECRET_VALUE",
         }
         response.raise_for_status.return_value = None
@@ -96,7 +129,10 @@ class LlmSummaryTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Unrecognized Cloudflare"):
                 _cloudflare_call(provider, "PRIVATE_SECRET_VALUE", "Title", VALID_60, "", 5)
         log_text = "\n".join(captured.output)
-        self.assertIn("top_level_keys=api_key,result,success", log_text)
+        self.assertIn("result_type=dict", log_text)
+        self.assertIn("result_keys=unexpected", log_text)
+        self.assertIn("success=True", log_text)
+        self.assertIn("errors=BAD_GATEWAY:upstream failed [redacted]", log_text)
         self.assertNotIn("PRIVATE_RESPONSE_CONTENT", log_text)
         self.assertNotIn("PRIVATE_SECRET_VALUE", log_text)
 
