@@ -140,9 +140,11 @@ def _upgrade_extractive_summaries(summary_budget, run_deadline, limit: int = 5) 
 
 
 
-def poll_once(job_id=None, run_maintenance: bool = True, source_limit: int = 5, entry_limit: int = 10, soft_budget_seconds: int = 210) -> dict:
+def poll_once(job_id=None, run_maintenance: bool = True, source_limit: int = 5, entry_limit: int = 10, soft_budget_seconds: int = 210, phase_timings=None, process_started_at=None) -> dict:
     """Process oldest-due enabled sources serially within a soft deadline."""
     started = time.perf_counter()
+    if phase_timings is not None and process_started_at is not None:
+        phase_timings["ingestion_pass_start"] = int((started - process_started_at) * 1000)
     deadline = started + max(1, soft_budget_seconds)
     totals = {
         "sources": 0, "found": 0, "beyond_cap": 0, "examined": 0,
