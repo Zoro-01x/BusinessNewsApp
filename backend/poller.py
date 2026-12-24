@@ -82,17 +82,27 @@ def _select_due_sources(conn, limit: int = 5):
     ).fetchall()
 
 
+def _reconciliation_is_valid(found, beyond_cap, examined, duplicates, invalid, processing_errors, inserted):
+    return (
+        found == beyond_cap + examined
+        and examined == duplicates + invalid + processing_errors + inserted
+    )
+
+
 def poll_once(job_id=None, run_maintenance: bool = True, source_limit: int = 5, entry_limit: int = 10, soft_budget_seconds: int = 210) -> dict:
     """Process oldest-due enabled sources serially within a soft deadline."""
     started = time.perf_counter()
     deadline = started + max(1, soft_budget_seconds)
     totals = {
-        "sources": 0, "found": 0, "inserted": 0, "duplicates_skipped": 0,
-        "invalid_skipped": 0, "fetch_ms": 0, "dedup_ms": 0,
+        "sources": 0, "found": 0, "beyond_cap": 0, "examined": 0,
+        "inserted": 0, "duplicates_skipped": 0, "invalid_skipped": 0,
+        "processing_errors": 0, "source_errors": 0,
+        "fetch_ms": 0, "dedup_ms": 0,
         "summary_ms": 0, "db_ms": 0, "deadline_hit": False,
         "dedup_preload_rows": 0,
     }
     summary_budget = SummaryRunBudget()
+    error_log_budget = {"logged": 0, "limit": 10}
     db_started = time.perf_counter()
     with db_connection() as conn:
         sources = _select_due_sources(conn, source_limit)
@@ -116,6 +126,8 @@ def poll_once(job_id=None, run_maintenance: bool = True, source_limit: int = 5, 
         except Exception as exc:
             _logger.warning("[poller] %s fetch failed: %s", source["name"], exc)
             feed = None
+        if not feed:
+            totals["source_errors"] += 1
         totals["fetch_ms"] += int((time.perf_counter() - fetch_started) * 1000)
         # Update after every fetch attempt, including failures, so failed sources rotate too.
         db_started = time.perf_counter()
@@ -132,20 +144,32 @@ def poll_once(job_id=None, run_maintenance: bool = True, source_limit: int = 5, 
                 source["id"], source["rss_url"], source["name"], job_id=job_id,
                 feed_data=feed, feed_fetched=True, known_hashes=known_hashes,
                 max_entries=entry_limit, metrics=source_metrics,
-                summary_budget=summary_budget,
+                summary_budget=summary_budget, error_log_budget=error_log_budget,
             )
             totals["found"] += result.get("articles_found", 0)
+            totals["beyond_cap"] += result.get("beyond_cap", 0)
+            totals["examined"] += result.get("examined", 0)
             totals["inserted"] += result.get("articles_processed", 0)
             totals["duplicates_skipped"] += result.get("duplicates_skipped", 0)
             totals["invalid_skipped"] += result.get("invalid_skipped", 0)
+            totals["processing_errors"] += result.get("processing_errors", 0)
         except Exception as exc:
-            _logger.warning("[poller] %s failed: %s", source["name"], exc)
+            totals["source_errors"] += 1
+            _logger.warning("[poller] %s failed: %s", source["name"], type(exc).__name__)
         for key in ("dedup_ms", "summary_ms", "db_ms"):
             totals[key] += source_metrics[key]
 
     finished = time.perf_counter()
     totals["deadline_hit"] = totals["deadline_hit"] or finished >= deadline
     totals["total_ms"] = int((finished - started) * 1000)
+    totals["ingestion_elapsed_ms"] = totals["total_ms"]
+    totals["duplicates"] = totals["duplicates_skipped"]
+    totals["invalid"] = totals["invalid_skipped"]
+    totals["reconciliation_valid"] = _reconciliation_is_valid(
+        totals["found"], totals["beyond_cap"], totals["examined"],
+        totals["duplicates_skipped"], totals["invalid_skipped"],
+        totals["processing_errors"], totals["inserted"],
+    )
     totals.update(summary_budget.metrics())
     _logger.info("INGESTION_METRICS %s", json.dumps(totals, sort_keys=True, separators=(",", ":")))
     if not run_maintenance:

@@ -193,6 +193,7 @@ class SummaryRunBudget:
         self.article_fetcher = article_fetcher or fetch_article_text
         self.started = clock()
         self.deadline = self.started + MAX_LLM_BUDGET_SECONDS
+        self.provider_elapsed_ms = 0
         self.llm_attempted = 0
         self.llm_ok = 0
         self.llm_retry = 0
@@ -253,12 +254,15 @@ class SummaryRunBudget:
                         "Return 55-65 words, complete sentences, and final punctuation."
                     )
                     self.llm_retry += 1
+                call_started = self.clock()
                 try:
                     output = self.call_provider(
                         provider, key, title, article, correction, timeout
                     )
                 except Exception:
                     break
+                finally:
+                    self.provider_elapsed_ms += int((self.clock() - call_started) * 1000)
                 valid = validate_llm_summary(output, title)
                 if valid:
                     self.llm_ok += 1
@@ -279,7 +283,7 @@ class SummaryRunBudget:
             "llm_retry": self.llm_retry,
             "llm_fallback_extractive": self.llm_fallback_extractive,
             "llm_attempted": self.llm_attempted,
-            "llm_elapsed_ms": int((self.clock() - self.started) * 1000),
+            "llm_elapsed_ms": self.provider_elapsed_ms,
             "llm_provider_ok": dict(sorted(self.provider_ok.items())),
         }
 
