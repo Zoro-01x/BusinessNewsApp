@@ -6,6 +6,7 @@ ingestion_jobs, and prints run statistics. Exits non-zero only if the pass
 itself crashes outside per-source handling.
 """
 
+import json
 import sys
 from pathlib import Path
 
@@ -69,7 +70,8 @@ def main() -> int:
         job_id = _create_job(conn)
         conn.commit()
     try:
-        poll_once(job_id=job_id, run_maintenance=False)
+        metrics = poll_once(job_id=job_id, run_maintenance=False)
+        print("INGESTION_METRICS " + json.dumps(metrics, sort_keys=True, separators=(",", ":")))
     except Exception as exc:
         with db_connection() as conn:
             _finish_job(conn, job_id, status_override="failed", error_details=str(exc)[:500])
