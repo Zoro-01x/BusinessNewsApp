@@ -183,7 +183,61 @@ INGESTION_JOBS_DDL = """
 """
 
 
-def ensure_ingestion_jobs(conn) -> None:
+def ensure_story_dedup_backfill(conn, batch_size: int = 200) -> int:
+    """Backfill legacy dedup keys in bounded, newest-first batches.
+
+    A persistent cursor limits each scheduled pass to at most 200 story rows.
+    New stories are indexed as they are inserted, so rows newer than the cursor
+    cannot be missed by subsequent batches.
+    """
+    from ingestion import hash_text, normalized_link_hash
+
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS ingestion_migrations ("
+        "name TEXT PRIMARY KEY, last_id INTEGER NOT NULL DEFAULT 0, "
+        "complete INTEGER NOT NULL DEFAULT 0)"
+    )
+    conn.execute(
+        "INSERT OR IGNORE INTO ingestion_migrations(name, last_id, complete) "
+        "VALUES ('story_dedup_backfill_v1', 0, 0)"
+    )
+    state = conn.execute(
+        "SELECT last_id, complete FROM ingestion_migrations WHERE name = ?",
+        ("story_dedup_backfill_v1",),
+    ).fetchone()
+    if state and int(state[1] or 0):
+        return 0
+
+    last_id = int(state[0] or 0) if state else 0
+    if last_id == 0:
+        maximum = conn.execute("SELECT COALESCE(MAX(id), 0) FROM stories").fetchone()
+        last_id = int(maximum[0] or 0) + 1
+    rows = conn.execute(
+        "SELECT id, source_url, headline FROM stories "
+        "WHERE id < ? ORDER BY id DESC LIMIT ?",
+        (last_id, max(1, min(200, int(batch_size)))),
+    ).fetchall()
+    for row in rows:
+        source_url = row["source_url"] or ""
+        headline = row["headline"] or ""
+        if not source_url:
+            continue
+        conn.execute(
+            "INSERT OR IGNORE INTO story_dedup(story_id, source_url_hash, title_hash) "
+            "VALUES (?, ?, ?)",
+            (row["id"], normalized_link_hash(source_url), hash_text(headline)),
+        )
+    next_id = min((int(row["id"]) for row in rows), default=last_id)
+    complete = 1 if len(rows) < max(1, min(200, int(batch_size))) else 0
+    conn.execute(
+        "UPDATE ingestion_migrations SET last_id = ?, complete = ? "
+        "WHERE name = 'story_dedup_backfill_v1'",
+        (next_id, complete),
+    )
+    return len(rows)
+
+
+def ensure_ingestion_jobs(conn) -> int:
     """Create job-level ingestion tracking if absent (additive, idempotent).
 
     One row per scheduled ingestion pass (not per RSS feed, unlike
@@ -196,7 +250,7 @@ def ensure_ingestion_jobs(conn) -> None:
         "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ingestion_runs'"
     ).fetchone()
     if not runs_exists:
-        return
+        return 0
     run_cols = {
         row[0]
         for row in conn.execute("SELECT name FROM pragma_table_info('ingestion_runs')").fetchall()
@@ -214,6 +268,9 @@ def ensure_ingestion_jobs(conn) -> None:
     if dedup_exists:
         conn.execute("CREATE INDEX IF NOT EXISTS idx_dedup_url_hash ON story_dedup(source_url_hash)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_dedup_title_hash ON story_dedup(title_hash)")
+        backfilled_rows = ensure_story_dedup_backfill(conn, batch_size=200)
+    else:
+        backfilled_rows = 0
     sources_exists = conn.execute(
         "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'sources'"
     ).fetchone()
@@ -222,6 +279,7 @@ def ensure_ingestion_jobs(conn) -> None:
             "CREATE INDEX IF NOT EXISTS idx_sources_enabled_due "
             "ON sources(enabled, last_fetched_at, id)"
         )
+    return backfilled_rows
 
 
 def init_db() -> None:
