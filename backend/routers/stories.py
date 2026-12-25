@@ -107,7 +107,7 @@ def _safe_http_url(value: Any) -> Optional[str]:
 def _headline_entities(headline: Any) -> set:
     """Extract simple capitalized name tokens/phrases for feed diversity."""
     stop = {"The", "This", "That", "What", "When", "After", "Before", "How", "Why",
-            "New", "More", "Latest", "Breaking", "India", "United", "States"}
+            "New", "More", "Latest", "Breaking", "India", "Indian", "United", "States", "World"}
     matches = re.findall(r"\b[A-Z][a-z]{2,}(?:\s+[A-Z][a-z]{2,})*", str(headline or ""))
     return {name.casefold() for name in matches if name.split()[0] not in stop}
 

@@ -96,8 +96,8 @@ class StorySqlEquivalenceTests(unittest.TestCase):
         rows = [
             {"headline": "Trump announces policy", "rss_category_slug": "technology"},
             {"headline": "Modi meets industry leaders", "rss_category_slug": "india-national"},
-            {"headline": "Markets rise after results", "rss_category_slug": "markets-finance"},
             {"headline": "Trump faces another challenge", "rss_category_slug": "world-international"},
+            {"headline": "Markets rise after results", "rss_category_slug": "markets-finance"},
         ]
         selected = _diversify_feed_rows(rows, 4)
         self.assertEqual([row["headline"] for row in selected], [

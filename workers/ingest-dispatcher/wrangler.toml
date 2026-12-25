@@ -1,6 +1,0 @@
-name = "businessnews-ingest-dispatcher"
-main = "src/index.js"
-compatibility_date = "2026-12-24"
-
-[triggers]
-crons = ["*/5 * * * *"]
