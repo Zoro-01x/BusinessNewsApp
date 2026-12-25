@@ -21,6 +21,7 @@ from typing import Any, List, Optional
 from fastapi import APIRouter, HTTPException, Query, Response
 
 from database import db_connection
+from summarization import validate_summary_word_count
 from rss_taxonomy import CATEGORY_NAMES, SUBCATEGORY_NAMES, TAXONOMY, UNCATEGORIZED, slugify
 
 router = APIRouter()
@@ -42,6 +43,43 @@ def story_sort_datetime(value: Any) -> str:
     if parsed.tzinfo is None:
         parsed = parsed.replace(tzinfo=timezone.utc)
     return parsed.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _default_feed_category_priority(row: Any) -> int:
+    """Business-first default feed rank, using rss_taxonomy.py slugs."""
+    try:
+        category = str(row["rss_category_slug"] or "")
+    except (KeyError, IndexError):
+        category = ""
+    try:
+        subcategory = str(row["rss_subcategory_slug"] or "")
+    except (KeyError, IndexError):
+        subcategory = ""
+    if subcategory == "startups":
+        return 2
+    return {
+        "business-economy": 0,
+        "markets-finance": 1,
+        "technology": 2,
+        "india-national": 3,
+        "world-international": 4,
+    }.get(category, 5)
+
+
+def _rank_default_feed_rows(rows: list) -> list:
+    """Rank categories first, then preserve recency within each category."""
+    def recency(row):
+        keys = row.keys()
+        published = row["published_at"] if "published_at" in keys else None
+        created = row["created_at"] if "created_at" in keys else None
+        return story_sort_datetime(published) or story_sort_datetime(created)
+
+    newest_first = sorted(
+        rows,
+        key=lambda row: (recency(row), int(row["id"] or 0) if "id" in row.keys() else 0),
+        reverse=True,
+    )
+    return sorted(newest_first, key=_default_feed_category_priority)
 
 
 def word_match(text: Any, word: str) -> int:
@@ -104,11 +142,64 @@ def _safe_http_url(value: Any) -> Optional[str]:
     return raw
 
 
+def _headline_entities(headline: Any) -> set:
+    """Extract simple capitalized name tokens/phrases for feed diversity."""
+    stop = {"The", "This", "That", "What", "When", "After", "Before", "How", "Why",
+            "New", "More", "Latest", "Breaking", "India", "Indian", "United", "States", "World"}
+    matches = re.findall(r"\b[A-Z][a-z]{2,}(?:\s+[A-Z][a-z]{2,})*", str(headline or ""))
+    return {name.casefold() for name in matches if name.split()[0] not in stop}
+
+
+def _diversify_feed_rows(rows: list, limit: int) -> list:
+    """Diversity v1: de-cluster named headline entities and cap World in the first five.
+
+    The endpoint fetches limit+20 candidates and then reorders/skips rows in Python.
+    This intentionally accepts a pagination tradeoff: a deferred candidate can appear
+    on a later page because the database offset is applied before this in-memory pass.
+    """
+    candidates = list(rows)
+    non_world_total = sum(
+        str(row["rss_category_slug"] or "") != "world-international" for row in candidates
+    )
+    business_markets_tech_total = sum(
+        _default_feed_category_priority(row) <= 2 for row in candidates
+    )
+    selected = []
+    selected_entities = []
+    world_count = 0
+    india_count = 0
+    for row in candidates:
+        if len(selected) >= limit:
+            break
+        category = str(row["rss_category_slug"] or "")
+        is_world = category == "world-international"
+        is_india = category == "india-national"
+        if len(selected) < 5 and is_world and non_world_total >= 4 and world_count >= 1:
+            continue
+        if len(selected) < 5 and is_india and business_markets_tech_total >= 4 and india_count >= 1:
+            continue
+        entities = _headline_entities(row["headline"])
+        if len(selected) < 10 and entities and any(
+            entities.intersection(previous) for previous in selected_entities[-2:]
+        ):
+            continue
+        selected.append(row)
+        selected_entities.append(entities)
+        if is_world and len(selected) <= 5:
+            world_count += 1
+        if is_india and len(selected) <= 5:
+            india_count += 1
+    return selected
+
+
 def _hydrate_story(row: Any) -> dict:
     story = dict(row)
     for key in ("source_url", "image_url"):
         if key in story:
             story[key] = _safe_http_url(story.get(key))
+    # Apply metadata and unfinished-tail cleanup to stored summaries at read time.
+    if "summary_60" in story:
+        story["summary_60"] = validate_summary_word_count(story.get("summary_60") or "")
     # Detail records may contain scraped full-text. Keep the reader payload bounded.
     if story.get("content") is not None:
         story["content"] = str(story["content"])[:4000]
@@ -239,6 +330,20 @@ async def get_stories(
         # matching stories. Search ranking stays outer by design.
         inner_clauses: list = ["s.id <= ?"]
         inner_params: list = [snapshot_max_id]
+        # Stories without a publishable summary must never reach the reader feed.
+        summary_text_sql = (
+            "trim(replace(replace(replace(replace(replace(replace("
+            "s.summary_60, char(9), ' '), char(10), ' '), char(13), ' '), "
+            "'  ', ' '), '  ', ' '), '  ', ' '))"
+        )
+        summary_words_sql = (
+            f"(length({summary_text_sql}) - "
+            f"length(replace({summary_text_sql}, ' ', '')) + 1)"
+        )
+        inner_clauses.append(
+            "s.summary_60 IS NOT NULL AND trim(s.summary_60) != '' "
+            f"AND {summary_words_sql} >= 40"
+        )
         # Unclassified stories stay stored for later review, not in the reader feed.
         _cat_slugs = [s.strip() for s in (categories or category or "").split(",") if s.strip()] if (categories or category) else []
         if not _cat_slugs or "uncategorized" not in _cat_slugs:
@@ -387,19 +492,38 @@ async def get_stories(
                     "(" + " + ".join(matched_exprs) + ") * 10 + (" + " + ".join(weighted_exprs) + ")"
                 )
 
+        default_newest_feed = not any((
+            category, categories, industry, industries, impact, sources, source_names,
+            source, date_from, date_to, ids, exclude_ids,
+        )) and sort == "newest"
         order_sql = " ORDER BY "
         if relevance_expr:
             order_sql += f"({relevance_expr}) DESC, "
         direction = "ASC" if sort == "oldest" else "DESC"
+        if default_newest_feed and not q:
+            # Exact category/subcategory slugs from rss_taxonomy.py.
+            order_sql += (
+                "CASE "
+                "WHEN rss_subcategory_slug = 'startups' THEN 2 "
+                "WHEN rss_category_slug = 'business-economy' THEN 0 "
+                "WHEN rss_category_slug = 'markets-finance' THEN 1 "
+                "WHEN rss_category_slug = 'technology' THEN 2 "
+                "WHEN rss_category_slug = 'india-national' THEN 3 "
+                "WHEN rss_category_slug = 'world-international' THEN 4 "
+                "ELSE 5 END, "
+            )
         order_sql += (
             f" COALESCE(NULLIF({sort_key_sql('published_at')}, ''), "
             f"{sort_key_sql('created_at')}) {direction}, id {direction} LIMIT ? OFFSET ?"
         )
         query += order_sql
         params.extend(relevance_params)
-        params.extend([limit, offset])
+        candidate_limit = min(500, limit + 20) if default_newest_feed and not q else limit
+        params.extend([candidate_limit, offset])
 
         rows = conn.execute(query, params).fetchall()
+        if default_newest_feed and not q:
+            rows = _diversify_feed_rows(_rank_default_feed_rows(rows), limit)
 
         cat_override = None
         ind_override = None
@@ -415,6 +539,8 @@ async def get_stories(
     stories = []
     for row in rows:
         story = _hydrate_story(row)
+        if not story.get("summary_60"):
+            continue
         if cat_override is not None:
             story["category_name"], story["category_slug"] = cat_override
         if ind_override is not None:

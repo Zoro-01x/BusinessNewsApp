@@ -166,16 +166,67 @@ def fetch_article_text(url, opener=None):
         return ""
 
 
+def clean_summary_text(text):
+    """Remove publisher metadata and incomplete author/source fragments."""
+    value = re.sub(r"\s+", " ", str(text or "")).strip()
+    value = re.sub(r"(?i)\(\s*image\s*:\s*[^)]*\)", " ", value).strip()
+    value = re.sub(
+        r"(?i)^[A-Z][A-Za-z.'’-]*(?:\s+[A-Z][A-Za-z.'’-]*){1,3}\s+\d+\s+min\s+read\b",
+        " ",
+        value,
+    )
+    value = re.sub(
+        r"(?i)\blast updated\s*:?\s*.*?(?=\blisten to this article\b|$)",
+        " ",
+        value,
+    )
+    value = re.sub(r"(?i)\blisten to this article\b", " ", value)
+    value = re.sub(r"(?i)\b\d+\s+min(?:ute)?s?\s+read\b", " ", value)
+    value = re.sub(r"(?i)\bimage\s*:\s*[^.!?]*(?:[.!?]|$)", " ", value)
+    value = re.sub(r"(?i)\bWABetaInfo\b.*?(?:…|\.{3})\s*$", " ", value)
+    markers = ("image:", "min read", "last updated", "listen to this article")
+    sentences = re.split(r"(?<=[.!?])\s+", value)
+    sentences = [
+        sentence for sentence in sentences
+        if not any(marker in sentence.casefold() for marker in markers)
+        and not re.search(r"(?i)\bWABetaInfo\b", sentence)
+    ]
+    cleaned = re.sub(r"\s+", " ", " ".join(sentences)).strip()
+    # An ellipsis marks an unfinished tail, not a sentence ending. Drop that
+    # fragment and retain only the preceding complete sentence(s).
+    if re.search(r"(?:\.{3,}|…+)\s*$", cleaned):
+        cleaned = re.sub(r"(?:\.{3,}|…+)\s*$", "", cleaned).rstrip()
+        last_complete = max(cleaned.rfind("."), cleaned.rfind("!"), cleaned.rfind("?"))
+        cleaned = cleaned[:last_complete + 1] if last_complete >= 0 else ""
+    return cleaned
+
+
 def _word_count(text):
     return len((text or "").strip().split())
+
+
+def _is_quote_led_summary(text):
+    """Reject quoted openings and common quote-fragment leads."""
+    value = re.sub(r"\s+", " ", str(text or "")).strip()
+    if not value:
+        return False
+    if value[0] in {'"', "'", "“", "‘", "„", "‟"}:
+        return True
+    return bool(re.match(
+        r"(?i)^(?:senior\s+management|management|company\s+officials?|executives?|"
+        r"spokespeople|the\s+CEO|the\s+CFO)\s+(?:are|is)\s+responsible\b",
+        value,
+    ))
 
 
 def validate_llm_summary(summary, title=""):
     """Return a valid summary or empty string; never repair invalid model output."""
     if not isinstance(summary, str):
         return ""
-    text = re.sub(r"\s+", " ", summary).strip().strip('"“”')
-    if not text or _word_count(text) < MIN_WORDS or _word_count(text) > MAX_WORDS:
+    text = clean_summary_text(summary).strip('"“”')
+    if _is_quote_led_summary(text):
+        return ""
+    if not text or _word_count(text) < max(40, MIN_WORDS) or _word_count(text) > MAX_WORDS:
         return ""
     if not re.search(r"[.!?][\"'”’)]?$", text):
         return ""

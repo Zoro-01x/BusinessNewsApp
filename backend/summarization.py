@@ -36,6 +36,42 @@ Article:
 Summary:"""
 
 
+def clean_summary_text(text: str) -> str:
+    """Remove article-page chrome and author/byline fragments from summary text."""
+    value = re.sub(r"\s+", " ", str(text or "")).strip()
+    value = re.sub(r"(?i)\(\s*image\s*:\s*[^)]*\)", " ", value).strip()
+    # Common publisher byline/dateline prefix, e.g. "Sweta Kumari New Delhi 7 min read".
+    value = re.sub(
+        r"(?i)^[A-Z][A-Za-z.'’-]*(?:\s+[A-Z][A-Za-z.'’-]*){1,3}\s+\d+\s+min\s+read\b",
+        " ",
+        value,
+    )
+    value = re.sub(
+        r"(?i)\blast updated\s*:?\s*.*?(?=\blisten to this article\b|$)",
+        " ",
+        value,
+    )
+    value = re.sub(r"(?i)\blisten to this article\b", " ", value)
+    value = re.sub(r"(?i)\b\d+\s+min(?:ute)?s?\s+read\b", " ", value)
+    value = re.sub(r"(?i)\bimage\s*:\s*[^.!?]*(?:[.!?]|$)", " ", value)
+    value = re.sub(r"(?i)\bWABetaInfo\b.*?(?:…|\.{3})\s*$", " ", value)
+    markers = ("image:", "min read", "last updated", "listen to this article")
+    sentences = re.split(r"(?<=[.!?])\s+", value)
+    sentences = [
+        sentence for sentence in sentences
+        if not any(marker in sentence.casefold() for marker in markers)
+        and not re.search(r"(?i)\bWABetaInfo\b", sentence)
+    ]
+    cleaned = re.sub(r"\s+", " ", " ".join(sentences)).strip()
+    # An ellipsis marks an unfinished tail, not a sentence ending. Drop that
+    # fragment and retain only the preceding complete sentence(s).
+    if re.search(r"(?:\.{3,}|…+)\s*$", cleaned):
+        cleaned = re.sub(r"(?:\.{3,}|…+)\s*$", "", cleaned).rstrip()
+        last_complete = max(cleaned.rfind("."), cleaned.rfind("!"), cleaned.rfind("?"))
+        cleaned = cleaned[:last_complete + 1] if last_complete >= 0 else ""
+    return cleaned
+
+
 class MockSummarizer:
     """Deterministic extractive summarizer that preserves complete source sentences."""
 
@@ -64,6 +100,20 @@ class MockSummarizer:
     def _is_junk(self, sentence: str) -> bool:
         lowered = sentence.lower()
         return any(marker in lowered for marker in self.JUNK_MARKERS)
+
+    @staticmethod
+    def _is_quote_led(sentence: str) -> bool:
+        """Skip quoted sentence fragments and common attribution-style quote leads."""
+        value = (sentence or "").strip()
+        if not value:
+            return False
+        if value[0] in {'"', "'", "“", "‘", "„", "‟"}:
+            return True
+        return bool(re.match(
+            r"(?i)^(?:senior\s+management|management|company\s+officials?|"
+            r"executives?|spokespeople|the\s+CEO|the\s+CFO)\s+(?:are|is)\s+responsible\b",
+            value,
+        ))
 
     @staticmethod
     def _split_sentences(text: str) -> List[str]:
@@ -96,10 +146,10 @@ class MockSummarizer:
 
     def summarize(self, headline: str, content: str, source_name: str = "") -> str:
         """Select source-order sentences up to 65 words, targeting at least 55."""
-        text = self._clean(content)
+        text = clean_summary_text(self._clean(content))
         sentences = [
             sentence for sentence in self._split_sentences(text)
-            if not self._is_junk(sentence)
+            if not self._is_junk(sentence) and not self._is_quote_led(sentence)
         ]
 
         # A headline repeated verbatim or near-verbatim as the lead is not summary content.
@@ -126,7 +176,8 @@ class MockSummarizer:
                 break
             # Below 45 words, skip an oversized sentence and try shorter later ones.
 
-        return " ".join(selected)
+        summary = clean_summary_text(" ".join(selected))
+        return summary if len(summary.split()) >= 40 else ""
 
     def get_info(self) -> Dict[str, Any]:
         return {
@@ -177,6 +228,9 @@ class LlamaCppSummarizer:
             output = result.stdout.strip()
             if "Summary:" in output:
                 output = output.split("Summary:", 1)[1].strip()
+            output = clean_summary_text(output)
+            if MockSummarizer._is_quote_led(output) or len(output.split()) < 40:
+                return ""
             return output[:600]
         except Exception as exc:
             return f"Summarization error: {exc}"
@@ -261,7 +315,8 @@ def validate_summary_word_count(summary: str, max_words: int = SUMMARY_MAX_WORDS
     The headline is not an input to this function and is never included in
     the count. An unfinished tail is discarded; no punctuation is invented.
     """
-    if not summary:
+    summary = clean_summary_text(summary)
+    if len(summary.split()) < 40:
         return ""
     cap = min(int(max_words), SUMMARY_MAX_WORDS)
     words = summary.split()

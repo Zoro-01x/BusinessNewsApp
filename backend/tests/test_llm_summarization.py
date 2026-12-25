@@ -10,6 +10,7 @@ from llm_summarization import (
     PROVIDERS,
     SummaryRunBudget,
     fetch_article_text,
+    clean_summary_text,
     validate_llm_summary,
     _clean_api_key,
     _safe_provider_error,
@@ -44,6 +45,32 @@ class LlmSummaryTests(unittest.TestCase):
             sleeper=lambda _seconds: None,
         )
         return budget, calls
+
+    def test_business_standard_metadata_fixture_is_cleaned_and_rejected_when_short(self):
+        fixture = (
+            "(Image: Magnific) Sweta Kumari New Delhi 7 min read "
+            "Last Updated : Dec 24 2026 | 4:08 PM IST Listen to This Article "
+            "WhatsApp has started deploying post-quantum cryptography..."
+        )
+        cleaned = clean_summary_text(fixture)
+        for marker in ("Image:", "min read", "Last Updated", "Listen to This Article"):
+            self.assertNotIn(marker.casefold(), cleaned.casefold())
+        self.assertEqual(validate_llm_summary(fixture), "")
+
+    def test_metadata_is_removed_before_valid_llm_summary_validation(self):
+        fixture = (
+            "(Image: Magnific) Sweta Kumari New Delhi 7 min read "
+            "Last Updated : Dec 24 2026 | 4:08 PM IST Listen to This Article "
+            + VALID_60
+        )
+        self.assertEqual(validate_llm_summary(fixture), VALID_60)
+
+    def test_quote_led_summaries_are_rejected(self):
+        from llm_summarization import validate_llm_summary
+        quoted = '"Senior management are responsible for the company\'s latest decision. ' + " ".join(["detail"] * 52) + '."'
+        fragment = "Senior management are responsible for the company\'s latest decision. " + " ".join(["detail"] * 52) + "."
+        self.assertEqual(validate_llm_summary(quoted), "")
+        self.assertEqual(validate_llm_summary(fragment), "")
 
     def test_cloudflare_provider_uses_native_glm_47_flash_fixture_and_account_endpoint(self):
         from llm_summarization import _provider_call
@@ -432,6 +459,12 @@ class LlmSummaryTests(unittest.TestCase):
         self.assertEqual(counts, [63, 63, 63])
         print("LLM_FIXTURE_WORD_COUNTS=" + ",".join(map(str, counts)))
 
+
+    def test_trailing_ellipsis_fragment_is_removed_before_llm_validation(self):
+        from llm_summarization import clean_summary_text
+        raw = VALID_60 + " The pilot concluded his speech...."
+        self.assertEqual(clean_summary_text(raw), VALID_60)
+        self.assertEqual(validate_llm_summary(raw), VALID_60)
 
     def test_provider_key_is_normalized_before_header_use(self):
         seen = []
