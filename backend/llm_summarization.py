@@ -166,6 +166,34 @@ def fetch_article_text(url, opener=None):
         return ""
 
 
+def clean_summary_text(text):
+    """Remove publisher metadata and incomplete author/source fragments."""
+    value = re.sub(r"\s+", " ", str(text or "")).strip()
+    value = re.sub(r"(?i)\(\s*image\s*:\s*[^)]*\)", " ", value)
+    value = re.sub(
+        r"(?i)^[A-Z][A-Za-z.'’-]*(?:\s+[A-Z][A-Za-z.'’-]*){1,3}\s+\d+\s+min\s+read\b",
+        " ",
+        value,
+    )
+    value = re.sub(
+        r"(?i)\blast updated\s*:?\s*.*?(?=\blisten to this article\b|$)",
+        " ",
+        value,
+    )
+    value = re.sub(r"(?i)\blisten to this article\b", " ", value)
+    value = re.sub(r"(?i)\b\d+\s+min(?:ute)?s?\s+read\b", " ", value)
+    value = re.sub(r"(?i)\bimage\s*:\s*[^.!?]*(?:[.!?]|$)", " ", value)
+    value = re.sub(r"(?i)\bWABetaInfo\b.*?(?:…|\.{3})\s*$", " ", value)
+    markers = ("image:", "min read", "last updated", "listen to this article")
+    sentences = re.split(r"(?<=[.!?])\s+", value)
+    sentences = [
+        sentence for sentence in sentences
+        if not any(marker in sentence.casefold() for marker in markers)
+        and not re.search(r"(?i)\bWABetaInfo\b", sentence)
+    ]
+    return re.sub(r"\s+", " ", " ".join(sentences)).strip()
+
+
 def _word_count(text):
     return len((text or "").strip().split())
 
@@ -188,11 +216,10 @@ def validate_llm_summary(summary, title=""):
     """Return a valid summary or empty string; never repair invalid model output."""
     if not isinstance(summary, str):
         return ""
-    raw = re.sub(r"\s+", " ", summary).strip()
-    if _is_quote_led_summary(raw):
+    text = clean_summary_text(summary).strip('"“”')
+    if _is_quote_led_summary(text):
         return ""
-    text = raw.strip('"“”')
-    if not text or _word_count(text) < MIN_WORDS or _word_count(text) > MAX_WORDS:
+    if not text or _word_count(text) < max(40, MIN_WORDS) or _word_count(text) > MAX_WORDS:
         return ""
     if not re.search(r"[.!?][\"'”’)]?$", text):
         return ""
