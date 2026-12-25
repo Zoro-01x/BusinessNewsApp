@@ -39,7 +39,7 @@ Summary:"""
 def clean_summary_text(text: str) -> str:
     """Remove article-page chrome and author/byline fragments from summary text."""
     value = re.sub(r"\s+", " ", str(text or "")).strip()
-    value = re.sub(r"(?i)\(\s*image\s*:\s*[^)]*\)", " ", value)
+    value = re.sub(r"(?i)\(\s*image\s*:\s*[^)]*\)", " ", value).strip()
     # Common publisher byline/dateline prefix, e.g. "Sweta Kumari New Delhi 7 min read".
     value = re.sub(
         r"(?i)^[A-Z][A-Za-z.'’-]*(?:\s+[A-Z][A-Za-z.'’-]*){1,3}\s+\d+\s+min\s+read\b",
