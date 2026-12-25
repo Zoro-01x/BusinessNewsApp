@@ -460,6 +460,12 @@ class LlmSummaryTests(unittest.TestCase):
         print("LLM_FIXTURE_WORD_COUNTS=" + ",".join(map(str, counts)))
 
 
+    def test_trailing_ellipsis_fragment_is_removed_before_llm_validation(self):
+        from llm_summarization import clean_summary_text
+        raw = VALID_60 + " The pilot concluded his speech...."
+        self.assertEqual(clean_summary_text(raw), VALID_60)
+        self.assertEqual(validate_llm_summary(raw), VALID_60)
+
     def test_provider_key_is_normalized_before_header_use(self):
         seen = []
         budget = SummaryRunBudget(
