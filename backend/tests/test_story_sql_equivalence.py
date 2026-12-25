@@ -90,6 +90,7 @@ class StorySqlEquivalenceTests(unittest.TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertTrue(resp.json())
         self.assertTrue(all((row.get("summary_60") or "").strip() for row in resp.json()))
+        self.assertTrue(all(len(row["summary_60"].split()) >= 40 for row in resp.json()))
 
     def test_headline_entity_extraction_and_two_position_spacing(self):
         self.assertIn("trump", _headline_entities("Trump announces a new policy"))
