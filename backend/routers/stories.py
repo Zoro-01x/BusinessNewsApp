@@ -280,7 +280,18 @@ async def get_stories(
         inner_clauses: list = ["s.id <= ?"]
         inner_params: list = [snapshot_max_id]
         # Stories without a publishable summary must never reach the reader feed.
-        inner_clauses.append("s.summary_60 IS NOT NULL AND trim(s.summary_60) != ''")
+        summary_text_sql = (
+            "trim(replace(replace(replace(s.summary_60, char(9), ' '), "
+            "char(10), ' '), char(13), ' '))"
+        )
+        summary_words_sql = (
+            f"(length({summary_text_sql}) - "
+            f"length(replace({summary_text_sql}, ' ', '')) + 1)"
+        )
+        inner_clauses.append(
+            "s.summary_60 IS NOT NULL AND trim(s.summary_60) != '' "
+            f"AND {summary_words_sql} >= 40"
+        )
         # Unclassified stories stay stored for later review, not in the reader feed.
         _cat_slugs = [s.strip() for s in (categories or category or "").split(",") if s.strip()] if (categories or category) else []
         if not _cat_slugs or "uncategorized" not in _cat_slugs:
