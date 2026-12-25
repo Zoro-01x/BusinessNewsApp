@@ -1,0 +1,14 @@
+# BusinessNewsApp — never commit secrets, logs, backups, or generated data
+*.log
+__pycache__/
+*.pyc
+data/businessnews.db
+data/businessnews.db-shm
+data/businessnews.db-wal
+backups/
+.env
+.env.*
+node_modules/
+tools/cdp_debug/node_modules/
+
+.vercel
