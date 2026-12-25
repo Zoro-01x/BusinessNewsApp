@@ -52,7 +52,13 @@ class WorddsTests(unittest.TestCase):
             stories = [
                 (
                     "Central bank (RBI) signals rate pause for lenders",
-                    "The central bank held benchmark borrowing rates steady this quarter.",
+                    (
+                        "Central bank officials kept benchmark borrowing rates unchanged this quarter, "
+                        "signalling that lenders may maintain current loan pricing while they assess inflation "
+                        "and economic activity. The decision affects households, businesses and financial "
+                        "institutions that depend on credit, and markets will watch upcoming policy statements "
+                        "for clues about future rate changes."
+                    ),
                     "https://example.com/rbi-rate-pause",
                     "Example Wire",
                     "2026-12-01 09:00:00",
