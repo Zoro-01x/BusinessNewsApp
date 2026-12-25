@@ -281,8 +281,9 @@ async def get_stories(
         inner_params: list = [snapshot_max_id]
         # Stories without a publishable summary must never reach the reader feed.
         summary_text_sql = (
-            "trim(replace(replace(replace(s.summary_60, char(9), ' '), "
-            "char(10), ' '), char(13), ' '))"
+            "trim(replace(replace(replace(replace(replace(replace("
+            "s.summary_60, char(9), ' '), char(10), ' '), char(13), ' '), "
+            "'  ', ' '), '  ', ' '), '  ', ' '))"
         )
         summary_words_sql = (
             f"(length({summary_text_sql}) - "
