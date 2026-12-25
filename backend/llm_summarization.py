@@ -191,7 +191,14 @@ def clean_summary_text(text):
         if not any(marker in sentence.casefold() for marker in markers)
         and not re.search(r"(?i)\bWABetaInfo\b", sentence)
     ]
-    return re.sub(r"\s+", " ", " ".join(sentences)).strip()
+    cleaned = re.sub(r"\s+", " ", " ".join(sentences)).strip()
+    # An ellipsis marks an unfinished tail, not a sentence ending. Drop that
+    # fragment and retain only the preceding complete sentence(s).
+    if re.search(r"(?:\.{3,}|…+)\s*$", cleaned):
+        cleaned = re.sub(r"(?:\.{3,}|…+)\s*$", "", cleaned).rstrip()
+        last_complete = max(cleaned.rfind("."), cleaned.rfind("!"), cleaned.rfind("?"))
+        cleaned = cleaned[:last_complete + 1] if last_complete >= 0 else ""
+    return cleaned
 
 
 def _word_count(text):
