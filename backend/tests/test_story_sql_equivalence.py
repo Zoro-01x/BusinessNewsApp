@@ -17,8 +17,8 @@ from fastapi.testclient import TestClient  # noqa: E402
 from main import app  # noqa: E402
 from database import DB_PATH  # noqa: E402
 from routers.stories import (
-    _diversify_feed_rows, _headline_entities,
-    sort_key_sql, word_match, word_match_pattern, word_match_sql,
+    _default_feed_category_priority, _diversify_feed_rows, _headline_entities,
+    _rank_default_feed_rows, sort_key_sql, word_match, word_match_pattern, word_match_sql,
 )  # noqa: E402
 
 
@@ -105,6 +105,48 @@ class StorySqlEquivalenceTests(unittest.TestCase):
             "Trump announces policy", "Modi meets industry leaders", "Markets rise after results"
         ])
 
+    def test_default_feed_ranks_older_business_above_fresher_india_greeting(self):
+        rows = [
+            {
+                "id": 1,
+                "headline": "PM Modi extends Christmas greetings, wishes happiness and joy for all",
+                "rss_category_slug": "india-national",
+                "rss_subcategory_slug": "national-politics",
+                "published_at": "2026-12-25 08:30:00",
+                "created_at": "2026-12-25 08:30:00",
+            },
+            {
+                "id": 2,
+                "headline": "Indian manufacturers announce new export orders and business expansion",
+                "rss_category_slug": "business-economy",
+                "rss_subcategory_slug": "economy-gdp",
+                "published_at": "2026-12-25 07:45:00",
+                "created_at": "2026-12-25 07:45:00",
+            },
+        ]
+        ranked = _rank_default_feed_rows(rows)
+        self.assertEqual(ranked[0]["rss_category_slug"], "business-economy")
+        self.assertEqual(ranked[0]["headline"], rows[1]["headline"])
+
+    def test_default_feed_category_priority_uses_taxonomy_slugs(self):
+        slugs = [
+            ("business-economy", "economy-gdp"),
+            ("markets-finance", "stocks"),
+            ("technology", "ai"),
+            ("india-national", "national-politics"),
+            ("world-international", "us"),
+            ("other-category", "other-subcategory"),
+            ("business-economy", "startups"),
+        ]
+        priorities = [
+            _default_feed_category_priority({
+                "rss_category_slug": category,
+                "rss_subcategory_slug": subcategory,
+            })
+            for category, subcategory in slugs
+        ]
+        self.assertEqual(priorities, [0, 1, 2, 3, 4, 5, 2])
+
     def test_world_cap_yields_to_non_world_when_available(self):
         rows = [
             {"headline": f"World report {i}", "rss_category_slug": "world-international"}
@@ -116,6 +158,21 @@ class StorySqlEquivalenceTests(unittest.TestCase):
         selected = _diversify_feed_rows(rows, 5)
         self.assertLessEqual(
             sum(row["rss_category_slug"] == "world-international" for row in selected[:5]), 1
+        )
+        self.assertEqual(len(selected), 5)
+
+    def test_india_cap_yields_to_four_business_markets_tech_candidates(self):
+        rows = [
+            {"headline": "PM Modi shares greetings", "rss_category_slug": "india-national"},
+            {"headline": "Business earnings report one", "rss_category_slug": "business-economy"},
+            {"headline": "Markets report two", "rss_category_slug": "markets-finance"},
+            {"headline": "Technology report three", "rss_category_slug": "technology"},
+            {"headline": "Business report four", "rss_category_slug": "business-economy"},
+            {"headline": "India state report two", "rss_category_slug": "india-national"},
+        ]
+        selected = _diversify_feed_rows(rows, 5)
+        self.assertLessEqual(
+            sum(row["rss_category_slug"] == "india-national" for row in selected[:5]), 1
         )
         self.assertEqual(len(selected), 5)
 
