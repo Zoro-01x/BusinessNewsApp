@@ -47,8 +47,14 @@ def story_sort_datetime(value: Any) -> str:
 
 def _default_feed_category_priority(row: Any) -> int:
     """Business-first default feed rank, using rss_taxonomy.py slugs."""
-    category = str(row["rss_category_slug"] or "")
-    subcategory = str(row["rss_subcategory_slug"] or "")
+    try:
+        category = str(row["rss_category_slug"] or "")
+    except (KeyError, IndexError):
+        category = ""
+    try:
+        subcategory = str(row["rss_subcategory_slug"] or "")
+    except (KeyError, IndexError):
+        subcategory = ""
     if subcategory == "startups":
         return 2
     return {
