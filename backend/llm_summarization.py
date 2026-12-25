@@ -169,7 +169,7 @@ def fetch_article_text(url, opener=None):
 def clean_summary_text(text):
     """Remove publisher metadata and incomplete author/source fragments."""
     value = re.sub(r"\s+", " ", str(text or "")).strip()
-    value = re.sub(r"(?i)\(\s*image\s*:\s*[^)]*\)", " ", value)
+    value = re.sub(r"(?i)\(\s*image\s*:\s*[^)]*\)", " ", value).strip()
     value = re.sub(
         r"(?i)^[A-Z][A-Za-z.'’-]*(?:\s+[A-Z][A-Za-z.'’-]*){1,3}\s+\d+\s+min\s+read\b",
         " ",
