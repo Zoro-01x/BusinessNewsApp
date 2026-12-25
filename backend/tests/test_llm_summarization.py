@@ -10,6 +10,7 @@ from llm_summarization import (
     PROVIDERS,
     SummaryRunBudget,
     fetch_article_text,
+    clean_summary_text,
     validate_llm_summary,
     _clean_api_key,
     _safe_provider_error,
@@ -44,6 +45,25 @@ class LlmSummaryTests(unittest.TestCase):
             sleeper=lambda _seconds: None,
         )
         return budget, calls
+
+    def test_business_standard_metadata_fixture_is_cleaned_and_rejected_when_short(self):
+        fixture = (
+            "(Image: Magnific) Sweta Kumari New Delhi 7 min read "
+            "Last Updated : Dec 24 2026 | 4:08 PM IST Listen to This Article "
+            "WhatsApp has started deploying post-quantum cryptography..."
+        )
+        cleaned = clean_summary_text(fixture)
+        for marker in ("Image:", "min read", "Last Updated", "Listen to This Article"):
+            self.assertNotIn(marker.casefold(), cleaned.casefold())
+        self.assertEqual(validate_llm_summary(fixture), "")
+
+    def test_metadata_is_removed_before_valid_llm_summary_validation(self):
+        fixture = (
+            "(Image: Magnific) Sweta Kumari New Delhi 7 min read "
+            "Last Updated : Dec 24 2026 | 4:08 PM IST Listen to This Article "
+            + VALID_60
+        )
+        self.assertEqual(validate_llm_summary(fixture), VALID_60)
 
     def test_quote_led_summaries_are_rejected(self):
         from llm_summarization import validate_llm_summary
