@@ -8,6 +8,7 @@ from summarization import (
     SUMMARY_MAX_WORDS,
     SUMMARY_MIN_WORDS,
     MockSummarizer,
+    clean_summary_text,
     validate_summary_word_count,
 )
 from ingestion import extract_entry_content
@@ -44,13 +45,10 @@ class SummaryLengthTests(unittest.TestCase):
         self.assertTrue(summary.endswith((".", "!", "?")), summary)
         print(f"LONG_FIXTURE_WORDS={count}")
 
-    def test_short_source_stays_short_and_complete(self):
+    def test_short_source_is_not_a_feed_eligible_summary(self):
         summary = self.summarizer.summarize("Company reports growth", SHORT_SOURCE)
-        count = len(summary.split())
-        self.assertLess(count, 55, summary)
-        print(f"SHORT_FIXTURE_WORDS={count}")
-        self.assertTrue(summary.endswith((".", "!", "?")), summary)
-        self.assertNotEqual(summary, "")
+        self.assertEqual(summary, "")
+        self.assertEqual(validate_summary_word_count(SHORT_SOURCE), "")
 
     def test_no_fake_period_is_appended_to_unfinished_source(self):
         summary = self.summarizer.summarize("A headline", "This source ends without a complete sentence")
@@ -58,6 +56,24 @@ class SummaryLengthTests(unittest.TestCase):
 
     def test_headline_is_never_used_as_fallback(self):
         self.assertEqual(self.summarizer.summarize("Headline only", ""), "")
+
+    def test_publisher_metadata_is_removed_and_short_excerpt_is_rejected(self):
+        fixture = (
+            "(Image: Magnific) Sweta Kumari New Delhi 7 min read "
+            "Last Updated : Dec 24 2026 | 4:08 PM IST Listen to This Article "
+            "WhatsApp has started deploying post-quantum cryptography..."
+        )
+        cleaned = clean_summary_text(fixture)
+        for marker in ("Image:", "min read", "Last Updated", "Listen to This Article"):
+            self.assertNotIn(marker.casefold(), cleaned.casefold())
+        self.assertEqual(validate_summary_word_count(cleaned), "")
+
+    def test_wabetainfo_trailing_ellipsis_fragment_is_removed(self):
+        cleaned = clean_summary_text(
+            "The company announced a major update for users. WABetaInfo reports that..."
+        )
+        self.assertNotIn("WABetaInfo", cleaned)
+        self.assertTrue(cleaned.startswith("The company announced"))
 
     def test_quote_led_sentence_is_skipped_for_next_clean_sentence(self):
         quote = '"Senior management are responsible for the company\'s latest decision."'
@@ -96,7 +112,7 @@ class SummaryLengthTests(unittest.TestCase):
 
     def test_validator_drops_unfinished_tail_without_faking_punctuation(self):
         result = validate_summary_word_count("A complete sentence has enough words. This ending is incomplete")
-        self.assertEqual(result, "A complete sentence has enough words.")
+        self.assertEqual(result, "")
 
     def test_content_encoded_is_preferred_over_description(self):
         full = "<p>Full RSS article body with detailed reporting.</p>"
