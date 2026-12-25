@@ -45,6 +45,13 @@ class LlmSummaryTests(unittest.TestCase):
         )
         return budget, calls
 
+    def test_quote_led_summaries_are_rejected(self):
+        from llm_summarization import validate_llm_summary
+        quoted = '"Senior management are responsible for the company\'s latest decision. ' + " ".join(["detail"] * 52) + '."'
+        fragment = "Senior management are responsible for the company\'s latest decision. " + " ".join(["detail"] * 52) + "."
+        self.assertEqual(validate_llm_summary(quoted), "")
+        self.assertEqual(validate_llm_summary(fragment), "")
+
     def test_cloudflare_provider_uses_native_glm_47_flash_fixture_and_account_endpoint(self):
         from llm_summarization import _provider_call
         fixture_path = Path(__file__).parent / "fixtures" / "cloudflare_glm_4_7_flash_native_response.json"

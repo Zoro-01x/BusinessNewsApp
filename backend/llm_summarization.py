@@ -170,11 +170,28 @@ def _word_count(text):
     return len((text or "").strip().split())
 
 
+def _is_quote_led_summary(text):
+    """Reject quoted openings and common quote-fragment leads."""
+    value = re.sub(r"\s+", " ", str(text or "")).strip()
+    if not value:
+        return False
+    if value[0] in {'"', "'", "“", "‘", "„", "‟"}:
+        return True
+    return bool(re.match(
+        r"(?i)^(?:senior\s+management|management|company\s+officials?|executives?|"
+        r"spokespeople|the\s+CEO|the\s+CFO)\s+(?:are|is)\s+responsible\b",
+        value,
+    ))
+
+
 def validate_llm_summary(summary, title=""):
     """Return a valid summary or empty string; never repair invalid model output."""
     if not isinstance(summary, str):
         return ""
-    text = re.sub(r"\s+", " ", summary).strip().strip('"“”')
+    raw = re.sub(r"\s+", " ", summary).strip()
+    if _is_quote_led_summary(raw):
+        return ""
+    text = raw.strip('"“”')
     if not text or _word_count(text) < MIN_WORDS or _word_count(text) > MAX_WORDS:
         return ""
     if not re.search(r"[.!?][\"'”’)]?$", text):

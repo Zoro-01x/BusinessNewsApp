@@ -16,7 +16,10 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from main import app  # noqa: E402
 from database import DB_PATH  # noqa: E402
-from routers.stories import sort_key_sql, word_match, word_match_pattern, word_match_sql  # noqa: E402
+from routers.stories import (
+    _diversify_feed_rows, _headline_entities,
+    sort_key_sql, word_match, word_match_pattern, word_match_sql,
+)  # noqa: E402
 
 
 def py_sort_key(value):
@@ -82,10 +85,38 @@ class StorySqlEquivalenceTests(unittest.TestCase):
             conn.execute("DELETE FROM t")
         conn.close()
 
-    def test_endpoint_still_returns_stories(self):
+    def test_endpoint_still_returns_stories_with_nonempty_summaries(self):
         resp = self.client.get("/stories?limit=5")
         self.assertEqual(resp.status_code, 200)
         self.assertTrue(resp.json())
+        self.assertTrue(all((row.get("summary_60") or "").strip() for row in resp.json()))
+
+    def test_headline_entity_extraction_and_two_position_spacing(self):
+        self.assertIn("trump", _headline_entities("Trump announces a new policy"))
+        rows = [
+            {"headline": "Trump announces policy", "rss_category_slug": "technology"},
+            {"headline": "Modi meets industry leaders", "rss_category_slug": "india-national"},
+            {"headline": "Markets rise after results", "rss_category_slug": "markets-finance"},
+            {"headline": "Trump faces another challenge", "rss_category_slug": "world-international"},
+        ]
+        selected = _diversify_feed_rows(rows, 4)
+        self.assertEqual([row["headline"] for row in selected], [
+            "Trump announces policy", "Modi meets industry leaders", "Markets rise after results"
+        ])
+
+    def test_world_cap_yields_to_non_world_when_available(self):
+        rows = [
+            {"headline": f"World report {i}", "rss_category_slug": "world-international"}
+            for i in range(3)
+        ] + [
+            {"headline": f"Indian company {i}", "rss_category_slug": "business-economy"}
+            for i in range(4)
+        ]
+        selected = _diversify_feed_rows(rows, 5)
+        self.assertLessEqual(
+            sum(row["rss_category_slug"] == "world-international" for row in selected[:5]), 1
+        )
+        self.assertEqual(len(selected), 5)
 
     def test_search_endpoint_supports_prefix_matching(self):
         exact = self.client.get("/stories?limit=50&q=squarespace").json()

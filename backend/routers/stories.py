@@ -104,6 +104,46 @@ def _safe_http_url(value: Any) -> Optional[str]:
     return raw
 
 
+def _headline_entities(headline: Any) -> set:
+    """Extract simple capitalized name tokens/phrases for feed diversity."""
+    stop = {"The", "This", "That", "What", "When", "After", "Before", "How", "Why",
+            "New", "More", "Latest", "Breaking", "India", "United", "States"}
+    matches = re.findall(r"\b[A-Z][a-z]{2,}(?:\s+[A-Z][a-z]{2,})*", str(headline or ""))
+    return {name.casefold() for name in matches if name.split()[0] not in stop}
+
+
+def _diversify_feed_rows(rows: list, limit: int) -> list:
+    """Diversity v1: de-cluster named headline entities and cap World in the first five.
+
+    The endpoint fetches limit+20 candidates and then reorders/skips rows in Python.
+    This intentionally accepts a pagination tradeoff: a deferred candidate can appear
+    on a later page because the database offset is applied before this in-memory pass.
+    """
+    candidates = list(rows)
+    non_world_total = sum(
+        str(row["rss_category_slug"] or "") != "world-international" for row in candidates
+    )
+    selected = []
+    selected_entities = []
+    world_count = 0
+    for row in candidates:
+        if len(selected) >= limit:
+            break
+        is_world = str(row["rss_category_slug"] or "") == "world-international"
+        if len(selected) < 5 and is_world and non_world_total >= 4 and world_count >= 1:
+            continue
+        entities = _headline_entities(row["headline"])
+        if len(selected) < 10 and entities and any(
+            entities.intersection(previous) for previous in selected_entities[-2:]
+        ):
+            continue
+        selected.append(row)
+        selected_entities.append(entities)
+        if is_world and len(selected) <= 5:
+            world_count += 1
+    return selected
+
+
 def _hydrate_story(row: Any) -> dict:
     story = dict(row)
     for key in ("source_url", "image_url"):
@@ -239,6 +279,8 @@ async def get_stories(
         # matching stories. Search ranking stays outer by design.
         inner_clauses: list = ["s.id <= ?"]
         inner_params: list = [snapshot_max_id]
+        # Stories without a publishable summary must never reach the reader feed.
+        inner_clauses.append("s.summary_60 IS NOT NULL AND trim(s.summary_60) != ''")
         # Unclassified stories stay stored for later review, not in the reader feed.
         _cat_slugs = [s.strip() for s in (categories or category or "").split(",") if s.strip()] if (categories or category) else []
         if not _cat_slugs or "uncategorized" not in _cat_slugs:
@@ -387,19 +429,33 @@ async def get_stories(
                     "(" + " + ".join(matched_exprs) + ") * 10 + (" + " + ".join(weighted_exprs) + ")"
                 )
 
+        default_newest_feed = not category and not categories and sort == "newest"
         order_sql = " ORDER BY "
         if relevance_expr:
             order_sql += f"({relevance_expr}) DESC, "
         direction = "ASC" if sort == "oldest" else "DESC"
+        if default_newest_feed and not q:
+            # Taxonomy slugs are derived from rss_taxonomy.py category names.
+            order_sql += (
+                "CASE rss_category_slug "
+                "WHEN 'india-national' THEN 0 "
+                "WHEN 'business-economy' THEN 1 "
+                "WHEN 'technology' THEN 2 "
+                "WHEN 'markets-finance' THEN 3 "
+                "WHEN 'world-international' THEN 5 ELSE 4 END, "
+            )
         order_sql += (
             f" COALESCE(NULLIF({sort_key_sql('published_at')}, ''), "
             f"{sort_key_sql('created_at')}) {direction}, id {direction} LIMIT ? OFFSET ?"
         )
         query += order_sql
         params.extend(relevance_params)
-        params.extend([limit, offset])
+        candidate_limit = min(500, limit + 20) if default_newest_feed and not q else limit
+        params.extend([candidate_limit, offset])
 
         rows = conn.execute(query, params).fetchall()
+        if default_newest_feed and not q:
+            rows = _diversify_feed_rows(rows, limit)
 
         cat_override = None
         ind_override = None

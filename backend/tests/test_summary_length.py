@@ -59,6 +59,14 @@ class SummaryLengthTests(unittest.TestCase):
     def test_headline_is_never_used_as_fallback(self):
         self.assertEqual(self.summarizer.summarize("Headline only", ""), "")
 
+    def test_quote_led_sentence_is_skipped_for_next_clean_sentence(self):
+        quote = '"Senior management are responsible for the company\'s latest decision."'
+        clean = "Executives announced a major expansion across regional manufacturing facilities this morning."
+        summary = self.summarizer.summarize("Expansion announced", quote + " " + LONG_SOURCE)
+        self.assertFalse(summary.startswith('"'))
+        self.assertNotIn("Senior management are responsible", summary)
+        self.assertTrue(summary.startswith("Company leaders announced") or summary.startswith("Investors welcomed"))
+
     def test_headline_duplicate_is_not_repeated_as_lead(self):
         summary = self.summarizer.summarize(
             "Company reports stronger quarterly revenue",

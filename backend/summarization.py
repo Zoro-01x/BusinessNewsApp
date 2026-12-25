@@ -66,6 +66,20 @@ class MockSummarizer:
         return any(marker in lowered for marker in self.JUNK_MARKERS)
 
     @staticmethod
+    def _is_quote_led(sentence: str) -> bool:
+        """Skip quoted sentence fragments and common attribution-style quote leads."""
+        value = (sentence or "").strip()
+        if not value:
+            return False
+        if value[0] in {'"', "'", "“", "‘", "„", "‟"}:
+            return True
+        return bool(re.match(
+            r"(?i)^(?:senior\s+management|management|company\s+officials?|"
+            r"executives?|spokespeople|the\s+CEO|the\s+CFO)\s+(?:are|is)\s+responsible\b",
+            value,
+        ))
+
+    @staticmethod
     def _split_sentences(text: str) -> List[str]:
         """Return complete sentences only; never promote an unfinished tail."""
         parts = re.split(
@@ -99,7 +113,7 @@ class MockSummarizer:
         text = self._clean(content)
         sentences = [
             sentence for sentence in self._split_sentences(text)
-            if not self._is_junk(sentence)
+            if not self._is_junk(sentence) and not self._is_quote_led(sentence)
         ]
 
         # A headline repeated verbatim or near-verbatim as the lead is not summary content.
@@ -177,6 +191,8 @@ class LlamaCppSummarizer:
             output = result.stdout.strip()
             if "Summary:" in output:
                 output = output.split("Summary:", 1)[1].strip()
+            if MockSummarizer._is_quote_led(output):
+                return ""
             return output[:600]
         except Exception as exc:
             return f"Summarization error: {exc}"
