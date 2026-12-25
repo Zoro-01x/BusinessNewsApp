@@ -68,6 +68,18 @@ class SummaryLengthTests(unittest.TestCase):
             self.assertNotIn(marker.casefold(), cleaned.casefold())
         self.assertEqual(validate_summary_word_count(cleaned), "")
 
+    def test_trailing_ellipsis_tail_is_removed_and_summary_ends_cleanly(self):
+        complete = (
+            "Business leaders announced a major expansion across several regional manufacturing facilities this morning. "
+            "The company expects additional customer orders as demand strengthens across important export markets. "
+            "Management said the new capacity will support suppliers, workers, and local businesses next year. "
+            "Analysts expect the investment to improve production efficiency and strengthen the company's competitive position."
+        )
+        cleaned = clean_summary_text(complete + " The announcement was made in his speech....")
+        self.assertEqual(cleaned, complete)
+        self.assertTrue(cleaned.endswith("."))
+        self.assertNotIn("in his speech", cleaned)
+
     def test_wabetainfo_trailing_ellipsis_fragment_is_removed(self):
         cleaned = clean_summary_text(
             "The company announced a major update for users. WABetaInfo reports that..."
