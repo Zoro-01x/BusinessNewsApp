@@ -2,7 +2,7 @@
    Design tokens: design-system/businessnews-feed/MASTER.md (+ pages/feed.md). */
 
 import { fmtIST } from "./lib/date.mjs";
-import { renderSummaryHtml, closeGlossaryTerms, toggleGlossaryTerm } from "./lib/story-context.mjs";
+import { renderSummaryHtml, renderWhyItMattersHtml, closeGlossaryTerms, toggleGlossaryTerm } from "./lib/story-context.mjs";
 
 const API = localStorage.getItem("bn.api") ||
   ((location.protocol === "http:" || location.protocol === "https:") ? location.origin : "https://business-news-app.vercel.app");
@@ -449,7 +449,7 @@ function cardHTML(s) {
         <div class="card-meta">${meta}</div>
         <h3 class="card-headline"><a href="#story-${esc(s.id)}" data-action="preview">${title}</a></h3>
         ${s.summary_60 ? `<p class="card-excerpt">${renderSummaryHtml(summaryUnderLimit(s.summary_60), s.glossary)}</p>` : ""}
-        ${s.why_it_matters ? `<p class="why-it-matters"><span class="why-label">Why it matters:</span> <span>${esc(s.why_it_matters)}</span></p>` : ""}
+        ${renderWhyItMattersHtml(s.why_it_matters)}
         ${actions}
       </div>
       ${image}
