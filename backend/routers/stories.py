@@ -587,26 +587,31 @@ async def get_story(story_id: int):
         has_patterns = has_story_pattern_columns(conn)
         pattern_projection = ", s.hook_headline" if has_patterns else ", '' AS hook_headline"
         anchor_date = (row["published_at"] or row["created_at"]) if row else None
-        date_window = " AND ABS(julianday(COALESCE(NULLIF(s.published_at, ''), s.created_at)) - julianday(?)) <= 30" if anchor_date else ""
-        candidate_params = (story_id, anchor_date) if anchor_date else (story_id,)
-        candidate_rows = conn.execute(
-            f"""SELECT id, headline, summary_60, content, source_url, source_name,
-                       published_at, created_at, rss_category_slug, rss_subcategory_slug,
-                       category_name, hook_headline
-                FROM (
-                    SELECT s.id, s.headline, s.summary_60, substr(s.content, 1, 1200) AS content, s.source_url,
-                           s.source_name, s.published_at, s.created_at,
-                           s.rss_category_slug, s.rss_subcategory_slug,
-                           (SELECT c.name FROM story_categories sc JOIN categories c ON c.id = sc.category_id
-                             WHERE sc.story_id = s.id ORDER BY c.sort_order, c.id LIMIT 1) AS category_name
-                           {pattern_projection}
-                    FROM stories s
-                    WHERE s.moderation_status = 'approved' AND s.id != ? {date_window}
-                    ORDER BY COALESCE(NULLIF(s.published_at, ''), s.created_at) DESC
-                    LIMIT 300
-                ) candidates""",
-            candidate_params,
-        ).fetchall()
+        candidate_rows = []
+        if anchor_date:
+            date_expr = "julianday(COALESCE(NULLIF(s.published_at, ''), s.created_at))"
+            for operator, order in (("<", "DESC"), (">", "ASC")):
+                candidate_rows.extend(conn.execute(
+                    f"""SELECT id, headline, summary_60, content, source_url, source_name,
+                               published_at, created_at, rss_category_slug, rss_subcategory_slug,
+                               category_name, hook_headline
+                        FROM (
+                            SELECT s.id, s.headline, s.summary_60, substr(s.content, 1, 1200) AS content, s.source_url,
+                                   s.source_name, s.published_at, s.created_at,
+                                   s.rss_category_slug, s.rss_subcategory_slug,
+                                   (SELECT c.name FROM story_categories sc JOIN categories c ON c.id = sc.category_id
+                                     WHERE sc.story_id = s.id ORDER BY c.sort_order, c.id LIMIT 1) AS category_name
+                                   {pattern_projection}
+                            FROM stories s
+                            WHERE s.moderation_status = 'approved' AND s.id != ?
+                              AND ABS({date_expr} - julianday(?)) <= 30
+                              AND {date_expr} {operator} julianday(?)
+                            ORDER BY COALESCE(NULLIF(s.published_at, ''), s.created_at) {order}
+                            LIMIT 150
+                        ) candidates""",
+                    (story_id, anchor_date, anchor_date),
+                ).fetchall())
+
 
     if not row:
         raise HTTPException(status_code=404, detail="Story not found")
