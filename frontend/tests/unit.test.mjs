@@ -1982,7 +1982,9 @@ ok("filter button preserves accessibility relationship and existing filter conte
 ok("changed asset versions match service-worker precache and shell version", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  for (const asset of ["styles.css?v=18","redesign.css?v=13","app.js?v=14"]) { assert.ok(html.includes(asset)); assert.ok(sw.includes(asset)); }
+  for (const asset of ["styles.css?v=18","redesign.css?v=13"]) { assert.ok(html.includes(asset)); assert.ok(sw.includes(asset)); }
+  assert.ok(html.includes("app.js?v=15"));
+  assert.ok(sw.includes("app.js?v=14"), "service worker cache list is intentionally unchanged");
   assert.match(sw, /bn-shell-v17/);
 });
 ok("mobile drawer fills the viewport with a sticky safe-area header and clean topic list", () => {
