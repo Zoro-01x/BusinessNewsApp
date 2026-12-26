@@ -23,7 +23,17 @@ def _clean_optional(value, limit=280):
     return value[:limit] or None
 
 
-def parse_pattern_output(raw, title, summary_validator):
+def _source_supports(field_value, source_text):
+    """Conservatively keep a gain/loss only when its key terms appear in source text."""
+    field_terms = _tokens(field_value)
+    source_terms = _tokens(source_text)
+    if len(field_terms) < 2:
+        return False
+    overlap = len(field_terms & source_terms)
+    return overlap >= 2 and overlap / len(field_terms) >= 0.5
+
+
+def parse_pattern_output(raw, title, summary_validator, source_text=""):
     """Validate one structured LLM response; invalid pattern data degrades to a plain card."""
     payload = raw if isinstance(raw, dict) else None
     if payload is None and isinstance(raw, str):
@@ -53,14 +63,17 @@ def parse_pattern_output(raw, title, summary_validator):
             or (directional_claim and not summary_has_decline)
             or (upward_claim and not summary_has_increase)):
         return summary, plain_pattern_metadata()
-    gains, loses = _clean_optional(payload.get("gains")), _clean_optional(payload.get("loses"))
+    sides_declared = bool(payload.get("source_sides_present"))
+    raw_gains, raw_loses = _clean_optional(payload.get("gains")), _clean_optional(payload.get("loses"))
+    gains = raw_gains if sides_declared and raw_gains and _source_supports(raw_gains, source_text) else None
+    loses = raw_loses if sides_declared and raw_loses and _source_supports(raw_loses, source_text) else None
     return summary, {
         "pattern": pattern, "hook_headline": hook,
         "what": _clean_optional(payload.get("what")),
         "why": _clean_optional(payload.get("why")),
         "gains": gains, "loses": loses,
         "what_next": _clean_optional(payload.get("what_next")),
-        "source_sides_present": bool(payload.get("source_sides_present")) and bool(gains or loses),
+        "source_sides_present": bool(gains or loses),
     }
 
 
