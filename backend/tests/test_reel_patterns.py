@@ -1,0 +1,128 @@
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from reel_patterns import (
+    build_relevant_news,
+    diversify_pattern_order,
+    parse_pattern_output,
+    score_relevant_link,
+)
+
+
+VALID_60 = " ".join(["word"] * 60)
+
+
+def validate_summary(value, _title):
+    return value if isinstance(value, str) and len(value.split()) == 60 else ""
+
+
+class ReelPatternTests(unittest.TestCase):
+    def test_valid_structured_pattern_keeps_hook_and_source_fields(self):
+        payload = {
+            "pattern": "your_money",
+            "hook_headline": "Your mortgage payment could jump by $1,066",
+            "summary_60": VALID_60,
+            "what": "A fixed-rate mortgage resets to a higher payment.",
+            "why": "The original fixed period is ending.",
+            "gains": None,
+            "loses": "Borrowers whose payments reset higher.",
+            "what_next": "The lender will issue the revised payment schedule.",
+            "source_sides_present": True,
+        }
+        summary, metadata = parse_pattern_output(payload, "Mortgage reset", validate_summary)
+        self.assertEqual(summary, VALID_60)
+        self.assertEqual(metadata["pattern"], "your_money")
+        self.assertEqual(metadata["hook_headline"], payload["hook_headline"])
+        self.assertIsNone(metadata["gains"])
+        self.assertEqual(metadata["loses"], payload["loses"])
+        self.assertTrue(metadata["source_sides_present"])
+
+    def test_jargon_hook_degrades_to_original_headline_plain_update(self):
+        payload = {
+            "pattern": "what_next", "hook_headline": "MPC may change your loan rate",
+            "summary_60": VALID_60, "source_sides_present": False,
+        }
+        _, metadata = parse_pattern_output(payload, "RBI decision", validate_summary)
+        self.assertEqual(metadata["pattern"], "plain_update")
+        self.assertEqual(metadata["hook_headline"], "")
+
+    def test_plain_update_is_not_forced_into_a_pattern(self):
+        payload = {
+            "pattern": "plain_update", "hook_headline": "",
+            "summary_60": VALID_60, "gains": None, "loses": None,
+            "source_sides_present": False,
+        }
+        _, metadata = parse_pattern_output(payload, "Demographic report", validate_summary)
+        self.assertEqual(metadata["pattern"], "plain_update")
+        self.assertFalse(metadata["source_sides_present"])
+
+    def test_invalid_summary_and_generic_copy_are_rejected(self):
+        self.assertIsNone(parse_pattern_output({"pattern":"number_shock","hook_headline":"A big number","summary_60":"too short"}, "Title", validate_summary))
+        generic = " ".join(["investors", "will", "watch", "closely"] + ["word"] * 56)
+        self.assertIsNone(parse_pattern_output({"pattern":"number_shock","hook_headline":"A real number changes the story","summary_60":generic}, "Title", validate_summary))
+
+    def test_gold_price_story_is_upstream_context_for_later_rbi_relief_story(self):
+        relief_story = {
+            "id": 23905,
+            "headline": "RBI seeks relief for gold-loan NBFCs amid falling prices",
+            "summary_60": "Falling gold prices are putting pressure on lenders and collateral values.",
+            "content": "Lenders seek relaxation amid a gold price correction and rising collateral pressure.",
+            "rss_category_slug": "markets-finance",
+            "rss_subcategory_slug": "banking",
+            "published_at": "2026-12-25 13:25:00",
+        }
+        price_story = {
+            "id": 23891,
+            "headline": "Gold price fall raises risks for lenders with gold-loan exposure",
+            "summary_60": "Gold prices fell 25%, raising collateral risk for lenders.",
+            "content": "Falling gold prices raise risks for gold-loan NBFCs and other lenders.",
+            "rss_category_slug": "markets-finance",
+            "rss_subcategory_slug": "banking",
+            "published_at": "2026-12-25 12:33:00",
+        }
+        link = score_relevant_link(relief_story, price_story)
+        self.assertEqual(link["direction"], "upstream")
+        self.assertGreaterEqual(link["score"], 0.62)
+        reverse = score_relevant_link(price_story, relief_story)
+        self.assertEqual(reverse["direction"], "downstream")
+        result = build_relevant_news(relief_story, [price_story])
+        self.assertEqual([item["id"] for item in result["upstream"]], [23891])
+        self.assertEqual(result["downstream"], [])
+
+    def test_unrelated_story_is_not_linked(self):
+        current = {
+            "id": 1, "headline": "Gold loan lenders seek RBI relief amid price pressure",
+            "summary_60": "Falling gold prices are raising collateral risks.",
+            "content": "Lenders seek relief after gold prices fall.",
+            "rss_category_slug": "markets-finance", "rss_subcategory_slug": "banking",
+            "published_at": "2026-12-25 13:25:00",
+        }
+        unrelated = {
+            "id": 2, "headline": "NFL referees keep day jobs despite high salaries",
+            "summary_60": "Officials balance sports work and other careers.",
+            "content": "The league discussed referee pay and schedules.",
+            "rss_category_slug": "world-international", "rss_subcategory_slug": "sports",
+            "published_at": "2026-12-26 10:00:00",
+        }
+        self.assertIsNone(score_relevant_link(current, unrelated))
+
+    def test_pattern_mixing_keeps_category_priority_blocks(self):
+        rows = [
+            {"id":1,"rss_category_slug":"business-economy","pattern":"your_money"},
+            {"id":2,"rss_category_slug":"business-economy","pattern":"your_money"},
+            {"id":3,"rss_category_slug":"business-economy","pattern":"your_money"},
+            {"id":4,"rss_category_slug":"business-economy","pattern":"number_shock"},
+            {"id":5,"rss_category_slug":"markets-finance","pattern":"number_shock"},
+            {"id":6,"rss_category_slug":"markets-finance","pattern":"what_next"},
+        ]
+        mixed = diversify_pattern_order(rows)
+        self.assertEqual([r["rss_category_slug"] for r in mixed],
+                         [r["rss_category_slug"] for r in rows])
+        patterns = [r["pattern"] for r in mixed[:4]]
+        self.assertNotEqual(patterns[:3], ["your_money"] * 3)
+
+
+if __name__ == "__main__":
+    unittest.main()
