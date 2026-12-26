@@ -7,8 +7,8 @@ const SHELL_ASSETS = [
   "/app",
   "/",
   "/assets/styles.css?v=18",
-  "/assets/redesign.css?v=13",
-  "/assets/app.js?v=14",
+  "/assets/redesign.css?v=14",
+  "/assets/app.js?v=15",
   "/assets/manifest.webmanifest",
   "/assets/icon.svg",
 ];
