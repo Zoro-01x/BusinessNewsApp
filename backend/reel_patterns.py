@@ -125,13 +125,10 @@ def score_relevant_link(current, candidate):
     candidate_body = " ".join(_text(candidate,k) for k in ("summary_60","content")).casefold()
     explicit_entities = {entity for entity in shared_entities if entity in current_body and entity in candidate_body}
     same_subcategory = bool(_text(current,"rss_subcategory_slug") and _text(current,"rss_subcategory_slug") == _text(candidate,"rss_subcategory_slug"))
-    same_category = bool(_text(current,"rss_category_slug") and _text(current,"rss_category_slug") == _text(candidate,"rss_category_slug"))
     if explicit_entities:
         score, evidence = 0.90, "shared named entity explicitly present in both article bodies/summaries"
     elif same_subcategory and len(shared_terms) >= 3:
         score, evidence = 0.68, "same subcategory plus explicit source-text keyword overlap"
-    elif same_category and len(shared_terms) >= 4:
-        score, evidence = 0.62, "same category plus four or more source-text keywords"
     else:
         return None
     direction = _direction(current, candidate)
