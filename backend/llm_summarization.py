@@ -19,6 +19,8 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 
 import requests
 
+from reel_patterns import parse_pattern_output, plain_pattern_metadata
+
 MIN_WORDS = 55
 MAX_WORDS = 65
 MAX_INPUT_WORDS = 300
@@ -42,12 +44,27 @@ ARTICLE_FETCH_TIMEOUT_SECONDS = 6
 # The task instruction is deliberately explicit; the title is a separate
 # context field and never included in the counted output.
 SYSTEM_PROMPT = (
-    "Write one neutral, factual news summary of exactly 60 words in exactly "
-    "four complete sentences. Explain what happened, who is affected, and why "
-    "it matters. Use only facts stated in the source; never invent figures, "
-    "causes, forecasts, or details. Do not repeat or include the title. Count "
-    "the words in your draft before responding and revise until it is exactly "
-    "60 words. Output only the summary, with no heading or word count."
+    "You are Wordds' factual news editor. Classify the source into at most one pattern: "
+    "your_money (EMI, tax, price, salary), gain_vs_lose (policy, budget, regulation with "
+    "explicit winners and losers), hidden_reason (surprising company action and its stated "
+    "reason), big_vs_small (startup versus giant or clear scale contrast), number_shock "
+    "(material profit, loss, funding or users), what_next (pending merger, court, decision or "
+    "review), mistake_fall (scam, shutdown, failure or removal), secret_winner (news about A "
+    "where source identifies B as beneficiary). If none fits honestly, use plain_update and "
+    "empty hook_headline. Common spine: Hook -> Information Gap -> Payoff -> Next Loop; "
+    "internal order changes by pattern. Return one JSON object only with keys pattern, "
+    "hook_headline, summary_60, what, why, gains, loses, what_next, source_sides_present. "
+    "summary_60 must be exactly 60 words in four complete sentences, excluding headline. "
+    "Use only source facts. Line 1 opens the loop; answer hook by line 3-4; last line says "
+    "what happens next only when supported. Hook is consequence-first, spoken language, "
+    "one idea, max 18 words. Personal cues (your money, job, EMI) first only when true. "
+    "No jargon in hook (MPC, YoY, PLI, bps, GDP, NBFC, NPA, LTV, GCC etc.); explain inside "
+    "summary. No fake shock, 'you won't believe', or hidden answer. gains and loses must be "
+    "null unless each claim is explicitly supported by the source. what, why, gains, loses, "
+    "what_next may be null. source_sides_present is true only when source supports at least "
+    "one gain or loss. Ban generic lines: investors will watch closely, remains to be seen, "
+    "only time will tell, significant development. Hook promise must equal summary payoff; "
+    "if not, use plain_update and empty hook_headline."
 )
 
 PROVIDERS = (
@@ -363,7 +380,7 @@ def _openai_call(provider, key, title, article, correction, timeout):
                 {"role": "user", "content": prompt},
             ],
             "temperature": 0.1,
-            "max_tokens": 180,
+            "max_tokens": 500,
             "stream": False,
         },
         timeout=timeout,
@@ -664,6 +681,7 @@ class SummaryRunBudget:
             "model_name": self.extractive.model_name,
             "model_version": self.extractive.model_version,
             "provider": "extractive",
+            **plain_pattern_metadata(),
         }
 
     def _cluster_match(self, title):
@@ -729,7 +747,12 @@ class SummaryRunBudget:
                 timeout = min(timeout_cap, max(0.1, remaining))
                 correction, call_title, call_article = "", title, compressed_article
                 if attempt:
-                    previous_count = _word_count(previous_output)
+                    previous_candidate = previous_output
+                    try:
+                        previous_candidate = json.loads(previous_output).get("summary_60", previous_output)
+                    except (ValueError, TypeError, AttributeError):
+                        pass
+                    previous_count = _word_count(previous_candidate)
                     if previous_count < 60:
                         adjustment = f"add exactly {60 - previous_count} words"
                     elif previous_count > 60:
@@ -739,10 +762,10 @@ class SummaryRunBudget:
                     correction = (
                         "RETRY_ONLY: The previous summary was "
                         f"{previous_count} words. To reach exactly 60 words, {adjustment}. "
-                        f"Failed summary: {previous_output}\n"
-                        "Write exactly four complete sentences. Count the words before output "
-                        "and revise until the count is exactly 60. Preserve the facts and "
-                        "meaning. Output only the corrected summary."
+                        f"Failed summary: {previous_candidate}\n"
+                        "Return the complete required JSON object again. Write exactly four "
+                        "complete sentences in summary_60. Count only summary_60 words before "
+                        "output and revise until it is exactly 60. Preserve the facts and meaning."
                     )
                     call_title, call_article = "", ""
                     self.llm_retry += 1
@@ -772,15 +795,22 @@ class SummaryRunBudget:
                     break
                 finally:
                     self.provider_elapsed_ms += int((self.clock() - call_started) * 1000)
-                valid = validate_llm_summary(output, title)
-                if valid:
+                parsed = parse_pattern_output(output, title, validate_llm_summary)
+                if parsed:
+                    valid, pattern_metadata = parsed
                     self.llm_ok += 1
                     self.provider_ok[provider["name"]] = self.provider_ok.get(provider["name"], 0) + 1
-                    metadata = {"model_name": provider["model"], "model_version": provider["name"], "provider": provider["name"]}
+                    metadata = {"model_name": provider["model"], "model_version": provider["name"],
+                                "provider": provider["name"], **pattern_metadata}
                     self._remember_cluster(title, valid, metadata)
                     return valid, metadata
                 failed_output = output if isinstance(output, str) else str(output or "")
-                failed_word_count = _word_count(failed_output)
+                failed_candidate = failed_output
+                try:
+                    failed_candidate = json.loads(failed_output).get("summary_60", failed_output)
+                except (ValueError, TypeError, AttributeError):
+                    pass
+                failed_word_count = _word_count(failed_candidate)
                 if failed_word_count < MIN_WORDS:
                     word_count_bucket = "under_55"
                 elif failed_word_count > MAX_WORDS:
