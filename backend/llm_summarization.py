@@ -795,7 +795,7 @@ class SummaryRunBudget:
                     break
                 finally:
                     self.provider_elapsed_ms += int((self.clock() - call_started) * 1000)
-                parsed = parse_pattern_output(output, title, validate_llm_summary)
+                parsed = parse_pattern_output(output, title, validate_llm_summary, source_text=article)
                 if parsed:
                     valid, pattern_metadata = parsed
                     self.llm_ok += 1
