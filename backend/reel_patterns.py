@@ -85,7 +85,9 @@ def _text(story, key):
 
 
 def _tokens(value):
-    return {t for t in re.findall(r"[a-z][a-z0-9]{2,}", str(value or "").casefold()) if t not in STOPWORDS}
+    raw = re.findall(r"[a-z][a-z0-9]{2,}", str(value or "").casefold())
+    normalized = {token[:-1] if token.endswith("s") and len(token) > 4 and not token.endswith("ss") else token for token in raw}
+    return {token for token in normalized if token not in STOPWORDS}
 
 
 def _title_entities(value):
