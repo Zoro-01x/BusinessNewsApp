@@ -250,7 +250,7 @@ def check_1_new_ingest(server):
         assert row["image_url"] or row["image_source"] == "none", dict(row)
         assert row["image_fetched_at"], dict(row)
         assert row["summary_60"].strip() and len(row["summary_60"].split()) <= 60, dict(row)
-        assert row["why_it_matters"] == "", dict(row)
+        assert row["why_it_matters"] is None, dict(row)
         assert row["content"] == "", "full text must not block or pollute ingest"
         assert category_slug(row["id"]) == expected_categories[row["headline"]], dict(row)
 
