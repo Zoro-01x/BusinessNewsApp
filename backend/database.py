@@ -166,7 +166,12 @@ def _apply_migrations(conn: sqlite3.Connection) -> None:
 def has_story_pattern_columns(conn) -> bool:
     """Return whether all additive story-pattern columns are present."""
     required = {"pattern","hook_headline","what","why","gains","loses","what_next","source_sides_present"}
-    return required.issubset(_table_columns(conn, "stories"))
+    try:
+        columns = _table_columns(conn, "stories")
+    except (KeyError, IndexError, TypeError, AttributeError):
+        # Lightweight test doubles and legacy adapters may not expose PRAGMA rows.
+        return False
+    return required.issubset(columns)
 
 
 def ensure_story_pattern_columns() -> None:
