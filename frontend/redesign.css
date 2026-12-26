@@ -1052,7 +1052,7 @@ body {
 .relevant-item-reason { display: block; margin-top: 5px; color: var(--ink-secondary); font-size: 13px; line-height: 1.5; }
 .relevant-item-meta { display: flex; gap: 9px; margin-top: 7px; color: var(--ink-tertiary); font-size: 11px; }
 .relevant-item:hover .relevant-item-title { color: var(--brand-strong); }
-@media (max-width: 767px) {
+@media screen and (max-width: 767px) {
   .story-detail-view { padding-bottom: 20px; }
   .story-detail-title { font-size: clamp(30px, 9vw, 40px); }
   .story-detail-summary { font-size: 17px; }
