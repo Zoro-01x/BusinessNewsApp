@@ -15,7 +15,7 @@ from routers import debug
 
 class RecentDebugEndpointTests(unittest.TestCase):
     def setUp(self):
-        self.conn = sqlite3.connect(":memory:")
+        self.conn = sqlite3.connect(":memory:", check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("CREATE TABLE categories (id INTEGER PRIMARY KEY, name TEXT)")
         self.conn.execute(
@@ -59,6 +59,10 @@ class RecentDebugEndpointTests(unittest.TestCase):
             return self.client.get("/api/debug/recent" + query)
 
     def test_limit_clamps_invalid_and_out_of_range_values(self):
+        self.assertEqual(debug._normalise_limit("999"), 50)
+        self.assertEqual(debug._normalise_limit("0"), 1)
+        self.assertEqual(debug._normalise_limit("-7"), 1)
+        self.assertEqual(debug._normalise_limit("invalid"), 20)
         self.assertEqual(len(self.get("?limit=999").json()["stories"]), 2)
         self.assertEqual(self.get("?limit=0").status_code, 200)
         invalid = self.get("?limit=invalid").json()
