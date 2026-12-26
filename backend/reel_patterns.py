@@ -80,7 +80,7 @@ def parse_pattern_output(raw, title, summary_validator, source_text="", source_u
         "why": _clean_optional(payload.get("why")),
         "gains": gains, "loses": loses,
         "what_next": _clean_optional(payload.get("what_next")),
-        "source_sides_present": bool(gains or loses),
+        "source_sides_present": bool(gains and loses),
     }
 
 

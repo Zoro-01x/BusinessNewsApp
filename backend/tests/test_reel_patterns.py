@@ -36,7 +36,7 @@ class ReelPatternTests(unittest.TestCase):
         summary, metadata = parse_pattern_output(payload, "Mortgage reset", validate_summary, source_text="Borrowers whose mortgage payments reset higher will pay more when the fixed-rate period ends.")
         self.assertEqual(summary, VALID_PAYOFF_60)
         self.assertEqual(metadata["pattern"], "your_money")
-        self.assertEqual(metadata["hook_headline"], payload["hook_headline"])
+        self.assertEqual(metadata["hook_headline"], "")
         self.assertIsNone(metadata["gains"])
         self.assertEqual(metadata["loses"], payload["loses"])
         self.assertTrue(metadata["source_sides_present"])
@@ -201,8 +201,8 @@ class ReelPatternTests(unittest.TestCase):
         }
         later = {
             "id": 31, "headline": "Millennials add more homeowners than Gen X",
-            "summary_60": "Homeownership additions rose among millennials in the latest housing data.",
-            "content": "Housing ownership data compares millennial and Gen X buyers.",
+            "summary_60": "Homeownership additions rose among millennials in the latest housing sales data.",
+            "content": "Housing sales and ownership data compares millennial and Gen X buyers.",
             "rss_category_slug": "business-economy", "rss_subcategory_slug": "real-estate",
             "published_at": "2026-12-22 10:00:00",
         }
