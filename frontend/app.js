@@ -2,6 +2,7 @@
    Design tokens: design-system/businessnews-feed/MASTER.md (+ pages/feed.md). */
 
 import { fmtIST } from "./lib/date.mjs";
+import { renderSummaryHtml, closeGlossaryTerms, toggleGlossaryTerm } from "./lib/story-context.mjs";
 
 const API = localStorage.getItem("bn.api") ||
   ((location.protocol === "http:" || location.protocol === "https:") ? location.origin : "https://business-news-app.vercel.app");
@@ -411,13 +412,10 @@ function renderInner() {
   if (state.done) el.feedEnd.textContent = "You're up to date.";
 }
 
-function summaryUnderLimit(value, maxWords = 59) {
-  const words = String(value || "").trim().split(/\s+/).filter(Boolean);
-  if (words.length <= maxWords) return words.join(" ");
-  const limited = words.slice(0, maxWords);
-  let sentenceEnd = -1;
-  limited.forEach((word, index) => { if (/[.!?][”"')\]]?$/.test(word)) sentenceEnd = index; });
-  return (sentenceEnd >= 0 ? limited.slice(0, sentenceEnd + 1) : limited).join(" ").replace(/[,;\s]+$/, "") + "…";
+function summaryUnderLimit(value) {
+  // The backend already enforces the 55–65 word summary range. Never cut a
+  // complete summary into an ellipsis tail in the reader.
+  return String(value || "").trim().replace(/\s+/g, " ");
 }
 function storyPermalink(story) {
   const url = new URL(location.pathname, location.origin);
@@ -450,7 +448,8 @@ function cardHTML(s) {
       <div class="card-body">
         <div class="card-meta">${meta}</div>
         <h3 class="card-headline"><a href="#story-${esc(s.id)}" data-action="preview">${title}</a></h3>
-        ${s.summary_60 ? `<p class="card-excerpt">${esc(summaryUnderLimit(s.summary_60))}</p>` : ""}
+        ${s.summary_60 ? `<p class="card-excerpt">${renderSummaryHtml(summaryUnderLimit(s.summary_60), s.glossary)}</p>` : ""}
+        ${s.why_it_matters ? `<p class="why-it-matters"><span class="why-label">Why it matters:</span> <span>${esc(s.why_it_matters)}</span></p>` : ""}
         ${actions}
       </div>
       ${image}
@@ -560,13 +559,15 @@ async function openPreview(id) {
   state.read.add(String(s.id)); saveSet("bn.read", state.read);
   el.previewMeta.textContent = [s.source_name, relativeTime(s.published_at || s.created_at)].filter(Boolean).join(" · ");
   el.previewTitle.textContent = s.headline || "Untitled";
-  el.previewSummary.textContent = summaryUnderLimit(s.summary_60 || "Summary unavailable.", 59);
+  el.previewSummary.innerHTML = renderSummaryHtml(summaryUnderLimit(s.summary_60 || "Summary unavailable."), s.glossary);
   el.previewOpen.href = s.source_url || "#";
   el.previewOpen.textContent = "Read the full article on " + (s.source_name || "the publisher") + " ↗";
   el.previewSave.setAttribute("aria-pressed", state.saved.has(String(s.id)) ? "true" : "false");
   el.previewSave.classList.toggle("is-saved", state.saved.has(String(s.id)));
   el.previewSave.textContent = state.saved.has(String(s.id)) ? "✓ Saved to reading list" : "＋ Save to reading list";
-  el.previewWhy.hidden = true; el.previewBody.hidden = true; el.previewImage.hidden = true;
+  el.previewWhy.hidden = !s.why_it_matters;
+  el.previewWhyText.textContent = s.why_it_matters || "";
+  el.previewBody.hidden = true; el.previewImage.hidden = true;
   el.previewFeedback.hidden = true; el.previewFeedback.textContent = "";
   renderPreviewNotes(s.id);
   if (s.image_url) {
@@ -937,6 +938,13 @@ el.feed.addEventListener("keydown", (e) => {
   openPreview(card.dataset.id);
 });
 el.feed.addEventListener("click", (e) => {
+  const glossaryTerm = e.target.closest(".glossary-term");
+  if (glossaryTerm) {
+    e.preventDefault();
+    toggleGlossaryTerm(glossaryTerm, document);
+    return;
+  }
+  closeGlossaryTerms(document);
   if (e.target.closest('[data-action="retry-more"]')) { fetchStories(false); return; }
   if (e.target.closest('[data-action="retry"]')) { fetchStories(true); return; }
   if (e.target.closest('[data-action="clear"]')) { el.filtersClear.click(); return; }
@@ -949,6 +957,22 @@ el.feed.addEventListener("click", (e) => {
   if (act === "preview") { e.preventDefault(); openPreview(id); }
   else if (act === "save") toggleSave(id);
   else if (act === "share") { const s = findStory(id); if (s) shareStories([s]); }
+});
+
+el.previewSummary.addEventListener("click", (event) => {
+  const glossaryTerm = event.target.closest(".glossary-term");
+  if (glossaryTerm) {
+    event.preventDefault();
+    toggleGlossaryTerm(glossaryTerm, document);
+  } else {
+    closeGlossaryTerms(document);
+  }
+});
+document.addEventListener("pointerdown", (event) => {
+  if (!event.target.closest(".glossary-term")) closeGlossaryTerms(document);
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") closeGlossaryTerms(document);
 });
 
 el.topicList.addEventListener("click", (event) => {
