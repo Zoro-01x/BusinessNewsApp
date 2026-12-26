@@ -580,7 +580,7 @@ function renderStoryDetail(story, restoreScroll = null) {
     return `
     <a class="relevant-item" href="?story=${encodeURIComponent(item.id)}" data-detail-story-id="${esc(item.id)}" data-group="${group}" data-position="${index + 1}">
       <span class="relevant-item-title">${esc(item.hook_headline || item.headline)}</span>
-      <span class="relevant-item-reason">${esc(item.curiosity_reason || "")}</span>
+      <span class="relevant-item-type">${item.link_type === "causal" ? "Causal link" : "Topic link"}</span><span class="relevant-item-reason">${esc(item.curiosity_reason || "")}</span>
       <span class="relevant-item-meta">${esc(relativeTime(item.published_at))}${category ? `<span>${esc(category)}</span>` : ""}</span>
     </a>`;
   };

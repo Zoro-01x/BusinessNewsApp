@@ -8,6 +8,7 @@ from reel_patterns import (
     diversify_pattern_order,
     parse_pattern_output,
     score_relevant_link,
+    _is_clickworthy_hook,
 )
 
 
@@ -171,6 +172,46 @@ class ReelPatternTests(unittest.TestCase):
             "published_at": "2026-12-26 12:00:00",
         }
         self.assertIsNone(score_relevant_link(current, candidate))
+
+
+    def test_hook_bar_rejects_plain_restating_and_generic_heres_why(self):
+        self.assertFalse(_is_clickworthy_hook(
+            "Housing sales fell 8% across nine cities",
+            "Housing sales fall 8% to 103,000 units across 9 cities",
+            "Housing sales fell 8% as supply changed.",
+        ))
+        self.assertFalse(_is_clickworthy_hook(
+            "Glean hiring plans — here's why",
+            "Glean now plans hiring one month at a time",
+            "Glean changed its hiring plan.",
+        ))
+        self.assertTrue(_is_clickworthy_hook(
+            "Your mortgage payment could jump by $1,066",
+            "Adjustable-rate mortgages return as payments may jump",
+            "Borrowers could see a $1,066 jump in monthly mortgage payments.",
+        ))
+
+    def test_topic_link_uses_time_direction_without_causal_claim(self):
+        earlier = {
+            "id": 30, "headline": "Housing sales slow as new supply falls",
+            "summary_60": "Home sales in major cities fell as developers delayed housing launches.",
+            "content": "Residential housing inventory and launches declined across several cities.",
+            "rss_category_slug": "business-economy", "rss_subcategory_slug": "real-estate",
+            "published_at": "2026-12-20 10:00:00",
+        }
+        later = {
+            "id": 31, "headline": "Millennials add more homeowners than Gen X",
+            "summary_60": "Homeownership additions rose among millennials in the latest housing data.",
+            "content": "Housing ownership data compares millennial and Gen X buyers.",
+            "rss_category_slug": "business-economy", "rss_subcategory_slug": "real-estate",
+            "published_at": "2026-12-22 10:00:00",
+        }
+        link = score_relevant_link(later, earlier)
+        self.assertIsNotNone(link)
+        self.assertEqual(link["link_type"], "topic")
+        self.assertEqual(link["direction"], "upstream")
+        self.assertTrue(link["evidence_terms"])
+        self.assertIn("not a cause claim", link["curiosity_reason"])
 
     def test_pattern_mixing_keeps_category_priority_blocks(self):
         rows = [
