@@ -3,8 +3,11 @@
 from contextlib import asynccontextmanager
 import hashlib
 import hmac
+import json
+import logging
 import os
 import sys
+import time
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -18,6 +21,32 @@ from database import init_app_db
 from poller import start_poller_thread
 from routers import analysis, ingestion, moderation, stories, system
 from routers.stories import story_sort_datetime  # re-exported for callers/tests
+
+
+RATE_LIMIT_WINDOW_SECONDS = 60
+RATE_LIMIT_MAX_POSTS = 30
+RATE_LIMIT_MAX_CLIENTS = 2048
+RATE_LIMIT_EXEMPT_PATHS = frozenset({"/ingest", "/health"})
+
+
+class JsonRequestFormatter(logging.Formatter):
+    """Emit request events as compact JSON without request headers or bodies."""
+
+    def format(self, record):
+        return json.dumps(
+            getattr(record, "request_event", {"event": record.getMessage()}),
+            separators=(",", ":"),
+            sort_keys=True,
+        )
+
+
+request_logger = logging.getLogger("wordds.request")
+request_logger.setLevel(logging.INFO)
+request_logger.propagate = False
+if not request_logger.handlers:
+    handler = logging.StreamHandler()
+    handler.setFormatter(JsonRequestFormatter())
+    request_logger.addHandler(handler)
 
 
 @asynccontextmanager
@@ -80,6 +109,7 @@ async def require_admin_token(request: Request, call_next):
         return JSONResponse({"detail": "admin token required"}, status_code=401)
     return await call_next(request)
 
+
 @app.middleware("http")
 async def cache_get_responses(request: Request, call_next):
     """Cache headers + ETag conditional GETs for public read endpoints.
@@ -117,6 +147,76 @@ async def cache_get_responses(request: Request, call_next):
     if request.headers.get("if-none-match") == etag:
         return Response(status_code=304, headers={"ETag": etag, "Cache-Control": cache_control})
     return rebuilt
+
+
+@app.middleware("http")
+async def best_effort_write_rate_limit(request: Request, call_next):
+    """Bound bursts of non-ingestion POSTs per process; public reads never count.
+
+    This in-memory guard is deliberately best-effort on serverless instances.
+    RSS ingestion and health checks are exempt so this control cannot throttle
+    scheduled ingestion or routine reader traffic.
+    """
+    if request.method != "POST" or request.url.path in RATE_LIMIT_EXEMPT_PATHS:
+        return await call_next(request)
+
+    client_key = request.client.host if request.client else "unknown"
+    now = time.monotonic()
+    buckets = getattr(app.state, "rate_limit_buckets", None)
+    if buckets is None:
+        buckets = {}
+        app.state.rate_limit_buckets = buckets
+
+    bucket = buckets.get(client_key)
+    if bucket is None:
+        if len(buckets) >= RATE_LIMIT_MAX_CLIENTS:
+            expired = [
+                key for key, value in buckets.items()
+                if now - value[0] >= RATE_LIMIT_WINDOW_SECONDS
+            ]
+            for key in expired:
+                buckets.pop(key, None)
+        # Fail open rather than growing memory without bound or blocking a
+        # legitimate caller when the small per-instance table is full.
+        if len(buckets) >= RATE_LIMIT_MAX_CLIENTS:
+            return await call_next(request)
+        bucket = [now, 0]
+        buckets[client_key] = bucket
+    elif now - bucket[0] >= RATE_LIMIT_WINDOW_SECONDS:
+        bucket[0], bucket[1] = now, 0
+
+    if bucket[1] >= RATE_LIMIT_MAX_POSTS:
+        return JSONResponse(
+            {"detail": "Too many write requests. Please retry shortly."},
+            status_code=429,
+            headers={"Retry-After": str(RATE_LIMIT_WINDOW_SECONDS)},
+        )
+    bucket[1] += 1
+    return await call_next(request)
+
+
+@app.middleware("http")
+async def log_request_json(request: Request, call_next):
+    """Log minimal JSON request metadata; never inspect headers or bodies."""
+    started = time.perf_counter()
+    status_code = 500
+    try:
+        response = await call_next(request)
+        status_code = response.status_code
+        return response
+    finally:
+        request_logger.info(
+            "http_request",
+            extra={
+                "request_event": {
+                    "event": "http_request",
+                    "method": request.method,
+                    "path": request.url.path,
+                    "status_code": status_code,
+                    "duration_ms": round((time.perf_counter() - started) * 1000, 2),
+                }
+            },
+        )
 
 
 if FRONTEND_DIR.exists():
