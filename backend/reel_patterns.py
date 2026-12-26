@@ -3,9 +3,11 @@ import html
 import re
 import json
 
+from editorial_quality import has_caveat_ending, is_speculation_or_ad
+
 PATTERN_IDS = {"your_money","gain_vs_lose","hidden_reason","big_vs_small","number_shock","what_next","mistake_fall","secret_winner","plain_update"}
 BANNED_HEADLINE_TERMS = re.compile(r"\b(?:MPC|YoY|PLI|bps|basis points|GDP|NBFCs?|NPA|LTV|GCCs?|FPI|CPI|WPI|EBITDA|PAT|Q[1-4]|FY\d{2})\b", re.I)
-BANNED_HOOKS = re.compile(r"\b(?:you won't believe|unbelievable|shocking|mind[- ]blowing)\b", re.I)
+BANNED_HOOKS = re.compile(r"\b(?:you won't believe|unbelievable|shocking|mind[- ]blowing|here's why|here is why|what you need to know|everything you need to know|a look at)\b", re.I)
 GENERIC_LINES = ("investors will watch closely","remains to be seen","only time will tell","significant development")
 STOPWORDS = {"about","after","again","also","amid","among","and","are","around","because","been","before","being","between","both","but","could","does","down","during","each","from","have","into","just","more","most","much","must","near","over","same","says","said","some","such","than","that","their","them","then","there","these","they","this","those","through","under","until","very","was","were","what","when","where","which","while","will","with","would","your","company","companies","business","businesses","report","according","year","years","today","latest","news","new","old","one","two","three","first","second","third","quarter","quarterly","percent","per","cent"}
 STOPWORDS.update({"the","for","you","its","has","had","can","may","not","all","out","off","get","got","use","used","via","how","why","who","also","than","into","onto","per","any","our","his","her","their","there","then","here","been","being","does","did","will","would","could","should","might","must","a","an","is","it","on","in","at","to","of","by","as","from","or","if","so","up","down","over","under","after","before","during","about","around","between","through","while","within","without","than","both","each","few","many","most","some","such","same","other","another","more","less","much","very","own","only","just","now","new","old","first","last","next","back","again","still","even","also","said","says","say","according","reported","reports","reporting","news","story","stories","article","articles","bank","banks","lender","lenders","financial","finance","market","markets","stock","stocks","share","shares","investor","investors","economy","economic","growth","sector","industry","rate","rates"})
@@ -35,7 +37,7 @@ def _source_supports(field_value, source_text):
     return overlap >= 2 and overlap / len(field_terms) >= 0.5
 
 
-def parse_pattern_output(raw, title, summary_validator, source_text=""):
+def parse_pattern_output(raw, title, summary_validator, source_text="", source_url=""):
     """Validate one structured LLM response; invalid pattern data degrades to a plain card."""
     payload = raw if isinstance(raw, dict) else None
     if payload is None and isinstance(raw, str):
@@ -48,7 +50,8 @@ def parse_pattern_output(raw, title, summary_validator, source_text=""):
         summary = summary_validator(raw, title)
         return (summary, plain_pattern_metadata()) if summary else None
     summary = summary_validator(payload.get("summary_60"), title)
-    if not summary or any(line in summary.casefold() for line in GENERIC_LINES):
+    if (not summary or any(line in summary.casefold() for line in GENERIC_LINES)
+            or (has_caveat_ending(summary) and not is_speculation_or_ad(title, source_text, source_url))):
         return None
     pattern = str(payload.get("pattern") or "").strip().casefold()
     hook = _clean_optional(payload.get("hook_headline"), 180) or ""
@@ -60,9 +63,9 @@ def parse_pattern_output(raw, title, summary_validator, source_text=""):
     summary_has_decline = re.search(r"\b(?:fall|fell|drop|dropped|decline|declined|lower)\b", summary, re.I)
     upward_claim = re.search(r"\b(?:jump|rise|rose|increase|increased|higher)\b", hook, re.I)
     summary_has_increase = re.search(r"\b(?:jump|rise|rose|increase|increased|higher)\b", summary, re.I)
-    hook_valid = bool(hook) and len(hook.split()) <= 18 and not BANNED_HEADLINE_TERMS.search(hook) and not BANNED_HOOKS.search(hook) and hook_numbers.issubset(summary_numbers) and not (directional_claim and not summary_has_decline) and not (upward_claim and not summary_has_increase)
+    hook_valid = bool(hook) and len(hook.split()) <= 16 and not BANNED_HEADLINE_TERMS.search(hook) and not BANNED_HOOKS.search(hook) and hook_numbers.issubset(summary_numbers) and not (directional_claim and not summary_has_decline) and not (upward_claim and not summary_has_increase) and _is_clickworthy_hook(hook, title, summary)
     if pattern == "plain_update":
-        return summary, plain_pattern_metadata(hook if hook_valid else "")
+        return summary, plain_pattern_metadata()
     if not hook_valid:
         return summary, plain_pattern_metadata()
     sides_declared = payload.get("source_sides_present") is True
@@ -79,6 +82,46 @@ def parse_pattern_output(raw, title, summary_validator, source_text=""):
         "what_next": _clean_optional(payload.get("what_next")),
         "source_sides_present": bool(gains or loses),
     }
+
+
+
+def _is_clickworthy_hook(hook, title, summary):
+    """Reject headline rewrites; require stakes plus tension/open-loop language."""
+    normalized_hook = re.sub(r"[^a-z0-9]+", " ", hook.casefold()).strip()
+    normalized_title = re.sub(r"[^a-z0-9]+", " ", str(title or "").casefold()).strip()
+    hook_words = set(normalized_hook.split())
+    title_words = set(normalized_title.split())
+    overlap = len(hook_words & title_words) / max(1, len(hook_words))
+    open_loop = re.search(
+        r"\b(?:your|you|could|may|might|will|if|unless|before|after|but|while|"
+        r"when|whether|who|what|next|yet|still|at risk|under pressure|faces?|"
+        r"pay|cost|lose|loses|gain|gains|jump|squeeze|bill|jobs?|emi|"
+        r"what happens|how much|who pays|who wins)\b",
+        hook, re.I,
+    )
+    if not open_loop:
+        return False
+    personal_stakes = re.search(
+        r"\b(?:borrowers?|customers?|workers?|employees?|households?|farmers?|"
+        r"taxpayers?|savers?|buyers?|users?|founders?|retirees?|investors?)\b",
+        summary, re.I,
+    )
+    hook_leads_with_person = re.match(
+        r"(?i)^(?:your|you|borrowers?|customers?|workers?|employees?|households?|"
+        r"farmers?|taxpayers?|savers?|buyers?|users?|founders?|retirees?|investors?)\b",
+        hook.strip(),
+    )
+    first_title = (normalized_title.split() or [""])[0]
+    starts_with_company = bool(first_title and normalized_hook.startswith(first_title + " "))
+    if personal_stakes and starts_with_company and not hook_leads_with_person:
+        return False
+    simple_restating = overlap >= 0.72 and not re.search(
+        r"\b(?:your|you|could|may|might|if|unless|before|after|but|while|"
+        r"when|whether|who|what|next|at risk|under pressure|faces?|pay|cost|"
+        r"lose|gain|jump|squeeze|bill|jobs?|emi)\b",
+        hook, re.I,
+    )
+    return not simple_restating
 
 
 def _text(story, key):
@@ -123,7 +166,7 @@ def _direction(current, candidate):
 
 
 def score_relevant_link(current, candidate):
-    """Return a directional link only when entity/sector/topic evidence is strong enough."""
+    """Return causal or topic-only links with an explicit chronological direction."""
     current_text = " ".join(_text(current,k) for k in ("headline","summary_60","content"))
     candidate_text = " ".join(_text(candidate,k) for k in ("headline","summary_60","content"))
     shared_terms = _tokens(current_text) & _tokens(candidate_text)
@@ -132,30 +175,67 @@ def score_relevant_link(current, candidate):
     candidate_body = " ".join(_text(candidate,k) for k in ("summary_60","content")).casefold()
     explicit_entities = {entity for entity in shared_entities if entity in current_body and entity in candidate_body}
     specific_terms = shared_terms - GENERIC_RELEVANCE_TERMS
-    same_subcategory = bool(_text(current,"rss_subcategory_slug") and _text(current,"rss_subcategory_slug") == _text(candidate,"rss_subcategory_slug"))
-    if explicit_entities:
-        score, evidence = 0.90, "shared named entity explicitly present in both article bodies/summaries"
-    elif same_subcategory and len(specific_terms) >= 3:
-        score, evidence = 0.68, "same subcategory plus at least three specific source-text terms"
-    else:
-        return None
-    direction = _direction(current, candidate)
-    if not direction:
-        return None
-    topic_terms = [term for term in ("gold", "nbfc", "collateral", "asset", "mortgage", "housing", "liquidity", "tax", "jobs", "hiring", "oil") if term in specific_terms][:2]
-    if not topic_terms:
-        topic_terms = sorted(specific_terms)[:2]
-    topic = " and ".join(topic_terms) if topic_terms else "this topic"
-    if "gold" in shared_terms and "loan" in shared_terms:
-        reason = ("Earlier coverage shows how falling gold prices pressure gold-loan lenders."
-                  if direction == "upstream"
-                  else "Later coverage shows lenders asking the RBI for gold-loan relief.")
-    else:
-        reason = (f"Earlier coverage adds context on {topic} before this update."
-                  if direction == "upstream"
-                  else f"Later coverage follows the same {topic} issue.")
+    current_sub = _text(current,"rss_subcategory_slug")
+    candidate_sub = _text(candidate,"rss_subcategory_slug")
+    current_cat = _text(current,"rss_category_slug")
+    candidate_cat = _text(candidate,"rss_category_slug")
+    same_subcategory = bool(current_sub and candidate_sub and current_sub == candidate_sub)
+    same_category = bool(current_cat and candidate_cat and current_cat == candidate_cat)
 
-    return {"direction":direction,"score":round(score,2),"evidence":evidence,"curiosity_reason":reason}
+    if explicit_entities:
+        score = 0.92
+        evidence = "shared named entity in both headlines and source text"
+        evidence_terms = sorted(explicit_entities)[:5]
+    elif same_subcategory and len(specific_terms) >= 2:
+        score = 0.76
+        evidence_terms = sorted(specific_terms)[:5]
+        evidence = "same subcategory plus distinctive shared source terms: " + ", ".join(evidence_terms)
+    elif same_category and len(specific_terms) >= 3:
+        score = 0.64
+        evidence_terms = sorted(specific_terms)[:5]
+        evidence = "same category plus at least three distinctive shared source terms: " + ", ".join(evidence_terms)
+    else:
+        return None
+
+    causal_direction = _direction(current, candidate)
+    current_date, candidate_date = _date_key(current), _date_key(candidate)
+    if causal_direction:
+        direction, link_type = causal_direction, "causal"
+    elif current_date and candidate_date and candidate_date != current_date:
+        direction = "upstream" if candidate_date < current_date else "downstream"
+        link_type = "topic"
+    else:
+        return None
+
+    topic_terms = [term for term in ("gold", "housing", "mortgage", "liquidity", "tax", "jobs", "hiring", "oil", "deposits", "credit", "farmer") if term in specific_terms]
+    if not topic_terms:
+        topic_terms = evidence_terms[:2]
+    topic = " and ".join(topic_terms[:2]) if topic_terms else "this topic"
+
+    if link_type == "topic":
+        reason = (
+            f"Earlier reporting on {topic} adds context; this is a topic link, not a cause claim."
+            if direction == "upstream"
+            else f"Later reporting follows the same {topic} topic; this is not a cause claim."
+        )
+    elif "gold" in shared_terms and "loan" in shared_terms:
+        reason = (
+            "Earlier coverage describes falling gold prices pressuring gold-loan lenders."
+            if direction == "upstream"
+            else "Later coverage follows lenders seeking RBI relief on gold loans."
+        )
+    else:
+        reason = (
+            f"Earlier reporting provides the context behind this {topic} update."
+            if direction == "upstream"
+            else f"Later reporting follows this {topic} development."
+        )
+
+    return {
+        "direction": direction, "link_type": link_type, "score": round(score, 2),
+        "evidence": evidence, "evidence_terms": evidence_terms,
+        "curiosity_reason": reason,
+    }
 
 
 def build_relevant_news(current, candidates, limit=3):
@@ -175,6 +255,7 @@ def build_relevant_news(current, candidates, limit=3):
             "published_at":_text(candidate,"published_at") or _text(candidate,"created_at"),
             "category_name":_text(candidate,"category_name"),"category_slug":_text(candidate,"rss_category_slug"),
             "link_score":link["score"],"link_evidence":link["evidence"],
+            "link_type":link["link_type"],"evidence_terms":link["evidence_terms"],
         })
     for direction in result:
         result[direction].sort(key=lambda x:x["published_at"],reverse=(direction=="upstream"))
