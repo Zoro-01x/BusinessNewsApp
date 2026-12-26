@@ -21,6 +21,7 @@ from typing import Any, List, Optional
 from fastapi import APIRouter, HTTPException, Query, Response
 
 from database import db_connection, has_story_pattern_columns
+from editorial_quality import classify_business_feed
 from reel_patterns import build_relevant_news, diversify_pattern_order
 from summarization import validate_summary_word_count
 from rss_taxonomy import CATEGORY_NAMES, SUBCATEGORY_NAMES, TAXONOMY, UNCATEGORIZED, slugify
@@ -56,6 +57,14 @@ def _default_feed_category_priority(row: Any) -> int:
         subcategory = str(row["rss_subcategory_slug"] or "")
     except (KeyError, IndexError):
         subcategory = ""
+    quality = classify_business_feed(
+        row["headline"] if "headline" in row.keys() else "",
+        row["summary_60"] if "summary_60" in row.keys() else "",
+        row["source_url"] if "source_url" in row.keys() else "",
+        category, subcategory,
+    )
+    if not quality["eligible"]:
+        return 9
     if subcategory == "startups":
         return 2
     return {
