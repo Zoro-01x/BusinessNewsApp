@@ -37,6 +37,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: pr57-live-llm-20-story-results
-          path: artifacts/reel-quality-live-results.json\n            artifacts/reel-quality-live-results.md
+          path: |
+            artifacts/reel-quality-live-results.json
+            artifacts/reel-quality-live-results.md
           if-no-files-found: warn
           retention-days: 14

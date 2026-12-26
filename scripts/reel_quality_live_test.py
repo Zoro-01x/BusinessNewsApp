@@ -97,7 +97,7 @@ def main():
                 raw_payload = {}
                 if isinstance(raw_output, str):
                     cleaned = raw_output.strip()
-                    cleaned = re.sub(r"^\\s*```(?:json)?\\s*|\\s*```$", "", cleaned, flags=re.I)
+                    cleaned = re.sub(r"^\s*```(?:json)?\s*|\s*```$", "", cleaned, flags=re.I)
                     try:
                         raw_payload = json.loads(cleaned)
                     except (TypeError, ValueError):
