@@ -324,7 +324,7 @@ def build_relevant_news(current, candidates, limit=3, include_meta=False):
         return result
     returned = result["upstream"] + result["downstream"]
     meta = {
-        "candidate_count": max(0, len(candidates) - 1),
+        "candidate_count": sum(1 for candidate in candidates if _text(candidate, "id") != current_id),
         "eligible_link_count_before_limit": len(accepted),
         "returned_link_count": len(returned),
         "returned_topic_links": sum(1 for item in returned if item["link_type"] == "topic"),

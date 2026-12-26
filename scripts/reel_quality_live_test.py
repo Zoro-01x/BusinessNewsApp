@@ -9,7 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 from editorial_quality import classify_business_feed
-from llm_summarization import SummaryRunBudget, fetch_article_text
+from llm_summarization import PROVIDERS, SummaryRunBudget, fetch_article_text
 
 DOC = ROOT / "docs" / "reel-pattern-validation.md"
 OUT = ROOT / "artifacts" / "reel-quality-live-results.json"
@@ -43,9 +43,17 @@ def load_corpus():
 
 
 def main():
-    api_key = os.environ.get("OPENROUTER_API_KEY", "").strip()
-    if not api_key:
-        print("BLOCKED: OPENROUTER_API_KEY is not configured; no model requests were made.")
+    provider_env = {
+        key: os.environ.get(key, "").strip()
+        for key in ("CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID", "GROQ_API_KEY", "OPENROUTER_API_KEY")
+    }
+    configured = {
+        "cloudflare": bool(provider_env["CLOUDFLARE_API_TOKEN"] and provider_env["CLOUDFLARE_ACCOUNT_ID"]),
+        "groq": bool(provider_env["GROQ_API_KEY"]),
+        "openrouter": bool(provider_env["OPENROUTER_API_KEY"]),
+    }
+    if not any(configured.values()):
+        print("BLOCKED: no supported provider credentials are configured; no model requests were made.")
         return 2
 
     corpus = load_corpus()
@@ -81,7 +89,7 @@ def main():
             else:
                 if index:
                     time.sleep(6)
-                budget = SummaryRunBudget(env={"OPENROUTER_API_KEY": api_key}, sleeper=time.sleep)
+                budget = SummaryRunBudget(env=provider_env, sleeper=time.sleep)
                 summary, metadata = budget.summarize(
                     story["title"], article, story["source"], story["url"]
                 )
@@ -94,6 +102,11 @@ def main():
                 result["llm_attempted"] = budget.llm_attempted
                 result["llm_ok"] = budget.llm_ok
                 result["llm_retry"] = budget.llm_retry
+                result["provider_configured"] = {
+                    provider["name"]: budget._provider_configured(provider) for provider in PROVIDERS
+                }
+                result["provider_ok"] = dict(budget.provider_ok)
+                result["provider_errors"] = dict(budget.provider_errors)
         except Exception as exc:
             result["status"] = "error"
             result["error"] = type(exc).__name__

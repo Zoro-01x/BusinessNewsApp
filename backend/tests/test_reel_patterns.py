@@ -242,6 +242,27 @@ class ReelPatternTests(unittest.TestCase):
         self.assertEqual(meta["candidate_count"], 1)
         self.assertEqual(meta["returned_topic_links"], 1)
 
+
+    def test_causal_link_requires_explicit_causal_language(self):
+        earlier = {
+            "id": 40, "headline": "Central bank raises capital requirement for lenders",
+            "summary_60": "Banks must hold more capital for unsecured loans.",
+            "content": "The requirement raises funding costs because lenders need additional reserves.",
+            "rss_category_slug": "markets-finance", "rss_subcategory_slug": "banking",
+            "published_at": "2026-12-20 10:00:00",
+        }
+        later = {
+            "id": 41, "headline": "Loan rates rise after capital requirement change",
+            "summary_60": "Lenders raised loan rates because the new capital rules increased funding costs.",
+            "content": "Banks said the new capital requirement led to higher lending costs.",
+            "rss_category_slug": "markets-finance", "rss_subcategory_slug": "banking",
+            "published_at": "2026-12-22 10:00:00",
+        }
+        link = score_relevant_link(later, earlier)
+        self.assertIsNotNone(link)
+        self.assertEqual(link["link_type"], "causal")
+        self.assertEqual(link["direction"], "upstream")
+
     def test_pattern_mixing_keeps_category_priority_blocks(self):
         rows = [
             {"id":1,"rss_category_slug":"business-economy","pattern":"your_money"},

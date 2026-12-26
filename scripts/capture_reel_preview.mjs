@@ -23,7 +23,7 @@ async function openWithRetry(url) {
 }
 
 await openWithRetry(base);
-await page.locator(".card").first().waitFor({ state: "visible", timeout: 60000 });
+await page.locator(".story-card").first().waitFor({ state: "visible", timeout: 60000 });
 await page.screenshot({ path: path.join(out, "01-feed.png"), fullPage: true });
 
 const ids = [24195,24189,24149,24150,24152,24174,24107,24083,23970,23975,23966,23932,23919,23905,23888,23891,23894,23871,23873,23836];
@@ -53,7 +53,7 @@ fs.writeFileSync(path.join(out, "20-story-chain-coverage.json"), JSON.stringify(
 
 const detailUrl = new URL("/?story=23905", base).toString();
 await openWithRetry(detailUrl);
-await page.locator(".story-detail-view").waitFor({ state: "visible", timeout: 60000 });
+await page.locator("#storyDetailView").waitFor({ state: "visible", timeout: 60000 });
 await page.screenshot({ path: path.join(out, "02-detail.png"), fullPage: true });
 const relevant = page.locator("#relevantNews");
 await relevant.waitFor({ state: "visible", timeout: 30000 });
