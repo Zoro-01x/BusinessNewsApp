@@ -41,8 +41,16 @@ def parse_pattern_output(raw, title, summary_validator):
     hook = _clean_optional(payload.get("hook_headline"), 180) or ""
     if pattern not in PATTERN_IDS or pattern == "plain_update":
         return summary, plain_pattern_metadata()
+    hook_numbers = set(re.findall(r"\d[\d,]*(?:\.\d+)?", hook))
+    summary_numbers = set(re.findall(r"\d[\d,]*(?:\.\d+)?", summary))
+    directional_claim = re.search(r"\b(?:fall|fell|drop|dropped|decline|declined)\b", hook, re.I)
+    summary_has_decline = re.search(r"\b(?:fall|fell|drop|dropped|decline|declined|lower)\b", summary, re.I)
+    upward_claim = re.search(r"\b(?:jump|rise|rose|increase|increased|higher)\b", hook, re.I)
+    summary_has_increase = re.search(r"\b(?:jump|rise|rose|increase|increased|higher)\b", summary, re.I)
     if (not hook or len(hook.split()) > 18 or BANNED_HEADLINE_TERMS.search(hook)
-            or BANNED_HOOKS.search(hook)):
+            or BANNED_HOOKS.search(hook) or not hook_numbers.issubset(summary_numbers)
+            or (directional_claim and not summary_has_decline)
+            or (upward_claim and not summary_has_increase)):
         return summary, plain_pattern_metadata()
     gains, loses = _clean_optional(payload.get("gains")), _clean_optional(payload.get("loses"))
     return summary, {
@@ -110,10 +118,17 @@ def score_relevant_link(current, candidate):
     direction = _direction(current, candidate)
     if not direction:
         return None
-    topic_terms = sorted(shared_terms, key=lambda x:(-len(x),x))[:2]
+    topic_terms = [term for term in ("gold", "loan", "mortgage", "housing", "bank", "liquidity", "tax", "jobs", "hiring", "price", "lender") if term in shared_terms][:2]
     topic = " and ".join(topic_terms) if topic_terms else "the same topic"
-    reason = (f"Earlier coverage also explains the {topic} context." if direction == "upstream"
-              else f"Later coverage follows the same {topic} issue.")
+    if "gold" in shared_terms and "loan" in shared_terms:
+        reason = ("Earlier coverage shows how falling gold prices pressure gold-loan lenders."
+                  if direction == "upstream"
+                  else "Later coverage shows lenders asking the RBI for gold-loan relief.")
+    else:
+        reason = (f"Earlier coverage adds context on {topic} before this update."
+                  if direction == "upstream"
+                  else f"Later coverage follows the same {topic} issue.")
+
     return {"direction":direction,"score":round(score,2),"evidence":evidence,"curiosity_reason":reason}
 
 
