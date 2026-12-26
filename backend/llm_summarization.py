@@ -772,7 +772,7 @@ class SummaryRunBudget:
                         f"{previous_count} words. To reach exactly 60 words, {adjustment}. "
                         f"Failed summary: {previous_candidate}\n"
                         "Return the complete required JSON object again. Write exactly four "
-                        "complete sentences in summary_60. The hook must pass the clickworthy hook bar, not restate the title, and must not use "here's why". End the summary with a concrete consequence or next step, not a defensive caveat (unless the source is explicitly speculative or advertorial). Count only summary_60 words before "
+                        "complete sentences in summary_60. The hook must pass the clickworthy hook bar, not restate the title, and must not use 'here's why'. End the summary with a concrete consequence or next step, not a defensive caveat (unless the source is explicitly speculative or advertorial). Count only summary_60 words before "
                         "output and revise until it is exactly 60. Preserve the facts and meaning."
                     )
                     call_title, call_article = "", ""
