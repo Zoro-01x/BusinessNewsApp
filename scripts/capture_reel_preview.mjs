@@ -23,7 +23,15 @@ async function openWithRetry(url) {
 }
 
 await openWithRetry(base);
-await page.locator(".story-card").first().waitFor({ state: "visible", timeout: 60000 });
+await page.screenshot({ path: path.join(out, "00-preview-entry.png"), fullPage: true });
+const entryDiagnostics = {
+  url: page.url(), title: await page.title(),
+  bodyText: (await page.locator("body").innerText()).slice(0, 3000),
+  feedApiStatus: (await page.request.get(new URL("/stories?limit=3", base).toString())).status(),
+};
+fs.writeFileSync(path.join(out, "preview-entry-diagnostics.json"), JSON.stringify(entryDiagnostics, null, 2));
+console.log("PREVIEW_ENTRY " + JSON.stringify(entryDiagnostics));
+await page.locator(".card").first().waitFor({ state: "visible", timeout: 60000 });
 await page.screenshot({ path: path.join(out, "01-feed.png"), fullPage: true });
 
 const ids = [24195,24189,24149,24150,24152,24174,24107,24083,23970,23975,23966,23932,23919,23905,23888,23891,23894,23871,23873,23836];
