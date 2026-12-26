@@ -396,11 +396,11 @@ def _headline_hash(title):
 def _provider_user_prompt(title, article, correction):
     marker = "RETRY_ONLY:"
     if (correction or "").startswith(marker):
-        return correction[len(marker):].strip() + "\nReturn only the corrected summary."
+        return correction[len(marker):].strip() + "\nReturn only the corrected strict JSON object with summary, glossary, and why_it_matters."
     return (
         f"Title (context only; never repeat): {title}\n\n"
         f"Source article (facts only):\n{article}\n\n"
-        f"{correction}\nReturn only the summary."
+        f"{correction}\nReturn only the strict JSON object with summary, glossary, and why_it_matters."
     )
 
 def _openai_call(provider, key, title, article, correction, timeout):
