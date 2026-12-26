@@ -49,6 +49,17 @@ class ReelPatternTests(unittest.TestCase):
         self.assertEqual(metadata["pattern"], "plain_update")
         self.assertEqual(metadata["hook_headline"], "")
 
+    def test_plain_update_keeps_plain_headline_without_forcing_pattern(self):
+        payload = {
+            "pattern": "plain_update",
+            "hook_headline": "Higher economic growth could give governments more room to spend",
+            "summary_60": VALID_60,
+            "source_sides_present": False,
+        }
+        _, metadata = parse_pattern_output(payload, "Nominal GDP", validate_summary)
+        self.assertEqual(metadata["pattern"], "plain_update")
+        self.assertEqual(metadata["hook_headline"], payload["hook_headline"])
+
     def test_unsupported_gain_or_loss_is_removed(self):
         payload = {
             "pattern": "gain_vs_lose",
