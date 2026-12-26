@@ -23,7 +23,7 @@ jobs:
         run: pip install -r requirements.txt
       - name: Run 20-source live model test (free OpenRouter model only)
         env:
-          OPENROUTER_API_KEY: \${{ secrets.OPENROUTER_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
         run: python scripts/reel_quality_live_test.py
       - name: Upload actual model output comparison
         if: always()

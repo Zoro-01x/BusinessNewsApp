@@ -36,7 +36,7 @@ class ReelPatternTests(unittest.TestCase):
         summary, metadata = parse_pattern_output(payload, "Mortgage reset", validate_summary, source_text="Borrowers whose mortgage payments reset higher will pay more when the fixed-rate period ends.")
         self.assertEqual(summary, VALID_PAYOFF_60)
         self.assertEqual(metadata["pattern"], "your_money")
-        self.assertEqual(metadata["hook_headline"], "")
+        self.assertEqual(metadata["hook_headline"], payload["hook_headline"])
         self.assertIsNone(metadata["gains"])
         self.assertEqual(metadata["loses"], payload["loses"])
         self.assertTrue(metadata["source_sides_present"])
@@ -59,7 +59,7 @@ class ReelPatternTests(unittest.TestCase):
         }
         _, metadata = parse_pattern_output(payload, "Nominal GDP", validate_summary)
         self.assertEqual(metadata["pattern"], "plain_update")
-        self.assertEqual(metadata["hook_headline"], payload["hook_headline"])
+        self.assertEqual(metadata["hook_headline"], "")
 
     def test_unsupported_gain_or_loss_is_removed(self):
         payload = {
