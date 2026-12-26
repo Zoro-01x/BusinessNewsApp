@@ -461,7 +461,7 @@ function cardHTML(s) {
       <div class="card-body">
         <div class="card-meta">${meta}</div>
         <h3 class="card-headline"><a href="#story-${esc(s.id)}" data-action="detail">${title}</a></h3>
-        ${s.summary_60 ? `<p class="card-excerpt">${esc(summaryUnderLimit(s.summary_60))}</p>` : ""}
+        <p class="card-excerpt">${esc(summaryUnderLimit(s.summary_60 || "The source feed did not include enough text for a reliable summary yet."))}</p>
         ${actions}
       </div>
       ${image}
@@ -591,7 +591,7 @@ function renderStoryDetail(story, restoreScroll = null) {
     <h1 class="story-detail-title" id="storyDetailTitle">${esc(hook)}</h1>
     <p class="story-detail-original">${esc(story.headline || "")}</p>
     ${image}
-    <p class="story-detail-summary">${esc(summaryUnderLimit(story.summary_60 || "Summary unavailable.", 65))}</p>
+    <p class="story-detail-summary">${esc(summaryUnderLimit(story.summary_60 || "The source feed did not include enough text for a reliable summary yet.", 65))}</p>
     ${story.what ? detailField("What", story.what) : ""}
     ${(story.why || story.why_it_matters) ? detailField("Why", story.why || story.why_it_matters) : ""}
     ${story.gains ? detailField("Who gains", story.gains) : ""}
