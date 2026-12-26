@@ -68,7 +68,9 @@ def _tokens(value):
 
 def _title_entities(value):
     words = re.findall(r"\b[A-Z][A-Za-z0-9&.'’-]{1,}\b|\b[A-Z]{2,}\b", str(value or ""))
-    return {w.casefold().strip(".'’-") for w in words if w.casefold() not in STOPWORDS and len(w) >= 3}
+    generic = {"gold", "bank", "banks", "nbfc", "nbfcs", "loan", "loans", "market", "markets", "company", "companies"}
+    return {w.casefold().strip(".'’-") for w in words
+            if w.casefold() not in STOPWORDS and w.casefold() not in generic and len(w) >= 3}
 
 
 def _date_key(story):
