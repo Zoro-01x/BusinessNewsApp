@@ -1989,6 +1989,7 @@ ok("reel-psychology feed cards use hook headlines, keep plain fallback, and expo
   const card = app.slice(app.indexOf("function cardHTML"), app.indexOf("function findStory"));
   assert.match(card, /s\.hook_headline \|\| s\.headline/);
   assert.match(card, /data-action="save"/);
+  assert.match(card, /source feed did not include enough text for a reliable summary yet/);
   assert.doesNotMatch(card, /data-action="(?:preview|share|original)"/);
 });
 ok("story detail page shows provenance, optional source-backed fields, and Relevant News without cause/effect headings", () => {
