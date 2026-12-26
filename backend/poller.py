@@ -6,7 +6,7 @@ import time
 import json
 
 from config import get_section
-from database import db_connection
+from database import db_connection, has_story_pattern_columns
 from ingestion import _known_normalized_hashes, ensure_story_content, fetch_rss_feed, ingest_feed, load_reference_data  # compatibility import; no preload calls
 from rss_taxonomy import TAXONOMY_VERSION, classify_rss
 from summarization import get_configured_summarizer, upsert_story_summary, validate_summary_word_count
@@ -131,6 +131,15 @@ def _upgrade_extractive_summaries(summary_budget, run_deadline, limit: int = 5) 
                     conn, row["id"], summary,
                     SimpleNamespace(model_name=metadata["model_name"], model_version=metadata["model_version"]),
                 )
+                if has_story_pattern_columns(conn):
+                    conn.execute(
+                        """UPDATE stories SET pattern = ?, hook_headline = ?, what = ?, why = ?,
+                           gains = ?, loses = ?, what_next = ?, source_sides_present = ? WHERE id = ?""",
+                        (metadata.get("pattern", "plain_update"), metadata.get("hook_headline") or None,
+                         metadata.get("what"), metadata.get("why"), metadata.get("gains"),
+                         metadata.get("loses"), metadata.get("what_next"),
+                         int(bool(metadata.get("source_sides_present"))), row["id"]),
+                    )
                 conn.commit()
             metrics["upgrade_ok"] += 1
         except Exception as exc:
