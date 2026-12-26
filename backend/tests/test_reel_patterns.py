@@ -32,7 +32,7 @@ class ReelPatternTests(unittest.TestCase):
             "what_next": "The lender will issue the revised payment schedule.",
             "source_sides_present": True,
         }
-        summary, metadata = parse_pattern_output(payload, "Mortgage reset", validate_summary)
+        summary, metadata = parse_pattern_output(payload, "Mortgage reset", validate_summary, source_text="Borrowers whose mortgage payments reset higher will pay more when the fixed-rate period ends.")
         self.assertEqual(summary, VALID_PAYOFF_60)
         self.assertEqual(metadata["pattern"], "your_money")
         self.assertEqual(metadata["hook_headline"], payload["hook_headline"])
@@ -48,6 +48,23 @@ class ReelPatternTests(unittest.TestCase):
         _, metadata = parse_pattern_output(payload, "RBI decision", validate_summary)
         self.assertEqual(metadata["pattern"], "plain_update")
         self.assertEqual(metadata["hook_headline"], "")
+
+    def test_unsupported_gain_or_loss_is_removed(self):
+        payload = {
+            "pattern": "gain_vs_lose",
+            "hook_headline": "A policy change could affect borrowers",
+            "summary_60": VALID_60,
+            "gains": "Investors receive a new dividend",
+            "loses": "Retail customers pay higher fees",
+            "source_sides_present": True,
+        }
+        _, metadata = parse_pattern_output(
+            payload, "Policy change", validate_summary,
+            source_text="The regulator published a consultation paper about reporting dates.",
+        )
+        self.assertIsNone(metadata["gains"])
+        self.assertIsNone(metadata["loses"])
+        self.assertFalse(metadata["source_sides_present"])
 
     def test_plain_update_is_not_forced_into_a_pattern(self):
         payload = {
