@@ -246,6 +246,51 @@ def validate_llm_summary(summary, title=""):
 
 
 
+def validate_summary_context(output, title=""):
+    """Validate summary plus optional reader context from the same LLM response."""
+    payload = output
+    if isinstance(output, str):
+        try:
+            payload = json.loads(output)
+        except (TypeError, ValueError):
+            # Tolerate summary-only legacy provider output during rollout.
+            return validate_llm_summary(output, title), [], None
+    if not isinstance(payload, dict):
+        return "", [], None
+    summary = validate_llm_summary(payload.get("summary"), title)
+    if not summary:
+        return "", [], None
+    try:
+        glossary = payload.get("glossary")
+        why = payload.get("why_it_matters")
+        if not isinstance(glossary, list) or len(glossary) > 3:
+            raise ValueError("invalid glossary")
+        validated = []
+        for item in glossary:
+            if not isinstance(item, dict):
+                raise ValueError("invalid glossary item")
+            term, definition = item.get("term"), item.get("definition")
+            if not isinstance(term, str) or not term.strip() or not isinstance(definition, str) or not definition.strip():
+                raise ValueError("invalid glossary fields")
+            if _word_count(definition) > 14:
+                raise ValueError("glossary definition too long")
+            if re.search(r"(?<![\w])" + re.escape(term.strip()) + r"(?![\w])", summary, re.I):
+                validated.append({"term": term.strip(), "definition": definition.strip()})
+        if why is not None:
+            if not isinstance(why, str) or not why.strip() or _word_count(why) > 12:
+                raise ValueError("invalid why_it_matters")
+            why = why.strip()
+            if "\n" in why or len(re.findall(r"[.!?](?=\s|$)", why)) != 1:
+                raise ValueError("why_it_matters must be one sentence")
+            banned = ("important development", "significant impact", "key players",
+                      "market sentiment", "investors will watch")
+            if any(phrase in why.casefold() for phrase in banned):
+                raise ValueError("generic why_it_matters")
+        return summary, validated, why.strip() if isinstance(why, str) else None
+    except (TypeError, ValueError):
+        return summary, [], None
+
+
 def _clean_api_key(value):
     """Normalize secret values supplied by CI/local env without logging them."""
     if value is None:
@@ -671,6 +716,8 @@ class SummaryRunBudget:
             "model_name": self.extractive.model_name,
             "model_version": self.extractive.model_version,
             "provider": "extractive",
+            "glossary": [],
+            "why_it_matters": None,
         }
 
     def _cluster_match(self, title):
@@ -779,11 +826,12 @@ class SummaryRunBudget:
                     break
                 finally:
                     self.provider_elapsed_ms += int((self.clock() - call_started) * 1000)
-                valid = validate_llm_summary(output, title)
+                valid, glossary, why_it_matters = validate_summary_context(output, title)
                 if valid:
                     self.llm_ok += 1
                     self.provider_ok[provider["name"]] = self.provider_ok.get(provider["name"], 0) + 1
-                    metadata = {"model_name": provider["model"], "model_version": provider["name"], "provider": provider["name"]}
+                    metadata = {"model_name": provider["model"], "model_version": provider["name"], "provider": provider["name"],
+                                "glossary": glossary, "why_it_matters": why_it_matters}
                     self._remember_cluster(title, valid, metadata)
                     return valid, metadata
                 failed_output = output if isinstance(output, str) else str(output or "")
