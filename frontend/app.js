@@ -574,7 +574,7 @@ function renderStoryDetail(story, restoreScroll = null) {
     : "";
   const related = story.relevant_news || {};
   const relatedItem = (item, group, index) => {
-    const category = item.category_name || ({ "business-economy": "Business & Economy", "markets-finance": "Markets", "technology-startups": "Technology & Startups", "india-national": "India", "world-international": "World" }[item.category_slug] || (item.category_slug || "").replaceAll("-", " "));
+    const category = item.category_name || ({ "business-economy": "Business & Economy", "markets-finance": "Markets", "technology-startups": "Technology & Startups", "india-national": "India", "world-international": "World" }[item.category_slug] || (item.category_slug || "").replace(/-/g, " "));
     return `
     <a class="relevant-item" href="?story=${encodeURIComponent(item.id)}" data-detail-story-id="${esc(item.id)}" data-group="${group}" data-position="${index + 1}">
       <span class="relevant-item-title">${esc(item.hook_headline || item.headline)}</span>
