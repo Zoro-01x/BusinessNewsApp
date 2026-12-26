@@ -554,7 +554,7 @@ class LlmSummaryTests(unittest.TestCase):
     def test_summary_prompt_requires_structured_patterns_and_exactly_60_words(self):
         from llm_summarization import SYSTEM_PROMPT
         self.assertIn("exactly 60 words", SYSTEM_PROMPT)
-        self.assertIn("exactly four", SYSTEM_PROMPT)
+        self.assertIn("four complete sentences", SYSTEM_PROMPT)
         self.assertIn("Return one JSON object only", SYSTEM_PROMPT)
         self.assertIn("your_money", SYSTEM_PROMPT)
         self.assertIn("gain_vs_lose", SYSTEM_PROMPT)
