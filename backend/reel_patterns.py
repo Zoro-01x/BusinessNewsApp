@@ -1,4 +1,5 @@
 """Editorial pattern validation and evidence-gated story relationships for Wordds."""
+import html
 import re
 import json
 
