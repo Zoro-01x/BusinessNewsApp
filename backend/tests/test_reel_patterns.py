@@ -126,6 +126,23 @@ class ReelPatternTests(unittest.TestCase):
         }
         self.assertIsNone(score_relevant_link(current, unrelated))
 
+    def test_same_category_without_same_sector_or_named_entity_is_not_enough(self):
+        current = {
+            "id": 10, "headline": "Gold prices pressure gold-loan lenders",
+            "summary_60": "Gold prices fell and raised collateral risk for lenders.",
+            "content": "Gold loan companies face asset quality pressure.",
+            "rss_category_slug": "business-economy", "rss_subcategory_slug": "rbi-banking",
+            "published_at": "2026-12-25 12:00:00",
+        }
+        candidate = {
+            "id": 11, "headline": "Indian IT firms review hiring after policy changes",
+            "summary_60": "Companies are reviewing hiring plans amid uncertainty.",
+            "content": "The sector faces business uncertainty and possible job changes.",
+            "rss_category_slug": "business-economy", "rss_subcategory_slug": "technology",
+            "published_at": "2026-12-26 12:00:00",
+        }
+        self.assertIsNone(score_relevant_link(current, candidate))
+
     def test_pattern_mixing_keeps_category_priority_blocks(self):
         rows = [
             {"id":1,"rss_category_slug":"business-economy","pattern":"your_money"},
