@@ -9,7 +9,7 @@ BANNED_HOOKS = re.compile(r"\b(?:you won't believe|unbelievable|shocking|mind[- 
 GENERIC_LINES = ("investors will watch closely","remains to be seen","only time will tell","significant development")
 STOPWORDS = {"about","after","again","also","amid","among","and","are","around","because","been","before","being","between","both","but","could","does","down","during","each","from","have","into","just","more","most","much","must","near","over","same","says","said","some","such","than","that","their","them","then","there","these","they","this","those","through","under","until","very","was","were","what","when","where","which","while","will","with","would","your","company","companies","business","businesses","report","according","year","years","today","latest","news","new","old","one","two","three","first","second","third","quarter","quarterly","percent","per","cent"}
 STOPWORDS.update({"the","for","you","its","has","had","can","may","not","all","out","off","get","got","use","used","via","how","why","who","also","than","into","onto","per","any","our","his","her","their","there","then","here","been","being","does","did","will","would","could","should","might","must","a","an","is","it","on","in","at","to","of","by","as","from","or","if","so","up","down","over","under","after","before","during","about","around","between","through","while","within","without","than","both","each","few","many","most","some","such","same","other","another","more","less","much","very","own","only","just","now","new","old","first","last","next","back","again","still","even","also","said","says","say","according","reported","reports","reporting","news","story","stories","article","articles","bank","banks","lender","lenders","financial","finance","market","markets","stock","stocks","share","shares","investor","investors","nbfc","nbfcs","economy","economic","growth","sector","industry","rate","rates"})
-CAUSE_MARKERS = ("because","due to","amid","after","following","driven by","prompted by","caused by","as a result","price fall","falling prices","shortage","squeeze")
+CAUSE_MARKERS = ("because","due to","driven by","prompted by","caused by","as a result","price fall","falling prices","falling gold prices","price correction","shortage","squeeze")
 EFFECT_MARKERS = ("risk","raise","raising","increase","increasing","pressure","impact","affect","could lead","will lead","result in","relief","response","sought","seeks","suspend","suspended")
 
 
@@ -112,7 +112,8 @@ def _direction(current, candidate):
         return None
     current_text = " ".join(_text(current, k) for k in ("headline","summary_60","content")).casefold()
     candidate_text = " ".join(_text(candidate, k) for k in ("headline","summary_60","content")).casefold()
-    if candidate_date < current_date and any(m in current_text for m in CAUSE_MARKERS):
+    if candidate_date < current_date and (any(m in current_text for m in CAUSE_MARKERS)
+                                           or any(m in candidate_text for m in CAUSE_MARKERS)):
         return "upstream"
     if candidate_date > current_date and (any(m in current_text for m in EFFECT_MARKERS)
                                            or any(m in candidate_text for m in EFFECT_MARKERS)):
