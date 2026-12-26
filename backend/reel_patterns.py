@@ -7,8 +7,9 @@ BANNED_HEADLINE_TERMS = re.compile(r"\b(?:MPC|YoY|PLI|bps|basis points|GDP|NBFCs
 BANNED_HOOKS = re.compile(r"\b(?:you won't believe|unbelievable|shocking|mind[- ]blowing)\b", re.I)
 GENERIC_LINES = ("investors will watch closely","remains to be seen","only time will tell","significant development")
 STOPWORDS = {"about","after","again","also","amid","among","and","are","around","because","been","before","being","between","both","but","could","does","down","during","each","from","have","into","just","more","most","much","must","near","over","same","says","said","some","such","than","that","their","them","then","there","these","they","this","those","through","under","until","very","was","were","what","when","where","which","while","will","with","would","your","company","companies","business","businesses","report","according","year","years","today","latest","news","new","old","one","two","three","first","second","third","quarter","quarterly","percent","per","cent"}
+STOPWORDS.update({"the","for","you","its","has","had","can","may","not","all","out","off","get","got","use","used","via","how","why","who","also","than","into","onto","per","any","our","his","her","their","there","then","here","been","being","does","did","will","would","could","should","might","must","a","an","is","it","on","in","at","to","of","by","as","from","or","if","so","up","down","over","under","after","before","during","about","around","between","through","while","within","without","than","both","each","few","many","most","some","such","same","other","another","more","less","much","very","own","only","just","now","new","old","first","last","next","back","again","still","even","also","said","says","say","according","reported","reports","reporting","news","story","stories","article","articles"})
 CAUSE_MARKERS = ("because","due to","amid","after","following","driven by","prompted by","caused by","as a result","price fall","falling prices","shortage","squeeze")
-EFFECT_MARKERS = ("risk","raise","raising","increase","increasing","pressure","impact","affect","could lead","will lead","result in","relief","response","sought","seeks","suspend","suspended","announced")
+EFFECT_MARKERS = ("risk","raise","raising","increase","increasing","pressure","impact","affect","could lead","will lead","result in","relief","response","sought","seeks","suspend","suspended")
 
 
 def plain_pattern_metadata():
@@ -105,10 +106,13 @@ def score_relevant_link(current, candidate):
     candidate_text = " ".join(_text(candidate,k) for k in ("headline","summary_60","content"))
     shared_terms = _tokens(current_text) & _tokens(candidate_text)
     shared_entities = _title_entities(_text(current,"headline")) & _title_entities(_text(candidate,"headline"))
+    current_body = " ".join(_text(current,k) for k in ("summary_60","content")).casefold()
+    candidate_body = " ".join(_text(candidate,k) for k in ("summary_60","content")).casefold()
+    explicit_entities = {entity for entity in shared_entities if entity in current_body and entity in candidate_body}
     same_subcategory = bool(_text(current,"rss_subcategory_slug") and _text(current,"rss_subcategory_slug") == _text(candidate,"rss_subcategory_slug"))
     same_category = bool(_text(current,"rss_category_slug") and _text(current,"rss_category_slug") == _text(candidate,"rss_category_slug"))
-    if shared_entities:
-        score, evidence = 0.90, "shared named entity in both story titles and source text"
+    if explicit_entities:
+        score, evidence = 0.90, "shared named entity explicitly present in both article bodies/summaries"
     elif same_subcategory and len(shared_terms) >= 2:
         score, evidence = 0.68, "same subcategory plus explicit source-text keyword overlap"
     elif same_category and len(shared_terms) >= 4:
