@@ -84,6 +84,14 @@ def _apply_migrations(conn: sqlite3.Connection) -> None:
         ("rss_category_slug", "rss_category_slug TEXT"),
         ("rss_subcategory_slug", "rss_subcategory_slug TEXT"),
         ("rss_taxonomy_version", "rss_taxonomy_version INTEGER DEFAULT 0"),
+        ("pattern", "pattern TEXT"),
+        ("hook_headline", "hook_headline TEXT"),
+        ("what", "what TEXT"),
+        ("why", "why TEXT"),
+        ("gains", "gains TEXT"),
+        ("loses", "loses TEXT"),
+        ("what_next", "what_next TEXT"),
+        ("source_sides_present", "source_sides_present INTEGER DEFAULT 0"),
     )
     for column_name, column_sql in additions:
         if column_name not in columns:
@@ -153,6 +161,30 @@ def _apply_migrations(conn: sqlite3.Connection) -> None:
                     "INSERT OR IGNORE INTO story_industries (story_id, industry_id) VALUES (?, ?)",
                     (row[0], ind[0]),
                 )
+
+
+def has_story_pattern_columns(conn) -> bool:
+    """Return whether all additive story-pattern columns are present."""
+    required = {"pattern","hook_headline","what","why","gains","loses","what_next","source_sides_present"}
+    return required.issubset(_table_columns(conn, "stories"))
+
+
+def ensure_story_pattern_columns() -> None:
+    """Apply only the new nullable pattern columns to the active writable database."""
+    if READ_ONLY:
+        return
+    additions = (
+        ("pattern", "pattern TEXT"), ("hook_headline", "hook_headline TEXT"),
+        ("what", "what TEXT"), ("why", "why TEXT"), ("gains", "gains TEXT"),
+        ("loses", "loses TEXT"), ("what_next", "what_next TEXT"),
+        ("source_sides_present", "source_sides_present INTEGER DEFAULT 0"),
+    )
+    with db_connection() as conn:
+        columns = _table_columns(conn, "stories")
+        for name, declaration in additions:
+            if name not in columns:
+                conn.execute(f"ALTER TABLE stories ADD COLUMN {declaration}")
+        conn.commit()
 
 
 def migrate_db() -> None:
