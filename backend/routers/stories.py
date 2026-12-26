@@ -20,7 +20,8 @@ from typing import Any, List, Optional
 
 from fastapi import APIRouter, HTTPException, Query, Response
 
-from database import db_connection
+from database import db_connection, has_story_pattern_columns
+from reel_patterns import build_relevant_news, diversify_pattern_order
 from summarization import validate_summary_word_count
 from rss_taxonomy import CATEGORY_NAMES, SUBCATEGORY_NAMES, TAXONOMY, UNCATEGORIZED, slugify
 
@@ -194,6 +195,8 @@ def _diversify_feed_rows(rows: list, limit: int) -> list:
 
 def _hydrate_story(row: Any) -> dict:
     story = dict(row)
+    story.setdefault("pattern", "plain_update")
+    story.setdefault("hook_headline", "")
     for key in ("source_url", "image_url"):
         if key in story:
             story[key] = _safe_http_url(story.get(key))
@@ -317,6 +320,9 @@ async def get_stories(
     include_ids = parse_ids(ids)
     omit_ids = parse_ids(exclude_ids)
     with db_connection() as conn:
+        pattern_columns = has_story_pattern_columns(conn)
+        pattern_select = ", s.pattern, s.hook_headline" if pattern_columns else ""
+        pattern_outer = ", pattern, hook_headline" if pattern_columns else ""
         # Stable feed snapshot (Dec 16 UI): capture the max approved id once
         # and pin pagination to it until the user explicitly refreshes.
         if snapshot_max_id is None:
@@ -413,7 +419,7 @@ async def get_stories(
                 SELECT s.id, s.headline, s.summary_60, s.source_url, s.source_name,
                        s.author, s.published_at, s.category_id, s.industry_id, s.tags,
                        s.impact_tags, s.image_url, s.is_breaking, s.moderation_status, s.created_at,
-                       s.rss_category_slug, s.rss_subcategory_slug,
+                       s.rss_category_slug, s.rss_subcategory_slug{pattern_select},
                        MIN(c.name) AS category_name,
                        MIN(c.slug) AS category_slug,
                        MIN(i.name) AS industry_name,
@@ -436,7 +442,7 @@ async def get_stories(
             SELECT id, headline, summary_60, source_url, source_name,
                    author, published_at, category_id, industry_id, tags,
                    impact_tags, image_url, is_breaking, moderation_status, created_at,
-                   rss_category_slug, rss_subcategory_slug,
+                   rss_category_slug, rss_subcategory_slug{pattern_outer},
                    category_name, category_slug, industry_name, industry_slug,
                    (SELECT GROUP_CONCAT(d.slug, ',')
                     FROM story_impact_tags sit
@@ -524,6 +530,7 @@ async def get_stories(
         rows = conn.execute(query, params).fetchall()
         if default_newest_feed and not q:
             rows = _diversify_feed_rows(_rank_default_feed_rows(rows), limit)
+            rows = diversify_pattern_order(rows)
 
         cat_override = None
         ind_override = None
@@ -577,6 +584,26 @@ async def get_story(story_id: int):
                WHERE s.id = ? AND s.moderation_status = 'approved'""",
             (story_id,),
         ).fetchone()
+        has_patterns = has_story_pattern_columns(conn)
+        pattern_projection = ", s.hook_headline" if has_patterns else ", '' AS hook_headline"
+        candidate_rows = conn.execute(
+            f"""SELECT id, headline, summary_60, content, source_url, source_name,
+                       published_at, created_at, rss_category_slug, rss_subcategory_slug,
+                       category_name, hook_headline
+                FROM (
+                    SELECT s.id, s.headline, s.summary_60, s.content, s.source_url,
+                           s.source_name, s.published_at, s.created_at,
+                           s.rss_category_slug, s.rss_subcategory_slug,
+                           (SELECT c.name FROM story_categories sc JOIN categories c ON c.id = sc.category_id
+                             WHERE sc.story_id = s.id ORDER BY c.sort_order, c.id LIMIT 1) AS category_name
+                           {pattern_projection}
+                    FROM stories s
+                    WHERE s.moderation_status = 'approved' AND s.id != ?
+                    ORDER BY COALESCE(NULLIF(s.published_at, ''), s.created_at) DESC
+                    LIMIT 300
+                ) candidates""",
+            (story_id,),
+        ).fetchall()
 
     if not row:
         raise HTTPException(status_code=404, detail="Story not found")
@@ -592,4 +619,5 @@ async def get_story(story_id: int):
     if industry_slug in SUBCATEGORY_NAMES:
         story["industry_slug"] = industry_slug
         story["industry_name"] = SUBCATEGORY_NAMES[industry_slug]
+    story["relevant_news"] = build_relevant_news(story, [dict(candidate) for candidate in candidate_rows])
     return story
