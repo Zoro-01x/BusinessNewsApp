@@ -45,6 +45,7 @@ SYSTEM_PROMPT = (
     "Return one strict JSON object with exactly these keys: summary, glossary, why_it_matters. "
     "The summary must be a neutral, factual news summary of exactly 60 words in exactly four complete sentences. "
     "Use only source facts; never invent figures, causes, forecasts, or details. Do not repeat the title. "
+    "Count the words in the summary before responding and revise until it is exactly 60 words. "
     "The glossary must be an array of zero to three objects with term and definition strings. Include only genuinely "
     "blocking specialist terms for a busy non-finance reader, never company or people names or common words. "
     "Each definition must use plain English and at most 14 words. Every term must appear verbatim, ignoring case, "
