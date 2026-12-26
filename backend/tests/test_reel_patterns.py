@@ -138,6 +138,23 @@ class ReelPatternTests(unittest.TestCase):
         }
         self.assertIsNone(score_relevant_link(current, unrelated))
 
+    def test_same_subcategory_generic_finance_overlap_is_not_enough(self):
+        gold_story = {
+            "id": 20, "headline": "RBI sounds out gold-loan NBFCs on relief amid price correction",
+            "summary_60": "Gold loan NBFCs seek regulatory relief as falling gold prices raise asset risks.",
+            "content": "Gold loan NBFCs have sought relaxation in NPA norms and loan tenures.",
+            "rss_category_slug": "business-economy", "rss_subcategory_slug": "rbi-banking",
+            "published_at": "2026-12-25 13:25:00",
+        }
+        bnpl_story = {
+            "id": 21, "headline": "BNPL loans for groceries could make prices rise",
+            "summary_60": "Consumers use buy now pay later for groceries, and retailers may raise prices.",
+            "content": "A study says merchant fees from BNPL purchases may be reflected in grocery prices.",
+            "rss_category_slug": "business-economy", "rss_subcategory_slug": "rbi-banking",
+            "published_at": "2026-12-25 12:00:00",
+        }
+        self.assertIsNone(score_relevant_link(gold_story, bnpl_story))
+
     def test_same_category_without_same_sector_or_named_entity_is_not_enough(self):
         current = {
             "id": 10, "headline": "Gold prices pressure gold-loan lenders",
