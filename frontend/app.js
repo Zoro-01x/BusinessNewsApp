@@ -436,7 +436,7 @@ function cardHTML(s) {
     notesFor(s.id).length ? '<span class="note-dot" title="Has notes">●</span>' : "",
   ].join("");
   const image = s.image_url
-    ? `<img class="card-thumb" src="${esc(s.image_url)}" alt="" width="320" height="180" loading="lazy" decoding="async" onerror="this.dataset.broken='true'">`
+    ? `<img class="card-thumb" src="${esc(s.image_url)}" alt="" width="320" height="180" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.dataset.broken='true'">`
     : "";
   const actions = `
         <div class="card-actions">
