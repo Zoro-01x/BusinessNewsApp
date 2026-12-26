@@ -39,7 +39,7 @@ class ReelPatternTests(unittest.TestCase):
         self.assertEqual(metadata["hook_headline"], payload["hook_headline"])
         self.assertIsNone(metadata["gains"])
         self.assertEqual(metadata["loses"], payload["loses"])
-        self.assertTrue(metadata["source_sides_present"])
+        self.assertFalse(metadata["source_sides_present"])
 
     def test_jargon_hook_degrades_to_original_headline_plain_update(self):
         payload = {

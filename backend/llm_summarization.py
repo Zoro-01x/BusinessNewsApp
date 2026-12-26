@@ -70,8 +70,7 @@ SYSTEM_PROMPT = (
     "No jargon in hook (MPC, YoY, PLI, bps, GDP, NBFC, NPA, LTV, GCC etc.); explain inside "
     "summary. No fake shock, 'you won't believe', or hidden answer. gains and loses must be "
     "null unless each claim is explicitly supported by the source. what, why, gains, loses, "
-    "what_next may be null. source_sides_present is true only when BOTH a gain and a loss are explicitly source-backed. source_sides_present is true only when source supports at least "
-    "one gain or loss. Ban generic lines: investors will watch closely, remains to be seen, "
+    "what_next may be null. source_sides_present is true only when BOTH a gain and a loss are explicitly source-backed; otherwise false. Ban generic lines: investors will watch closely, remains to be seen, "
     "only time will tell, significant development. Hook promise must equal summary payoff; "
     "if not, use plain_update and leave hook_headline empty so the original headline is used."
 )
