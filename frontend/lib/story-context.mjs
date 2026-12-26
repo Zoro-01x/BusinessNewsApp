@@ -63,3 +63,10 @@ export function toggleGlossaryTerm(button, root) {
   closeGlossaryTerms(root);
   setGlossaryOpen(button, open);
 }
+
+export function renderWhyItMattersHtml(value) {
+  const text = String(value == null ? "" : value).trim();
+  if (!text) return "";
+  return '<p class="why-it-matters"><span class="why-label">Why it matters:</span> <span>' +
+    escapeHtml(text) + '</span></p>';
+}
