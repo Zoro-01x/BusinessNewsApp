@@ -551,12 +551,16 @@ class LlmSummaryTests(unittest.TestCase):
         self.assertGreater(budget.metrics()["retry_input_words"], 0)
 
 
-    def test_summary_prompt_requires_exactly_60_words_and_four_sentences(self):
+    def test_summary_prompt_requires_structured_patterns_and_exactly_60_words(self):
         from llm_summarization import SYSTEM_PROMPT
         self.assertIn("exactly 60 words", SYSTEM_PROMPT)
         self.assertIn("exactly four", SYSTEM_PROMPT)
-        self.assertIn("Count the words in your draft before responding", SYSTEM_PROMPT)
-        self.assertIn("Output only the summary", SYSTEM_PROMPT)
+        self.assertIn("Return one JSON object only", SYSTEM_PROMPT)
+        self.assertIn("your_money", SYSTEM_PROMPT)
+        self.assertIn("gain_vs_lose", SYSTEM_PROMPT)
+        self.assertIn("plain_update", SYSTEM_PROMPT)
+        self.assertIn("source_sides_present", SYSTEM_PROMPT)
+        self.assertIn("No fake shock", SYSTEM_PROMPT)
 
     def test_failed_summary_word_count_metrics_and_logs_are_content_free(self):
         responses = []
