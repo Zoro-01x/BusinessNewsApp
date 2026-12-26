@@ -1998,6 +1998,7 @@ ok("story detail page shows provenance, optional source-backed fields, and Relev
   assert.match(html, /id="storyDetailView"/);
   assert.match(app, /story\.headline/);
   assert.match(app, /story\.source_url/);
+  assert.match(app, /story\.category_slug \|\| story\.rss_category_slug/);
   assert.match(app, /story\.what_next/);
   assert.match(app, /<h2>Relevant News<\/h2>/);
   assert.match(app, /data-group="\$\{group\}"/);
