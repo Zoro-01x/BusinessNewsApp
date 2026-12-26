@@ -573,12 +573,15 @@ function renderStoryDetail(story, restoreScroll = null) {
     ? `<img class="story-detail-image" src="${esc(story.image_url)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`
     : "";
   const related = story.relevant_news || {};
-  const relatedItem = (item, group, index) => `
+  const relatedItem = (item, group, index) => {
+    const category = item.category_name || ({ "business-economy": "Business & Economy", "markets-finance": "Markets", "technology-startups": "Technology & Startups", "india-national": "India", "world-international": "World" }[item.category_slug] || (item.category_slug || "").replaceAll("-", " "));
+    return `
     <a class="relevant-item" href="?story=${encodeURIComponent(item.id)}" data-detail-story-id="${esc(item.id)}" data-group="${group}" data-position="${index + 1}">
       <span class="relevant-item-title">${esc(item.hook_headline || item.headline)}</span>
       <span class="relevant-item-reason">${esc(item.curiosity_reason || "")}</span>
-      <span class="relevant-item-meta">${esc(relativeTime(item.published_at))}${item.category_name ? `<span>${esc(item.category_name)}</span>` : ""}</span>
+      <span class="relevant-item-meta">${esc(relativeTime(item.published_at))}${category ? `<span>${esc(category)}</span>` : ""}</span>
     </a>`;
+  };
   const upstream = (related.upstream || []).slice(0, 3).map((item, i) => relatedItem(item, "A", i)).join("");
   const downstream = (related.downstream || []).slice(0, 3).map((item, i) => relatedItem(item, "B", i)).join("");
   const saved = state.saved.has(String(story.id));
