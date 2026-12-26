@@ -636,5 +636,7 @@ async def get_story(story_id: int):
     if industry_slug in SUBCATEGORY_NAMES:
         story["industry_slug"] = industry_slug
         story["industry_name"] = SUBCATEGORY_NAMES[industry_slug]
-    story["relevant_news"] = build_relevant_news(story, [dict(candidate) for candidate in candidate_rows])
+    story["relevant_news"], story["relevant_news_meta"] = build_relevant_news(
+        story, [dict(candidate) for candidate in candidate_rows], include_meta=True
+    )
     return story

@@ -60,17 +60,21 @@ def main():
             "model": "nvidia/nemotron-3.5-lightning:free",
         }
         try:
+            if not eligibility["eligible"]:
+                # Excluded items are deliberately not fetched or sent to the pattern model.
+                result["status"] = "excluded_before_pattern"
+                result["actual_pattern"] = ""
+                result["actual_hook"] = ""
+                result["actual_summary"] = ""
+                results.append(result)
+                print(json.dumps({"id": result["id"], "status": result["status"],
+                                  "feed_exclusion_reason": result["feed_exclusion_reason"]}, ensure_ascii=False))
+                continue
             article = fetch_article_text(story["url"])
             words = len(article.split())
             result["source_words_fetched"] = words
             if words < MIN_SOURCE_WORDS:
                 result["status"] = "source_unavailable_or_too_short"
-                result["actual_pattern"] = ""
-                result["actual_hook"] = ""
-                result["actual_summary"] = ""
-            elif not eligibility["eligible"]:
-                # Excluded items are deliberately not sent to the pattern model.
-                result["status"] = "excluded_before_pattern"
                 result["actual_pattern"] = ""
                 result["actual_hook"] = ""
                 result["actual_summary"] = ""
@@ -106,8 +110,10 @@ def main():
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
     successes = sum(item["status"] == "model_output" for item in results)
-    print(f"RESULT: {successes}/20 actual model outputs; report={OUT}")
-    return 0 if successes == 20 else 1
+    excluded = sum(item["status"] == "excluded_before_pattern" for item in results)
+    expected = sum(1 for item in results if item["feed_eligibility"])
+    print(f"RESULT: {successes}/{expected} eligible stories produced actual model output; {excluded}/20 excluded before pattern; report={OUT}")
+    return 0 if successes == expected and excluded == 20 - expected else 1
 
 
 if __name__ == "__main__":

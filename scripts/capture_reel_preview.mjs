@@ -41,6 +41,7 @@ for (const id of ids) {
   coverage.push({
     id, status: response.status(), total: upstream.length + downstream.length,
     upstream: upstream.length, downstream: downstream.length,
+    diagnostics: story.relevant_news_meta || {},
     links: [...upstream, ...downstream].map(item => ({
       id: item.id, link_type: item.link_type, direction: item.direction,
       evidence_terms: item.evidence_terms || [], evidence: item.link_evidence || "",

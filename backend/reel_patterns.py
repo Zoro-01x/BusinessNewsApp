@@ -3,7 +3,7 @@ import html
 import re
 import json
 
-from editorial_quality import has_caveat_ending, is_speculation_or_ad
+from editorial_quality import classify_business_feed, has_caveat_ending, is_speculation_or_ad
 
 PATTERN_IDS = {"your_money","gain_vs_lose","hidden_reason","big_vs_small","number_shock","what_next","mistake_fall","secret_winner","plain_update"}
 BANNED_HEADLINE_TERMS = re.compile(r"\b(?:MPC|YoY|PLI|bps|basis points|GDP|NBFCs?|NPA|LTV|GCCs?|FPI|CPI|WPI|EBITDA|PAT|Q[1-4]|FY\d{2})\b", re.I)
@@ -150,19 +150,26 @@ def _date_key(story):
     return _text(story, "published_at") or _text(story, "created_at")
 
 
+_EXPLICIT_CAUSAL_LANGUAGE = re.compile(
+    r"\b(?:because|due to|driven by|prompted by|caused by|as a result|led to|"
+    r"resulted in|triggered by|forced .{0,45} to|made .{0,45} more likely)\b",
+    re.I,
+)
+
+
 def _direction(current, candidate):
+    """Only label a link causal when the source text states an explicit causal relation."""
     current_date, candidate_date = _date_key(current), _date_key(candidate)
     if not current_date or not candidate_date or current_date == candidate_date:
         return None
-    current_text = " ".join(_text(current, k) for k in ("headline","summary_60","content")).casefold()
-    candidate_text = " ".join(_text(candidate, k) for k in ("headline","summary_60","content")).casefold()
-    if candidate_date < current_date and (any(m in current_text for m in CAUSE_MARKERS)
-                                           or any(m in candidate_text for m in CAUSE_MARKERS)):
-        return "upstream"
-    if candidate_date > current_date and (any(m in current_text for m in EFFECT_MARKERS)
-                                           or any(m in candidate_text for m in EFFECT_MARKERS)):
-        return "downstream"
-    return None
+    combined = " ".join(
+        _text(story, key)
+        for story in (current, candidate)
+        for key in ("headline", "summary_60", "content")
+    )
+    if not _EXPLICIT_CAUSAL_LANGUAGE.search(combined):
+        return None
+    return "upstream" if candidate_date < current_date else "downstream"
 
 
 def score_relevant_link(current, candidate):
@@ -238,29 +245,95 @@ def score_relevant_link(current, candidate):
     }
 
 
-def build_relevant_news(current, candidates, limit=3):
-    """Build at most three evidence-backed items in each direction."""
-    result = {"upstream":[],"downstream":[]}
-    current_id = _text(current,"id")
+def relevant_link_rejection_reason(current, candidate):
+    current_date, candidate_date = _date_key(current), _date_key(candidate)
+    if not current_date or not candidate_date:
+        return "missing_publication_time"
+    if current_date == candidate_date:
+        return "same_publication_time"
+    current_quality = classify_business_feed(
+        _text(current, "headline"), _text(current, "summary_60"),
+        _text(current, "source_url"), _text(current, "rss_category_slug"),
+        _text(current, "rss_subcategory_slug"),
+    )
+    candidate_quality = classify_business_feed(
+        _text(candidate, "headline"), _text(candidate, "summary_60"),
+        _text(candidate, "source_url"), _text(candidate, "rss_category_slug"),
+        _text(candidate, "rss_subcategory_slug"),
+    )
+    if not current_quality["eligible"] or not candidate_quality["eligible"]:
+        return "ineligible_content"
+    current_text = " ".join(_text(current,k) for k in ("headline","summary_60","content"))
+    candidate_text = " ".join(_text(candidate,k) for k in ("headline","summary_60","content"))
+    shared_terms = _tokens(current_text) & _tokens(candidate_text)
+    specific_terms = shared_terms - GENERIC_RELEVANCE_TERMS
+    shared_entities = _title_entities(_text(current,"headline")) & _title_entities(_text(candidate,"headline"))
+    current_body = " ".join(_text(current,k) for k in ("summary_60","content")).casefold()
+    candidate_body = " ".join(_text(candidate,k) for k in ("summary_60","content")).casefold()
+    explicit_entities = {entity for entity in shared_entities if entity in current_body and entity in candidate_body}
+    same_subcategory = bool(_text(current,"rss_subcategory_slug") and
+                            _text(current,"rss_subcategory_slug") == _text(candidate,"rss_subcategory_slug"))
+    same_category = bool(_text(current,"rss_category_slug") and
+                         _text(current,"rss_category_slug") == _text(candidate,"rss_category_slug"))
+    if explicit_entities or (same_subcategory and len(specific_terms) >= 2) or (same_category and len(specific_terms) >= 3):
+        return "direction_not_determinable"
+    return "insufficient_topic_evidence"
+
+
+def build_relevant_news(current, candidates, limit=3, include_meta=False):
+    """Build causal and topic-only links; expose private QA diagnostics when requested."""
+    result = {"upstream": [], "downstream": []}
+    rejected = {}
+    accepted = []
+    current_id = _text(current, "id")
     for candidate in candidates:
-        if _text(candidate,"id") == current_id:
+        if _text(candidate, "id") == current_id:
             continue
-        link = score_relevant_link(current,candidate)
+        candidate_quality = classify_business_feed(
+            _text(candidate, "headline"), _text(candidate, "summary_60"),
+            _text(candidate, "source_url"), _text(candidate, "rss_category_slug"),
+            _text(candidate, "rss_subcategory_slug"),
+        )
+        if not candidate_quality["eligible"]:
+            reason = "ineligible_content"
+            rejected[reason] = rejected.get(reason, 0) + 1
+            continue
+        link = score_relevant_link(current, candidate)
         if not link:
+            reason = relevant_link_rejection_reason(current, candidate)
+            rejected[reason] = rejected.get(reason, 0) + 1
             continue
+        accepted.append((candidate, link))
         result[link["direction"]].append({
-            "id":candidate.get("id"),"headline":_text(candidate,"headline"),
-            "hook_headline":_text(candidate,"hook_headline") or _text(candidate,"headline"),
-            "curiosity_reason":link["curiosity_reason"],
-            "published_at":_text(candidate,"published_at") or _text(candidate,"created_at"),
-            "category_name":_text(candidate,"category_name"),"category_slug":_text(candidate,"rss_category_slug"),
-            "link_score":link["score"],"link_evidence":link["evidence"],
-            "link_type":link["link_type"],"evidence_terms":link["evidence_terms"],
+            "id": candidate.get("id"), "headline": _text(candidate, "headline"),
+            "hook_headline": _text(candidate, "hook_headline") or _text(candidate, "headline"),
+            "curiosity_reason": link["curiosity_reason"],
+            "published_at": _text(candidate, "published_at") or _text(candidate, "created_at"),
+            "category_name": _text(candidate, "category_name"),
+            "category_slug": _text(candidate, "rss_category_slug"),
+            "link_score": link["score"], "link_evidence": link["evidence"],
+            "link_type": link["link_type"], "evidence_terms": link["evidence_terms"],
         })
     for direction in result:
-        result[direction].sort(key=lambda x:x["published_at"],reverse=(direction=="upstream"))
-        result[direction]=result[direction][:max(0,min(3,int(limit)))]
-    return result
+        result[direction].sort(
+            key=lambda item: (item["link_score"], item["published_at"]),
+            reverse=True,
+        )
+        result[direction] = result[direction][:max(0, min(3, int(limit)))]
+    if not include_meta:
+        return result
+    returned = result["upstream"] + result["downstream"]
+    meta = {
+        "candidate_count": max(0, len(candidates) - 1),
+        "eligible_link_count_before_limit": len(accepted),
+        "returned_link_count": len(returned),
+        "returned_topic_links": sum(1 for item in returned if item["link_type"] == "topic"),
+        "returned_causal_links": sum(1 for item in returned if item["link_type"] == "causal"),
+        "rejected_by_reason": rejected,
+    }
+    if not candidates:
+        meta["rejected_by_reason"]["no_candidates_in_30_day_window"] = 1
+    return result, meta
 
 
 def diversify_pattern_order(rows, max_run=2):

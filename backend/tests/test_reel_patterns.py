@@ -115,11 +115,15 @@ class ReelPatternTests(unittest.TestCase):
         }
         link = score_relevant_link(relief_story, price_story)
         self.assertEqual(link["direction"], "upstream")
+        self.assertEqual(link["link_type"], "topic")
         self.assertGreaterEqual(link["score"], 0.62)
         reverse = score_relevant_link(price_story, relief_story)
         self.assertEqual(reverse["direction"], "downstream")
-        result = build_relevant_news(relief_story, [price_story])
+        self.assertEqual(reverse["link_type"], "topic")
+        result, meta = build_relevant_news(relief_story, [price_story], include_meta=True)
         self.assertEqual([item["id"] for item in result["upstream"]], [23891])
+        self.assertEqual(meta["returned_topic_links"], 1)
+        self.assertEqual(meta["returned_causal_links"], 0)
         self.assertEqual(result["downstream"], [])
 
     def test_unrelated_story_is_not_linked(self):
@@ -212,6 +216,31 @@ class ReelPatternTests(unittest.TestCase):
         self.assertEqual(link["direction"], "upstream")
         self.assertTrue(link["evidence_terms"])
         self.assertIn("not a cause claim", link["curiosity_reason"])
+
+    def test_topic_link_uses_time_direction_without_causal_claim(self):
+        earlier = {
+            "id": 30, "headline": "Housing sales slow as new supply falls",
+            "summary_60": "Home sales in major cities fell as developers delayed housing launches.",
+            "content": "Residential housing inventory and launches declined across several cities.",
+            "rss_category_slug": "business-economy", "rss_subcategory_slug": "real-estate",
+            "published_at": "2026-12-20 10:00:00",
+        }
+        later = {
+            "id": 31, "headline": "Millennials add more homeowners than Gen X",
+            "summary_60": "Homeownership additions rose among millennials in the latest housing sales data.",
+            "content": "Housing sales and ownership data compares millennial and Gen X buyers.",
+            "rss_category_slug": "business-economy", "rss_subcategory_slug": "real-estate",
+            "published_at": "2026-12-22 10:00:00",
+        }
+        link = score_relevant_link(later, earlier)
+        self.assertIsNotNone(link)
+        self.assertEqual(link["link_type"], "topic")
+        self.assertEqual(link["direction"], "upstream")
+        self.assertTrue(link["evidence_terms"])
+        self.assertIn("not a cause claim", link["curiosity_reason"])
+        result, meta = build_relevant_news(later, [earlier], include_meta=True)
+        self.assertEqual(meta["candidate_count"], 1)
+        self.assertEqual(meta["returned_topic_links"], 1)
 
     def test_pattern_mixing_keeps_category_priority_blocks(self):
         rows = [
