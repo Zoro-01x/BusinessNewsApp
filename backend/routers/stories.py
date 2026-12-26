@@ -207,6 +207,7 @@ def _hydrate_story(row: Any) -> dict:
     story["impact_dims"] = [x for x in (raw_dims or "").split(",") if x]
     story["tags"] = _parse_json_list(story.get("tags"))
     story["impact_tags"] = _parse_json_list(story.get("impact_tags"))
+    story["glossary"] = _parse_json_list(story.get("glossary_json"))
     return story
 
 
