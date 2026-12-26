@@ -13,7 +13,6 @@ from llm_summarization import PROVIDERS, SummaryRunBudget, fetch_article_text
 
 DOC = ROOT / "docs" / "reel-pattern-validation.md"
 OUT = ROOT / "artifacts" / "reel-quality-live-results.json"
-MODEL_PROVIDER = "openrouter"
 MIN_SOURCE_WORDS = 120
 
 
@@ -64,8 +63,8 @@ def main():
             **story,
             "feed_eligibility": eligibility["eligible"],
             "feed_exclusion_reason": None if eligibility["eligible"] else eligibility["reason"],
-            "provider": MODEL_PROVIDER,
-            "model": "nvidia/nemotron-3.5-lightning:free",
+            "provider": "not_run",
+            "model": "",
         }
         try:
             if not eligibility["eligible"]:
@@ -95,10 +94,12 @@ def main():
                 )
                 result["actual_pattern"] = metadata.get("pattern", "plain_update")
                 result["actual_hook"] = metadata.get("hook_headline", "")
-                result["actual_summary"] = summary if metadata.get("provider") == MODEL_PROVIDER else ""
-                result["model"] = metadata.get("model_name", result["model"])
-                result["provider"] = metadata.get("provider", MODEL_PROVIDER)
-                result["status"] = "model_output" if metadata.get("provider") == MODEL_PROVIDER else "provider_fallback_or_error"
+                provider_used = metadata.get("provider")
+                actual_model_output = provider_used in {item["name"] for item in PROVIDERS} and budget.llm_ok > 0
+                result["actual_summary"] = summary if actual_model_output else ""
+                result["model"] = metadata.get("model_name", "")
+                result["provider"] = provider_used or "unknown"
+                result["status"] = "model_output" if actual_model_output else "provider_fallback_or_error"
                 result["llm_attempted"] = budget.llm_attempted
                 result["llm_ok"] = budget.llm_ok
                 result["llm_retry"] = budget.llm_retry
@@ -122,10 +123,28 @@ def main():
 
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
+    def md(value):
+        return str(value or "").replace("|", "\\|").replace("\\n", " ").strip()
+    table = [
+        "# PR #57 live LLM comparison — actual model outputs only",
+        "",
+        "Manual columns are the editorial baseline. Actual columns are populated only when a configured provider returned a model response; extractive fallback is never copied into actual fields.",
+        "",
+        "| ID | Feed decision | Manual pattern | Manual hook | Actual pattern | Actual hook | Actual summary | Status / provider |",
+        "|---:|---|---|---|---|---|---|---|",
+    ]
+    for item in results:
+        decision = "Eligible" if item["feed_eligibility"] else "Excluded: " + str(item["feed_exclusion_reason"])
+        table.append("| " + " | ".join(md(v) for v in (
+            item["id"], decision, item.get("manual_pattern"), item.get("manual_hook"),
+            item.get("actual_pattern"), item.get("actual_hook"), item.get("actual_summary"),
+            item.get("status") + " / " + str(item.get("provider") or ""),
+        )) + " |")
+    OUT.with_suffix(".md").write_text("\\n".join(table) + "\\n", encoding="utf-8")
     successes = sum(item["status"] == "model_output" for item in results)
     excluded = sum(item["status"] == "excluded_before_pattern" for item in results)
     expected = sum(1 for item in results if item["feed_eligibility"])
-    print(f"RESULT: {successes}/{expected} eligible stories produced actual model output; {excluded}/20 excluded before pattern; report={OUT}")
+    print(f"RESULT: {successes}/{expected} eligible stories produced actual model output; {excluded}/20 excluded before pattern; report={OUT} and {OUT.with_suffix('.md')}")
     return 0 if successes == expected and excluded == 20 - expected else 1
 
 
