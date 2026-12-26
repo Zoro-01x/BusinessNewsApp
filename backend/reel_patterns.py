@@ -63,7 +63,7 @@ def parse_pattern_output(raw, title, summary_validator, source_text=""):
         return summary, plain_pattern_metadata(hook if hook_valid else "")
     if not hook_valid:
         return summary, plain_pattern_metadata()
-    sides_declared = bool(payload.get("source_sides_present"))
+    sides_declared = payload.get("source_sides_present") is True
     raw_gains, raw_loses = _clean_optional(payload.get("gains")), _clean_optional(payload.get("loses"))
     gains = raw_gains if sides_declared and raw_gains and _source_supports(raw_gains, source_text) else None
     loses = raw_loses if sides_declared and raw_loses and _source_supports(raw_loses, source_text) else None
