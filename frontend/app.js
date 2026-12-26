@@ -369,12 +369,14 @@ function renderInner() {
   if (!state.facetsLoaded && !state.facetsError) loadFacets().catch(() => {});
   if (detailId != null) {
     el.storyDetailView.hidden = false;
+    const feedToolbar = el.feedHeading.closest(".toolbar"); if (feedToolbar) feedToolbar.hidden = true;
     el.feed.hidden = true; el.notesView.hidden = true;
     el.feedTools.hidden = true; el.toolbarControls.hidden = true;
     el.chipStrip.hidden = true; el.feedEnd.hidden = true; el.loadMore.hidden = true; el.feedFoot.hidden = true;
     return;
   }
   el.storyDetailView.hidden = true;
+  const feedToolbar = el.feedHeading.closest(".toolbar"); if (feedToolbar) feedToolbar.hidden = false;
   el.notesView.hidden = state.view !== "notes";
   if (state.view === "notes") {
     el.feedHeading.textContent = "My notes";
