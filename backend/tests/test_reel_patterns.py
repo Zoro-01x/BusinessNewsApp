@@ -73,6 +73,7 @@ class ReelPatternTests(unittest.TestCase):
             payload, "Policy change", validate_summary,
             source_text="The regulator published a consultation paper about reporting dates.",
         )
+        self.assertEqual(metadata["pattern"], "plain_update")
         self.assertIsNone(metadata["gains"])
         self.assertIsNone(metadata["loses"])
         self.assertFalse(metadata["source_sides_present"])
