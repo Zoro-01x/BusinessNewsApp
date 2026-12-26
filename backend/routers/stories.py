@@ -409,11 +409,14 @@ async def get_stories(
             inner_params.append(end_utc)
         inner_where = (" AND " + " AND ".join(inner_clauses)) if inner_clauses else ""
 
+        story_columns = {row[1] for row in conn.execute("PRAGMA table_info(stories)").fetchall()}
+        why_select = "s.why_it_matters" if "why_it_matters" in story_columns else "NULL AS why_it_matters"
+        glossary_select = "s.glossary_json" if "glossary_json" in story_columns else "NULL AS glossary_json"
         query = f"""
             WITH story_rows AS (
                 SELECT s.id, s.headline, s.summary_60, s.source_url, s.source_name,
                        s.author, s.published_at, s.category_id, s.industry_id, s.tags,
-                       s.impact_tags, s.image_url, s.why_it_matters, s.glossary_json,
+                       s.impact_tags, s.image_url, {why_select}, {glossary_select},
                        s.is_breaking, s.moderation_status, s.created_at,
                        s.rss_category_slug, s.rss_subcategory_slug,
                        MIN(c.name) AS category_name,
