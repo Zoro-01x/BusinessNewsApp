@@ -1911,14 +1911,14 @@ ok("mobile filters retain full-width bottom-sheet behavior with a pinned Reset f
 });
 
 
-ok("story cards open the summary when the card surface is clicked", () => {
+ok("story cards open the in-app detail page when the card surface is clicked", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
-  assert.match(app, /if \(!action\) \{ if \(e\.target\.closest\("a,button"\)\) return; openPreview\(id\); return; \}/);
+  assert.match(app, /if \(!action\) \{ if \(e\.target\.closest\("a,button"\)\) return; trackEvent\("card_click", \{ story_id: id \}\); openStoryDetail\(id\); return; \}/);
   assert.match(app, /function summaryUnderLimit\(value, maxWords = 59\)/);
   assert.match(app, /summaryUnderLimit\(s\.summary_60\)/);
 });
 
-ok("shared story links stay on Wordds and reopen the story summary", () => {
+ok("shared story links stay on Wordds and reopen the story detail page", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
   assert.match(app, /function storyPermalink\(story\)/);
   assert.match(app, /url\.searchParams\.set\("story", String\(story\.id\)\)/);
