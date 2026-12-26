@@ -51,8 +51,17 @@ SYSTEM_PROMPT = (
     "(material profit, loss, funding or users), what_next (pending merger, court, decision or "
     "review), mistake_fall (scam, shutdown, failure or removal), secret_winner (news about A "
     "where source identifies B as beneficiary). If none fits honestly, use plain_update and "
-    "empty hook_headline. Common spine: Hook -> Information Gap -> Payoff -> Next Loop; "
-    "internal order changes by pattern. Return one JSON object only with keys pattern, "
+    "provide a simple factual plain-language headline in hook_headline (not a curiosity hook); "
+    "leave it empty only if no safe wording is possible. Common spine: Hook -> Information Gap -> Payoff -> Next Loop; "
+    "vary the internal order by pattern: your_money = personal consequence -> why it changes -> practical gain/loss -> next step; "
+    "gain_vs_lose = change -> source-backed winners -> source-backed losers -> what is pending; "
+    "hidden_reason = visible action -> stated underlying reason -> business consequence -> next development; "
+    "big_vs_small = comparison -> measured gap -> why the gap matters -> next; "
+    "number_shock = headline number -> scale/context -> driver -> consequence/next; "
+    "what_next = current status -> unresolved decision -> next milestone -> affected parties; "
+    "mistake_fall = failure -> what went wrong -> verified consequence -> response/next; "
+    "secret_winner = visible story A -> source-identified beneficiary B -> why B benefits -> next; "
+    "plain_update = direct factual order, no forced curiosity gap. Return one JSON object only with keys pattern, "
     "hook_headline, summary_60, what, why, gains, loses, what_next, source_sides_present. "
     "summary_60 must be exactly 60 words in four complete sentences, excluding headline. "
     "Use only source facts. Line 1 opens the loop; answer hook by line 3-4; last line says "
@@ -64,7 +73,7 @@ SYSTEM_PROMPT = (
     "what_next may be null. source_sides_present is true only when source supports at least "
     "one gain or loss. Ban generic lines: investors will watch closely, remains to be seen, "
     "only time will tell, significant development. Hook promise must equal summary payoff; "
-    "if not, use plain_update and empty hook_headline."
+    "if not, use plain_update and leave hook_headline empty so the original headline is used."
 )
 
 PROVIDERS = (
