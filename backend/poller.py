@@ -96,6 +96,7 @@ def _upgrade_extractive_summaries(summary_budget, run_deadline, limit: int = 5) 
     if limit <= 0 or not summary_budget.can_attempt(run_deadline):
         return metrics
     with db_connection() as conn:
+        pattern_columns_available = has_story_pattern_columns(conn)
         rows = conn.execute(
             "SELECT s.id, s.headline, s.content, s.source_url, s.source_name, s.rss_category_slug "
             "FROM stories s JOIN article_summaries a ON a.story_id = s.id "
@@ -131,7 +132,7 @@ def _upgrade_extractive_summaries(summary_budget, run_deadline, limit: int = 5) 
                     conn, row["id"], summary,
                     SimpleNamespace(model_name=metadata["model_name"], model_version=metadata["model_version"]),
                 )
-                if has_story_pattern_columns(conn):
+                if pattern_columns_available:
                     conn.execute(
                         """UPDATE stories SET pattern = ?, hook_headline = ?, what = ?, why = ?,
                            gains = ?, loses = ?, what_next = ?, source_sides_present = ? WHERE id = ?""",
