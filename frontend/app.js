@@ -630,7 +630,8 @@ async function openStoryDetail(id, { push = true, restoreScroll = null } = {}) {
     }
   }
   if (push) {
-    history.replaceState({ ...(history.state || {}), feedScrollY: window.scrollY }, "", location.href);
+    const savedPosition = detailId != null ? { detailScrollY: window.scrollY } : { feedScrollY: window.scrollY };
+    history.replaceState({ ...(history.state || {}), ...savedPosition }, "", location.href);
     pendingStoryId = String(story.id);
     pushViewUrl();
   } else {
@@ -1447,6 +1448,7 @@ document.addEventListener("keydown", (e) => {
 
 /* ---------- boot ---------- */
 
+if ("scrollRestoration" in history) history.scrollRestoration = "manual";
 applyTheme(localStorage.getItem("bn.theme") ||
   (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
 readUrl();
