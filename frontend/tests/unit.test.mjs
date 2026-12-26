@@ -2052,7 +2052,7 @@ ok("diagnostic overlay and debug query handling are completely removed", () => {
 ok("updated asset versions match the service-worker precache and shell cache", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  for (const asset of ["styles.css?v=18","redesign.css?v=13","app.js?v=14"]) { assert.ok(html.includes(asset)); assert.ok(sw.includes(asset)); }
+  for (const asset of ["styles.css?v=18","redesign.css?v=14","app.js?v=15"]) { assert.ok(html.includes(asset)); assert.ok(sw.includes(asset)); }
   assert.match(sw, /bn-shell-v17/);
 });
 console.log("\n" + passed + " passed, " + failed + " failed");
