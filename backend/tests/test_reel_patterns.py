@@ -52,7 +52,7 @@ class ReelPatternTests(unittest.TestCase):
     def test_plain_update_keeps_plain_headline_without_forcing_pattern(self):
         payload = {
             "pattern": "plain_update",
-            "hook_headline": "Higher economic growth could give governments more room to spend",
+            "hook_headline": "Governments may have more room to spend as the economy grows",
             "summary_60": VALID_60,
             "source_sides_present": False,
         }
