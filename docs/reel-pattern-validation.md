@@ -4,7 +4,7 @@
 
 **Pattern fit:** 17 stories received an honest pattern; 3 remain plain_update. gain_vs_lose and secret_winner were not forced because this sample did not provide strong source evidence for them. Gains/loses remain empty unless the source explicitly supports them.
 
-**Relevant News:** Only the two gold-loan stories passed the directional evidence gate. The two-way link score is 0.68: same RBI / Banking subcategory plus overlapping source terms (gold, loan, price, asset, risk), with a 52-minute publication sequence and source summaries describing price pressure followed by regulatory-relief requests. Scores/evidence are internal QA metadata and are not rendered in the UI.
+**Relevant News:** Only the two gold-loan stories passed the directional evidence gate. The two-way heuristic link score is 0.68 (not a probability): same RBI / Banking subcategory plus overlapping source terms (gold, loan, price, asset, risk), with a 52-minute publication sequence and source summaries describing price pressure followed by regulatory-relief requests. Scores/evidence are internal QA metadata, not probabilities, and are not rendered in the UI.
 
 | ID / source | Original headline | Pattern | Hook headline | Manual ~60-word summary | Relevant upstream / downstream (score + evidence) |
 |---|---|---|---|---|---|
