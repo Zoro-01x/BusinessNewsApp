@@ -556,8 +556,11 @@ class LlmSummaryTests(unittest.TestCase):
         from llm_summarization import SYSTEM_PROMPT
         self.assertIn("exactly 60 words", SYSTEM_PROMPT)
         self.assertIn("exactly four", SYSTEM_PROMPT)
-        self.assertIn("Count the words in your draft before responding", SYSTEM_PROMPT)
-        self.assertIn("Output only the summary", SYSTEM_PROMPT)
+        self.assertIn("Count the words in the summary before responding", SYSTEM_PROMPT)
+        self.assertIn("strict JSON object", SYSTEM_PROMPT)
+        self.assertIn("glossary", SYSTEM_PROMPT)
+        self.assertIn("why_it_matters", SYSTEM_PROMPT)
+        self.assertIn("Output only this JSON object", SYSTEM_PROMPT)
 
     def test_failed_summary_word_count_metrics_and_logs_are_content_free(self):
         responses = []
