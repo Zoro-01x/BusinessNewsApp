@@ -606,7 +606,7 @@ async def get_story(story_id: int):
                             WHERE s.moderation_status = 'approved' AND s.id != ?
                               AND ABS({date_expr} - julianday(?)) <= 30
                               AND {date_expr} {operator} julianday(?)
-                            ORDER BY COALESCE(NULLIF(s.published_at, ''), s.created_at) {order}
+                            ORDER BY {date_expr} {order}
                             LIMIT 150
                         ) candidates""",
                     (story_id, anchor_date, anchor_date),
