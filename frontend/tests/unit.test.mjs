@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { renderSummaryHtml, renderWhyItMattersHtml, toggleGlossaryTerm, closeGlossaryTerms } from "../lib/story-context.mjs";
 import {
   fmtDateLocal,
   fmtIST,
@@ -2030,5 +2031,46 @@ ok("updated asset versions match the service-worker precache and shell cache", (
   for (const asset of ["styles.css?v=18","redesign.css?v=13","app.js?v=14"]) { assert.ok(html.includes(asset)); assert.ok(sw.includes(asset)); }
   assert.match(sw, /bn-shell-v17/);
 });
+ok("glossary wraps first term occurrence and tooltip opens and closes accessibly", () => {
+  const summary = "The repo rate affects banks. A later repo rate change may follow.";
+  const html = renderSummaryHtml(summary, [
+    { term: "repo rate", definition: "Rate at which the central bank lends to banks." },
+  ]);
+  assert.equal((html.match(/class="glossary-term"/g) || []).length, 1);
+  assert.match(html, /aria-expanded="false"/);
+  assert.match(html, /role="tooltip" hidden/);
+  assert.match(html, /Rate at which the central bank lends to banks\./);
+  const makeButton = () => {
+    let expanded = "false";
+    const popover = { hidden: true };
+    return {
+      getAttribute: () => expanded,
+      setAttribute: (_name, value) => { expanded = value; },
+      querySelector: () => popover,
+      get expanded() { return expanded; },
+      popover,
+    };
+  };
+  const button = makeButton();
+  const root = { querySelectorAll: () => button.expanded === "true" ? [button] : [] };
+  toggleGlossaryTerm(button, root);
+  assert.equal(button.expanded, "true");
+  assert.equal(button.popover.hidden, false);
+  toggleGlossaryTerm(button, root);
+  assert.equal(button.expanded, "false");
+  assert.equal(button.popover.hidden, true);
+  toggleGlossaryTerm(button, root);
+  closeGlossaryTerms(root);
+  assert.equal(button.expanded, "false");
+});
+
+ok("null glossary and null why-it-matters preserve plain summary output", () => {
+  const summary = "Old stories keep their original plain summary.";
+  assert.equal(renderSummaryHtml(summary, null), summary);
+  assert.equal(renderSummaryHtml(summary, []), summary);
+  assert.equal(renderWhyItMattersHtml(null), "");
+  assert.equal(renderWhyItMattersHtml("   "), "");
+});
+
 console.log("\n" + passed + " passed, " + failed + " failed");
 process.exit(failed > 0 ? 1 : 0);
