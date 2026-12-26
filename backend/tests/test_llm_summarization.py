@@ -559,6 +559,9 @@ class LlmSummaryTests(unittest.TestCase):
         self.assertIn("your_money", SYSTEM_PROMPT)
         self.assertIn("gain_vs_lose", SYSTEM_PROMPT)
         self.assertIn("plain_update", SYSTEM_PROMPT)
+        self.assertIn("personal consequence", SYSTEM_PROMPT)
+        self.assertIn("visible action", SYSTEM_PROMPT)
+        self.assertIn("plain-language headline", SYSTEM_PROMPT)
         self.assertIn("source_sides_present", SYSTEM_PROMPT)
         self.assertIn("No fake shock", SYSTEM_PROMPT)
 
