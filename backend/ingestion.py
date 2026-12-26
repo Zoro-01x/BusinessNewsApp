@@ -775,6 +775,8 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, fee
 
                     summary_started = time.perf_counter()
                     summary_meta = None
+                    glossary_json = "[]"
+                    why_it_matters = None
                     try:
                         if summary_budget is not None:
                             summary_text, summary_meta = summary_budget.summarize(
@@ -788,6 +790,10 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, fee
                             )
                     except Exception:
                         summary_text = ""
+                        summary_meta = None
+                    if summary_meta and summary_text:
+                        glossary_json = json.dumps(summary_meta.get("glossary") or [], ensure_ascii=False)
+                        why_it_matters = summary_meta.get("why_it_matters")
                     metrics["summary_ms"] += int((time.perf_counter() - summary_started) * 1000)
                     # No headline-as-summary fallback: an empty summary_60
                     # keeps the story eligible for the poller's later
@@ -795,13 +801,13 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, fee
 
                     cursor.execute(
                         """INSERT INTO stories
-                           (headline, summary_60, why_it_matters, source_url, source_name, author,
+                           (headline, summary_60, why_it_matters, glossary_json, source_url, source_name, author,
                             published_at, content, image_url, image_source, image_fetched_at,
                             moderation_status, is_breaking, rss_category_slug, rss_subcategory_slug,
                             rss_taxonomy_version)
-                           VALUES (?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?) RETURNING id""",
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?) RETURNING id""",
                         (
-                            title, summary_text, link, source_name, author, published,
+                            title, summary_text, why_it_matters, glossary_json, link, source_name, author, published,
                             description, image_url, image_source, image_fetched_at, moderation_status,
                             classification["category_slug"], classification["subcategory_slug"],
                             TAXONOMY_VERSION,
