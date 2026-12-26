@@ -41,7 +41,6 @@ class RequestMiddlewareTests(unittest.TestCase):
     def test_request_logs_are_json_and_exclude_secrets(self):
         stream = io.StringIO()
         handler = logging.StreamHandler(stream)
-        handler.setFormatter(logging.Formatter("%(message)s"))
         # The production handler formats the request_event as JSON. Use the
         # same formatter here to verify the actual structured payload.
         from main import JsonRequestFormatter
