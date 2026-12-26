@@ -1,6 +1,5 @@
-""""Wordds API - FastAPI backend entrypoint."""
+"""Wordds API - FastAPI backend entrypoint."""
 
-from collections import deque
 from contextlib import asynccontextmanager
 import hashlib
 import hmac
