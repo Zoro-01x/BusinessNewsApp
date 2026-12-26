@@ -568,7 +568,9 @@ function detailField(label, value) {
 
 function renderStoryDetail(story, restoreScroll = null) {
   const hook = story.hook_headline || story.headline || "Untitled";
-  const meta = [story.category_name, relativeTime(story.published_at || story.created_at), story.source_name].filter(Boolean).map(esc).join("<span>·</span>");
+  const categorySlug = story.category_slug || story.rss_category_slug || "";
+  const category = story.category_name || ({ "business-economy": "Business & Economy", "markets-finance": "Markets", "technology-startups": "Technology & Startups", "india-national": "India", "world-international": "World" }[categorySlug] || categorySlug.replace(/-/g, " "));
+  const meta = [category, relativeTime(story.published_at || story.created_at), story.source_name].filter(Boolean).map(esc).join("<span>·</span>");
   const image = story.image_url
     ? `<img class="story-detail-image" src="${esc(story.image_url)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`
     : "";
