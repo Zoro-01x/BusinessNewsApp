@@ -92,12 +92,23 @@ def main():
                 summary, metadata = budget.summarize(
                     story["title"], article, story["source"], story["url"]
                 )
-                result["actual_pattern"] = metadata.get("pattern", "plain_update")
-                result["actual_hook"] = metadata.get("hook_headline", "")
-                provider_used = metadata.get("provider")
-                actual_model_output = provider_used in {item["name"] for item in PROVIDERS} and budget.llm_ok > 0
-                result["actual_summary"] = summary if actual_model_output else ""
-                result["model"] = metadata.get("model_name", "")
+                provider_used = budget.last_raw_provider
+                raw_output = budget.last_raw_output
+                raw_payload = {}
+                if isinstance(raw_output, str):
+                    cleaned = raw_output.strip()
+                    cleaned = re.sub(r"^\\s*```(?:json)?\\s*|\\s*```$", "", cleaned, flags=re.I)
+                    try:
+                        raw_payload = json.loads(cleaned)
+                    except (TypeError, ValueError):
+                        raw_payload = {}
+                actual_model_output = bool(provider_used and raw_output)
+                result["actual_pattern"] = raw_payload.get("pattern", metadata.get("pattern", "plain_update"))
+                result["actual_hook"] = raw_payload.get("hook_headline", metadata.get("hook_headline", ""))
+                result["actual_summary"] = raw_payload.get("summary_60") or raw_payload.get("summary") or ""
+                result["actual_raw_response"] = raw_output if actual_model_output else ""
+                result["validation_status"] = "accepted_by_app" if budget.llm_ok > 0 else ("rejected_by_app_validator" if actual_model_output else "no_model_response")
+                result["model"] = budget.last_raw_model or metadata.get("model_name", "")
                 result["provider"] = provider_used or "unknown"
                 result["status"] = "model_output" if actual_model_output else "provider_fallback_or_error"
                 result["llm_attempted"] = budget.llm_attempted
@@ -124,23 +135,23 @@ def main():
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
     def md(value):
-        return str(value or "").replace("|", "\\|").replace("\\n", " ").strip()
+        return str(value or "").replace("|", "\\|").replace("\n", " ").strip()
     table = [
         "# PR #57 live LLM comparison — actual model outputs only",
         "",
         "Manual columns are the editorial baseline. Actual columns are populated only when a configured provider returned a model response; extractive fallback is never copied into actual fields.",
         "",
-        "| ID | Feed decision | Manual pattern | Manual hook | Actual pattern | Actual hook | Actual summary | Status / provider |",
-        "|---:|---|---|---|---|---|---|---|",
+        "| ID | Original headline | Feed decision | Manual pattern | Manual hook | Manual summary | Actual pattern | Actual hook | Actual summary | Validation / provider |",
+        "|---:|---|---|---|---|---|---|---|---|---|",
     ]
     for item in results:
         decision = "Eligible" if item["feed_eligibility"] else "Excluded: " + str(item["feed_exclusion_reason"])
         table.append("| " + " | ".join(md(v) for v in (
-            item["id"], decision, item.get("manual_pattern"), item.get("manual_hook"),
-            item.get("actual_pattern"), item.get("actual_hook"), item.get("actual_summary"),
-            item.get("status") + " / " + str(item.get("provider") or ""),
+            item["id"], item.get("title"), decision, item.get("manual_pattern"), item.get("manual_hook"),
+            item.get("manual_summary"), item.get("actual_pattern"), item.get("actual_hook"),
+            item.get("actual_summary"), item.get("validation_status", item.get("status")) + " / " + str(item.get("provider") or ""),
         )) + " |")
-    OUT.with_suffix(".md").write_text("\\n".join(table) + "\\n", encoding="utf-8")
+    OUT.with_suffix(".md").write_text("\n".join(table) + "\n", encoding="utf-8")
     successes = sum(item["status"] == "model_output" for item in results)
     excluded = sum(item["status"] == "excluded_before_pattern" for item in results)
     expected = sum(1 for item in results if item["feed_eligibility"])

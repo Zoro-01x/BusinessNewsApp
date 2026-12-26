@@ -627,6 +627,9 @@ class SummaryRunBudget:
         self.provider_errors = {}
         self.llm_empty_content_with_reasoning = 0
         self.provider_error_log_lines = 0
+        self.last_raw_output = None
+        self.last_raw_provider = None
+        self.last_raw_model = None
         self.llm_input_words_total = 0
         self.llm_input_words_calls = 0
         self.retry_input_words = 0
@@ -786,6 +789,9 @@ class SummaryRunBudget:
                         account_id = _clean_api_key(self.env.get(provider["account_env"]))
                         call_config = {**provider, "url": f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{provider['model']}"}
                     output = self.call_provider(call_config, key, call_title, call_article, correction, timeout)
+                    self.last_raw_output = output
+                    self.last_raw_provider = provider["name"]
+                    self.last_raw_model = provider["model"]
                 except Exception as exc:
                     if isinstance(exc, CloudflareEmptyContentWithReasoningError):
                         self.llm_empty_content_with_reasoning += 1
