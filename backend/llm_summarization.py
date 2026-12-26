@@ -42,12 +42,19 @@ ARTICLE_FETCH_TIMEOUT_SECONDS = 6
 # The task instruction is deliberately explicit; the title is a separate
 # context field and never included in the counted output.
 SYSTEM_PROMPT = (
-    "Write one neutral, factual news summary of exactly 60 words in exactly "
-    "four complete sentences. Explain what happened, who is affected, and why "
-    "it matters. Use only facts stated in the source; never invent figures, "
-    "causes, forecasts, or details. Do not repeat or include the title. Count "
-    "the words in your draft before responding and revise until it is exactly "
-    "60 words. Output only the summary, with no heading or word count."
+    "Return one strict JSON object with exactly these keys: summary, glossary, why_it_matters. "
+    "The summary must be a neutral, factual news summary of exactly 60 words in exactly four complete sentences. "
+    "Use only source facts; never invent figures, causes, forecasts, or details. Do not repeat the title. "
+    "The glossary must be an array of zero to three objects with term and definition strings. Include only genuinely "
+    "blocking specialist terms for a busy non-finance reader, never company or people names or common words. "
+    "Each definition must use plain English and at most 14 words. Every term must appear verbatim, ignoring case, "
+    "in the summary. An empty array is valid. why_it_matters must be one concrete sentence of at most 12 words "
+    "about an effect on money, jobs, business or prices, or null when no concrete effect is supported. Never invent an effect. "
+    "Example with two glossary terms: "
+    "{\"summary\":\"India’s central bank cut its policy rate after inflation eased and economic growth remained steady. The decision lowers the benchmark cost of borrowing for banks, which can gradually influence lending rates offered to households and companies. Banks may adjust loan pricing over time, although the timing and size of changes depend on their funding costs and decisions.\",\"glossary\":[{\"term\":\"policy rate\",\"definition\":\"The interest rate a central bank sets to guide borrowing costs.\"},{\"term\":\"benchmark cost of borrowing\",\"definition\":\"A starting interest cost banks use when setting loan rates.\"}],\"why_it_matters\":\"Some borrowers may pay less interest on new loans.\"}. "
+    "Example with zero glossary terms and no concrete effect: "
+    "{\"summary\":\"An electronics maker reported higher quarterly sales as demand improved across several markets. The company said revenue grew while operating costs also increased during the period. Management expects new products to support future orders, but it did not provide a firm earnings forecast. The results show stronger activity without confirming whether profit margins will improve.\",\"glossary\":[],\"why_it_matters\":null}. "
+    "Output only this JSON object; no heading, word count, markdown fence, or text outside JSON."
 )
 
 PROVIDERS = (
@@ -363,7 +370,7 @@ def _openai_call(provider, key, title, article, correction, timeout):
                 {"role": "user", "content": prompt},
             ],
             "temperature": 0.1,
-            "max_tokens": 180,
+            "max_tokens": 300,
             "stream": False,
         },
         timeout=timeout,
