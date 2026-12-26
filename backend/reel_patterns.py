@@ -12,8 +12,8 @@ CAUSE_MARKERS = ("because","due to","amid","after","following","driven by","prom
 EFFECT_MARKERS = ("risk","raise","raising","increase","increasing","pressure","impact","affect","could lead","will lead","result in","relief","response","sought","seeks","suspend","suspended")
 
 
-def plain_pattern_metadata():
-    return {"pattern":"plain_update","hook_headline":"","what":None,"why":None,"gains":None,"loses":None,"what_next":None,"source_sides_present":False}
+def plain_pattern_metadata(hook_headline=""):
+    return {"pattern":"plain_update","hook_headline":hook_headline,"what":None,"why":None,"gains":None,"loses":None,"what_next":None,"source_sides_present":False}
 
 
 def _clean_optional(value, limit=280):
@@ -50,7 +50,7 @@ def parse_pattern_output(raw, title, summary_validator, source_text=""):
         return None
     pattern = str(payload.get("pattern") or "").strip().casefold()
     hook = _clean_optional(payload.get("hook_headline"), 180) or ""
-    if pattern not in PATTERN_IDS or pattern == "plain_update":
+    if pattern not in PATTERN_IDS:
         return summary, plain_pattern_metadata()
     hook_numbers = set(re.findall(r"\d[\d,]*(?:\.\d+)?", hook))
     summary_numbers = set(re.findall(r"\d[\d,]*(?:\.\d+)?", summary))
@@ -58,10 +58,10 @@ def parse_pattern_output(raw, title, summary_validator, source_text=""):
     summary_has_decline = re.search(r"\b(?:fall|fell|drop|dropped|decline|declined|lower)\b", summary, re.I)
     upward_claim = re.search(r"\b(?:jump|rise|rose|increase|increased|higher)\b", hook, re.I)
     summary_has_increase = re.search(r"\b(?:jump|rise|rose|increase|increased|higher)\b", summary, re.I)
-    if (not hook or len(hook.split()) > 18 or BANNED_HEADLINE_TERMS.search(hook)
-            or BANNED_HOOKS.search(hook) or not hook_numbers.issubset(summary_numbers)
-            or (directional_claim and not summary_has_decline)
-            or (upward_claim and not summary_has_increase)):
+    hook_valid = bool(hook) and len(hook.split()) <= 18 and not BANNED_HEADLINE_TERMS.search(hook) and not BANNED_HOOKS.search(hook) and hook_numbers.issubset(summary_numbers) and not (directional_claim and not summary_has_decline) and not (upward_claim and not summary_has_increase)
+    if pattern == "plain_update":
+        return summary, plain_pattern_metadata(hook if hook_valid else "")
+    if not hook_valid:
         return summary, plain_pattern_metadata()
     sides_declared = bool(payload.get("source_sides_present"))
     raw_gains, raw_loses = _clean_optional(payload.get("gains")), _clean_optional(payload.get("loses"))
