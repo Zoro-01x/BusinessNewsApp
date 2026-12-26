@@ -80,6 +80,7 @@ def _apply_migrations(conn: sqlite3.Connection) -> None:
         ("image_source", "image_source TEXT"),
         ("image_fetched_at", "image_fetched_at TEXT"),
         ("why_it_matters", "why_it_matters TEXT"),
+        ("glossary_json", "glossary_json TEXT"),
         ("impact_tags", "impact_tags TEXT DEFAULT '[]'"),
         ("rss_category_slug", "rss_category_slug TEXT"),
         ("rss_subcategory_slug", "rss_subcategory_slug TEXT"),

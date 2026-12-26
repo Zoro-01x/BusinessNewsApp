@@ -12,6 +12,7 @@ from llm_summarization import (
     fetch_article_text,
     clean_summary_text,
     validate_llm_summary,
+    validate_summary_context,
     _clean_api_key,
     _safe_provider_error,
     _extract_cloudflare_output,
@@ -555,8 +556,11 @@ class LlmSummaryTests(unittest.TestCase):
         from llm_summarization import SYSTEM_PROMPT
         self.assertIn("exactly 60 words", SYSTEM_PROMPT)
         self.assertIn("exactly four", SYSTEM_PROMPT)
-        self.assertIn("Count the words in your draft before responding", SYSTEM_PROMPT)
-        self.assertIn("Output only the summary", SYSTEM_PROMPT)
+        self.assertIn("Count the words in the summary before responding", SYSTEM_PROMPT)
+        self.assertIn("strict JSON object", SYSTEM_PROMPT)
+        self.assertIn("glossary", SYSTEM_PROMPT)
+        self.assertIn("why_it_matters", SYSTEM_PROMPT)
+        self.assertIn("Output only this JSON object", SYSTEM_PROMPT)
 
     def test_failed_summary_word_count_metrics_and_logs_are_content_free(self):
         responses = []
@@ -648,6 +652,65 @@ class LlmSummaryTests(unittest.TestCase):
         self.assertEqual(metrics["llm_input_words_total"], metrics["llm_input_words_avg"])
         self.assertEqual(metrics["provider_successes"], {"groq": 1})
 
+
+
+    def test_glossary_terms_not_present_in_summary_are_dropped(self):
+        payload = {
+            "summary": VALID_60,
+            "glossary": [
+                {"term": "repo rate", "definition": "Rate at which the central bank lends to banks."}
+            ],
+            "why_it_matters": "Borrowers may pay less on new loans.",
+        }
+        summary, glossary, why = validate_summary_context(json.dumps(payload))
+        self.assertEqual(summary, VALID_60)
+        self.assertEqual(glossary, [])
+        self.assertEqual(why, "Borrowers may pay less on new loans.")
+
+    def test_banned_why_it_matters_phrase_is_rejected_to_null(self):
+        payload = {
+            "summary": VALID_60,
+            "glossary": [],
+            "why_it_matters": "This is an important development.",
+        }
+        summary, glossary, why = validate_summary_context(json.dumps(payload))
+        self.assertEqual(summary, VALID_60)
+        self.assertEqual(glossary, [])
+        self.assertIsNone(why)
+
+    def test_malformed_glossary_keeps_valid_summary_and_clears_context(self):
+        payload = {
+            "summary": VALID_60,
+            "glossary": "not-an-array",
+            "why_it_matters": "Borrowers may pay less on new loans.",
+        }
+        summary, glossary, why = validate_summary_context(json.dumps(payload))
+        self.assertEqual(summary, VALID_60)
+        self.assertEqual(glossary, [])
+        self.assertIsNone(why)
+
+    def test_valid_context_is_returned_with_summary_from_one_provider_call(self):
+        payload = {
+            "summary": VALID_60,
+            "glossary": [
+                {"term": "customer demand", "definition": "How much people or businesses want to buy."},
+                {"term": "production capacity", "definition": "How much a factory can make."},
+                {"term": "regional manufacturing expansion", "definition": "A larger production operation in more locations."},
+            ],
+            "why_it_matters": "More factory jobs may become available.",
+        }
+        calls = []
+        budget = SummaryRunBudget(
+            env={"GROQ_API_KEY": "fixture"},
+            call_provider=lambda *_args: (calls.append(1) or json.dumps(payload)),
+            article_fetcher=lambda _url: "",
+            sleeper=lambda _seconds: None,
+        )
+        summary, metadata = budget.summarize("A different headline", VALID_60)
+        self.assertEqual(summary, VALID_60)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(len(metadata["glossary"]), 3)
+        self.assertEqual(metadata["why_it_matters"], "More factory jobs may become available.")
 
 if __name__ == "__main__":
     unittest.main()

@@ -42,12 +42,20 @@ ARTICLE_FETCH_TIMEOUT_SECONDS = 6
 # The task instruction is deliberately explicit; the title is a separate
 # context field and never included in the counted output.
 SYSTEM_PROMPT = (
-    "Write one neutral, factual news summary of exactly 60 words in exactly "
-    "four complete sentences. Explain what happened, who is affected, and why "
-    "it matters. Use only facts stated in the source; never invent figures, "
-    "causes, forecasts, or details. Do not repeat or include the title. Count "
-    "the words in your draft before responding and revise until it is exactly "
-    "60 words. Output only the summary, with no heading or word count."
+    "Return one strict JSON object with exactly these keys: summary, glossary, why_it_matters. "
+    "The summary must be a neutral, factual news summary of exactly 60 words in exactly four complete sentences. "
+    "Use only source facts; never invent figures, causes, forecasts, or details. Do not repeat the title. "
+    "Count the words in the summary before responding and revise until it is exactly 60 words. "
+    "The glossary must be an array of zero to three objects with term and definition strings. Include only genuinely "
+    "blocking specialist terms for a busy non-finance reader, never company or people names or common words. "
+    "Each definition must use plain English and at most 14 words. Every term must appear verbatim, ignoring case, "
+    "in the summary. An empty array is valid. why_it_matters must be one concrete sentence of at most 12 words "
+    "about an effect on money, jobs, business or prices, or null when no concrete effect is supported. Never invent an effect. "
+    "Example with two glossary terms: "
+    "{\"summary\":\"India’s central bank cut its policy rate after inflation eased and economic growth remained steady. The decision lowers the benchmark cost of borrowing for banks. This can gradually influence lending rates offered to households and companies. Banks may adjust loan pricing over time, although the timing and size of changes depend on their funding costs and decisions at each bank.\",\"glossary\":[{\"term\":\"policy rate\",\"definition\":\"The interest rate a central bank sets to guide borrowing costs.\"},{\"term\":\"benchmark cost of borrowing\",\"definition\":\"A starting interest cost banks use when setting loan rates.\"}],\"why_it_matters\":\"Some borrowers may pay less interest on new loans.\"} "
+    "Example with zero glossary terms and no concrete effect: "
+    "{\"summary\":\"An electronics maker reported higher quarterly sales as demand improved across several markets. The company said revenue grew while operating costs also increased during the period. Management expects new products to support future orders, but it did not provide a firm earnings forecast. The results show stronger activity without confirming whether profit margins will improve over the next few quarters.\",\"glossary\":[],\"why_it_matters\":null} "
+    "Output only this JSON object; no heading, word count, markdown fence, or text outside JSON."
 )
 
 PROVIDERS = (
@@ -239,6 +247,51 @@ def validate_llm_summary(summary, title=""):
 
 
 
+def validate_summary_context(output, title=""):
+    """Validate summary plus optional reader context from the same LLM response."""
+    payload = output
+    if isinstance(output, str):
+        try:
+            payload = json.loads(output)
+        except (TypeError, ValueError):
+            # Tolerate summary-only legacy provider output during rollout.
+            return validate_llm_summary(output, title), [], None
+    if not isinstance(payload, dict):
+        return "", [], None
+    summary = validate_llm_summary(payload.get("summary"), title)
+    if not summary:
+        return "", [], None
+    try:
+        glossary = payload.get("glossary")
+        why = payload.get("why_it_matters")
+        if not isinstance(glossary, list) or len(glossary) > 3:
+            raise ValueError("invalid glossary")
+        validated = []
+        for item in glossary:
+            if not isinstance(item, dict):
+                raise ValueError("invalid glossary item")
+            term, definition = item.get("term"), item.get("definition")
+            if not isinstance(term, str) or not term.strip() or not isinstance(definition, str) or not definition.strip():
+                raise ValueError("invalid glossary fields")
+            if _word_count(definition) > 14:
+                raise ValueError("glossary definition too long")
+            if re.search(r"(?<![\w])" + re.escape(term.strip()) + r"(?![\w])", summary, re.I):
+                validated.append({"term": term.strip(), "definition": definition.strip()})
+        if why is not None:
+            if not isinstance(why, str) or not why.strip() or _word_count(why) > 12:
+                raise ValueError("invalid why_it_matters")
+            why = why.strip()
+            if "\n" in why or len(re.findall(r"[.!?](?=\s|$)", why)) != 1:
+                raise ValueError("why_it_matters must be one sentence")
+            banned = ("important development", "significant impact", "key players",
+                      "market sentiment", "investors will watch")
+            if any(phrase in why.casefold() for phrase in banned):
+                raise ValueError("generic why_it_matters")
+        return summary, validated, why.strip() if isinstance(why, str) else None
+    except (TypeError, ValueError):
+        return summary, [], None
+
+
 def _clean_api_key(value):
     """Normalize secret values supplied by CI/local env without logging them."""
     if value is None:
@@ -344,11 +397,11 @@ def _headline_hash(title):
 def _provider_user_prompt(title, article, correction):
     marker = "RETRY_ONLY:"
     if (correction or "").startswith(marker):
-        return correction[len(marker):].strip() + "\nReturn only the corrected summary."
+        return correction[len(marker):].strip() + "\nReturn only the corrected strict JSON object with summary, glossary, and why_it_matters."
     return (
         f"Title (context only; never repeat): {title}\n\n"
         f"Source article (facts only):\n{article}\n\n"
-        f"{correction}\nReturn only the summary."
+        f"{correction}\nReturn only the strict JSON object with summary, glossary, and why_it_matters."
     )
 
 def _openai_call(provider, key, title, article, correction, timeout):
@@ -363,7 +416,7 @@ def _openai_call(provider, key, title, article, correction, timeout):
                 {"role": "user", "content": prompt},
             ],
             "temperature": 0.1,
-            "max_tokens": 180,
+            "max_tokens": 300,
             "stream": False,
         },
         timeout=timeout,
@@ -664,6 +717,8 @@ class SummaryRunBudget:
             "model_name": self.extractive.model_name,
             "model_version": self.extractive.model_version,
             "provider": "extractive",
+            "glossary": [],
+            "why_it_matters": None,
         }
 
     def _cluster_match(self, title):
@@ -772,11 +827,12 @@ class SummaryRunBudget:
                     break
                 finally:
                     self.provider_elapsed_ms += int((self.clock() - call_started) * 1000)
-                valid = validate_llm_summary(output, title)
+                valid, glossary, why_it_matters = validate_summary_context(output, title)
                 if valid:
                     self.llm_ok += 1
                     self.provider_ok[provider["name"]] = self.provider_ok.get(provider["name"], 0) + 1
-                    metadata = {"model_name": provider["model"], "model_version": provider["name"], "provider": provider["name"]}
+                    metadata = {"model_name": provider["model"], "model_version": provider["name"], "provider": provider["name"],
+                                "glossary": glossary, "why_it_matters": why_it_matters}
                     self._remember_cluster(title, valid, metadata)
                     return valid, metadata
                 failed_output = output if isinstance(output, str) else str(output or "")

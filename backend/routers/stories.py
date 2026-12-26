@@ -207,6 +207,7 @@ def _hydrate_story(row: Any) -> dict:
     story["impact_dims"] = [x for x in (raw_dims or "").split(",") if x]
     story["tags"] = _parse_json_list(story.get("tags"))
     story["impact_tags"] = _parse_json_list(story.get("impact_tags"))
+    story["glossary"] = _parse_json_list(story.get("glossary_json"))
     return story
 
 
@@ -408,11 +409,15 @@ async def get_stories(
             inner_params.append(end_utc)
         inner_where = (" AND " + " AND ".join(inner_clauses)) if inner_clauses else ""
 
+        story_columns = {row[1] for row in conn.execute("PRAGMA table_info(stories)").fetchall()}
+        why_select = "s.why_it_matters" if "why_it_matters" in story_columns else "NULL AS why_it_matters"
+        glossary_select = "s.glossary_json" if "glossary_json" in story_columns else "NULL AS glossary_json"
         query = f"""
             WITH story_rows AS (
                 SELECT s.id, s.headline, s.summary_60, s.source_url, s.source_name,
                        s.author, s.published_at, s.category_id, s.industry_id, s.tags,
-                       s.impact_tags, s.image_url, s.is_breaking, s.moderation_status, s.created_at,
+                       s.impact_tags, s.image_url, {why_select}, {glossary_select},
+                       s.is_breaking, s.moderation_status, s.created_at,
                        s.rss_category_slug, s.rss_subcategory_slug,
                        MIN(c.name) AS category_name,
                        MIN(c.slug) AS category_slug,
@@ -435,7 +440,8 @@ async def get_stories(
             )
             SELECT id, headline, summary_60, source_url, source_name,
                    author, published_at, category_id, industry_id, tags,
-                   impact_tags, image_url, is_breaking, moderation_status, created_at,
+                   impact_tags, image_url, why_it_matters, glossary_json,
+                   is_breaking, moderation_status, created_at,
                    rss_category_slug, rss_subcategory_slug,
                    category_name, category_slug, industry_name, industry_slug,
                    (SELECT GROUP_CONCAT(d.slug, ',')

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { renderSummaryHtml, renderWhyItMattersHtml, toggleGlossaryTerm, closeGlossaryTerms } from "../lib/story-context.mjs";
 import {
   fmtDateLocal,
   fmtIST,
@@ -1914,7 +1915,8 @@ ok("mobile filters retain full-width bottom-sheet behavior with a pinned Reset f
 ok("story cards open the summary when the card surface is clicked", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
   assert.match(app, /if \(!action\) \{ if \(e\.target\.closest\("a,button"\)\) return; openPreview\(id\); return; \}/);
-  assert.match(app, /function summaryUnderLimit\(value, maxWords = 59\)/);
+  assert.match(app, /function summaryUnderLimit\(value\)/);
+  assert.match(app, /ellipsis tail in the reader/);
   assert.match(app, /summaryUnderLimit\(s\.summary_60\)/);
 });
 
@@ -1981,7 +1983,9 @@ ok("filter button preserves accessibility relationship and existing filter conte
 ok("changed asset versions match service-worker precache and shell version", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  for (const asset of ["styles.css?v=18","redesign.css?v=13","app.js?v=14"]) { assert.ok(html.includes(asset)); assert.ok(sw.includes(asset)); }
+  for (const asset of ["styles.css?v=18","redesign.css?v=13"]) { assert.ok(html.includes(asset)); assert.ok(sw.includes(asset)); }
+  assert.ok(html.includes("app.js?v=15"));
+  assert.ok(sw.includes("app.js?v=14"), "service worker cache list is intentionally unchanged");
   assert.match(sw, /bn-shell-v17/);
 });
 ok("mobile drawer fills the viewport with a sticky safe-area header and clean topic list", () => {
@@ -2027,8 +2031,51 @@ ok("diagnostic overlay and debug query handling are completely removed", () => {
 ok("updated asset versions match the service-worker precache and shell cache", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  for (const asset of ["styles.css?v=18","redesign.css?v=13","app.js?v=14"]) { assert.ok(html.includes(asset)); assert.ok(sw.includes(asset)); }
+  for (const asset of ["styles.css?v=18","redesign.css?v=13"]) { assert.ok(html.includes(asset)); assert.ok(sw.includes(asset)); }
+  assert.ok(html.includes("app.js?v=15"));
+  assert.ok(sw.includes("app.js?v=14"), "service worker cache list is intentionally unchanged");
   assert.match(sw, /bn-shell-v17/);
 });
+ok("glossary wraps first term occurrence and tooltip opens and closes accessibly", () => {
+  const summary = "The repo rate affects banks. A later repo rate change may follow.";
+  const html = renderSummaryHtml(summary, [
+    { term: "repo rate", definition: "Rate at which the central bank lends to banks." },
+  ]);
+  assert.equal((html.match(/class="glossary-term"/g) || []).length, 1);
+  assert.match(html, /aria-expanded="false"/);
+  assert.match(html, /role="tooltip" hidden/);
+  assert.match(html, /Rate at which the central bank lends to banks\./);
+  const makeButton = () => {
+    let expanded = "false";
+    const popover = { hidden: true };
+    return {
+      getAttribute: () => expanded,
+      setAttribute: (_name, value) => { expanded = value; },
+      querySelector: () => popover,
+      get expanded() { return expanded; },
+      popover,
+    };
+  };
+  const button = makeButton();
+  const root = { querySelectorAll: () => button.expanded === "true" ? [button] : [] };
+  toggleGlossaryTerm(button, root);
+  assert.equal(button.expanded, "true");
+  assert.equal(button.popover.hidden, false);
+  toggleGlossaryTerm(button, root);
+  assert.equal(button.expanded, "false");
+  assert.equal(button.popover.hidden, true);
+  toggleGlossaryTerm(button, root);
+  closeGlossaryTerms(root);
+  assert.equal(button.expanded, "false");
+});
+
+ok("null glossary and null why-it-matters preserve plain summary output", () => {
+  const summary = "Old stories keep their original plain summary.";
+  assert.equal(renderSummaryHtml(summary, null), summary);
+  assert.equal(renderSummaryHtml(summary, []), summary);
+  assert.equal(renderWhyItMattersHtml(null), "");
+  assert.equal(renderWhyItMattersHtml("   "), "");
+});
+
 console.log("\n" + passed + " passed, " + failed + " failed");
 process.exit(failed > 0 ? 1 : 0);

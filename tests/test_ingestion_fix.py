@@ -250,7 +250,7 @@ def check_1_new_ingest(server):
         assert row["image_url"] or row["image_source"] == "none", dict(row)
         assert row["image_fetched_at"], dict(row)
         assert row["summary_60"].strip() and len(row["summary_60"].split()) <= 60, dict(row)
-        assert row["why_it_matters"] == "", dict(row)
+        assert row["why_it_matters"] is None, dict(row)
         assert row["content"] == "", "full text must not block or pollute ingest"
         assert category_slug(row["id"]) == expected_categories[row["headline"]], dict(row)
 
@@ -526,6 +526,64 @@ def check_8_content_backfill_reclassifies(server):
     assert row["rss_category_slug"] == "business-economy", dict(row)
 
 
+def check_9_malformed_glossary_does_not_block_ingestion(server):
+    from types import SimpleNamespace
+    from llm_summarization import SummaryRunBudget
+
+    summary = (
+        "Company leaders announced a regional manufacturing expansion after customer demand strengthened. "
+        "The plan adds production capacity and is expected to support new orders from industrial buyers. "
+        "Management said suppliers and local contractors will take part in the project. "
+        "Workers in the affected facilities may see additional hiring as construction progresses. "
+        "The company will publish detailed milestones after its board approves the final budget."
+    )
+    payload = {
+        "summary": summary,
+        "glossary": {"malformed": "not an array"},
+        "why_it_matters": "This is an important development.",
+    }
+    calls = []
+    budget = SummaryRunBudget(
+        env={"GROQ_API_KEY": "fixture"},
+        call_provider=lambda *_args: (calls.append(True) or json.dumps(payload)),
+        article_fetcher=lambda _url: "",
+        sleeper=lambda _seconds: None,
+    )
+    source_id = source_id_for("Malformed context proof feed")
+    feed = SimpleNamespace(entries=[{
+        "title": "AI software startup launches new platform",
+        "link": f"{server.base_url}/malformed-context-story",
+        "description": summary,
+        "published": "Fri, 25 Dec 2026 09:30:00 GMT",
+    }])
+    result = ingestion.ingest_feed(
+        source_id,
+        f"{server.base_url}/malformed-context-feed.xml",
+        "Malformed context proof feed",
+        feed_data=feed,
+        feed_fetched=True,
+        summary_budget=budget,
+    )
+    assert result["articles_processed"] == 1, result
+    assert result["errors"] == 0, result
+    assert calls == [True], calls
+
+    conn = connect_test_db()
+    try:
+        row = conn.execute(
+            "SELECT summary_60, glossary_json, why_it_matters FROM stories WHERE source_name = ?",
+            ("Malformed context proof feed",),
+        ).fetchone()
+    finally:
+        conn.close()
+    assert row is not None, "malformed context prevented story insertion"
+    assert row["summary_60"] == summary, dict(row)
+    assert json.loads(row["glossary_json"] or "[]") == [], dict(row)
+    assert row["why_it_matters"] is None, dict(row)
+    print("  malformed glossary: summary saved, context safely empty")
+
+
+
 CHECKS = (
     (1, "New ingest: tech, markets, policy", check_1_new_ingest),
     (2, "Re-ingest: no duplicates, summaries preserved", check_2_no_duplicates_or_overwrite),
@@ -535,6 +593,7 @@ CHECKS = (
     (6, "Connect the dots: 5 layers and versions", check_6_connect_dots),
     (7, "Root redirects to /app frontend", check_7_root_redirects_to_app),
     (8, "Content backfill fills text and reclassifies", check_8_content_backfill_reclassifies),
+    (9, "Malformed generated context does not block ingestion", check_9_malformed_glossary_does_not_block_ingestion),
 )
 
 
@@ -560,6 +619,7 @@ def main():
             integrity = copied.execute("PRAGMA integrity_check").fetchone()[0]
         assert integrity == "ok", integrity
         database.DB_PATH = str(test_db_path)
+        database.migrate_db()
 
         print(f"Copy integrity: {integrity}")
         print(f"Local proof server: {server.base_url}")
