@@ -12,6 +12,7 @@ from reel_patterns import (
 
 
 VALID_60 = " ".join(["word"] * 60)
+VALID_PAYOFF_60 = "Borrowers could see a $1,066 jump in monthly mortgage payments when adjustable-rate loans reset. " + " ".join(["word"] * 46)
 
 
 def validate_summary(value, _title):
@@ -23,7 +24,7 @@ class ReelPatternTests(unittest.TestCase):
         payload = {
             "pattern": "your_money",
             "hook_headline": "Your mortgage payment could jump by $1,066",
-            "summary_60": VALID_60,
+            "summary_60": VALID_PAYOFF_60,
             "what": "A fixed-rate mortgage resets to a higher payment.",
             "why": "The original fixed period is ending.",
             "gains": None,
@@ -32,7 +33,7 @@ class ReelPatternTests(unittest.TestCase):
             "source_sides_present": True,
         }
         summary, metadata = parse_pattern_output(payload, "Mortgage reset", validate_summary)
-        self.assertEqual(summary, VALID_60)
+        self.assertEqual(summary, VALID_PAYOFF_60)
         self.assertEqual(metadata["pattern"], "your_money")
         self.assertEqual(metadata["hook_headline"], payload["hook_headline"])
         self.assertIsNone(metadata["gains"])
