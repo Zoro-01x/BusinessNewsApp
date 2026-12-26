@@ -1820,7 +1820,7 @@ ok("navigation state remains synchronized across Notes, Saved, browser Back and 
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
   assert.match(app, /function syncBottomTabs\(\)/);
   assert.match(app, /state\.view = "feed"; el\.notesToggle\.setAttribute\("aria-pressed", "false"\)/);
-  assert.match(app, /window\.addEventListener\("popstate", \(\) => \{\s*readUrl\(\);\s*state\.view = "feed"/);
+  assert.match(app, /window\.addEventListener\("popstate", \(event\) => \{\s*readUrl\(\);\s*if \(pendingStoryId\) \{ openStoryDetail/);
   assert.match(app, /updateFilterCount\(\); pushViewUrl\(\); fetchStories\(true\)/);
 });
 
@@ -1915,7 +1915,7 @@ ok("story cards open the in-app detail page when the card surface is clicked", (
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
   assert.match(app, /if \(!action\) \{ if \(e\.target\.closest\("a,button"\)\) return; trackEvent\("card_click", \{ story_id: id \}\); openStoryDetail\(id\); return; \}/);
   assert.match(app, /function summaryUnderLimit\(value, maxWords = 59\)/);
-  assert.match(app, /summaryUnderLimit\(s\.summary_60\)/);
+  assert.match(app, /summaryUnderLimit\(s\.summary_60 \|\|/);
 });
 
 ok("shared story links stay on Wordds and reopen the story detail page", () => {
