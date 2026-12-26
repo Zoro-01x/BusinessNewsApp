@@ -48,7 +48,7 @@ def _recent_payload(conn, limit, now=None):
     now = now or datetime.now(timezone.utc)
     cutoff = (now - timedelta(hours=24)).strftime("%Y-%m-%d %H:%M:%S")
     columns = {
-        row[1] for row in conn.execute("PRAGMA table_info(stories)").fetchall()
+        column[0] for column in conn.execute("SELECT * FROM stories LIMIT 0").description
     }
     glossary_expr = "glossary_json" if "glossary_json" in columns else "NULL AS glossary_json"
     why_expr = "why_it_matters" if "why_it_matters" in columns else "NULL AS why_it_matters"

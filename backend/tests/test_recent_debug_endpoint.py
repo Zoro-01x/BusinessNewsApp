@@ -89,15 +89,10 @@ class RecentDebugEndpointTests(unittest.TestCase):
         self.assertEqual(payload["stories"][0]["summary_word_count"], 2)
         self.assertTrue(payload["stats"]["last_ingested_at"].endswith("Z"))
 
-    def test_get_runs_only_select_and_pragma_statements(self):
+    def test_get_runs_only_select_statements(self):
         self.get()
-        writes = [
-            sql for sql in self.statements
-            if sql.lstrip().upper().startswith(
-                ("INSERT", "UPDATE", "DELETE", "REPLACE", "CREATE", "ALTER", "DROP")
-            )
-        ]
-        self.assertEqual(writes, [])
+        self.assertTrue(self.statements)
+        self.assertTrue(all(sql.lstrip().upper().startswith("SELECT") for sql in self.statements), self.statements)
 
     def test_missing_glossary_columns_returns_empty_context(self):
         self.conn.execute("ALTER TABLE stories DROP COLUMN glossary_json")
