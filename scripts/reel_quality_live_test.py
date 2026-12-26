@@ -1,0 +1,114 @@
+"""Controlled, read-only live LLM comparison for the 20-story editorial corpus."""
+import json
+import os
+import re
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "backend"))
+from editorial_quality import classify_business_feed
+from llm_summarization import SummaryRunBudget, fetch_article_text
+
+DOC = ROOT / "docs" / "reel-pattern-validation.md"
+OUT = ROOT / "artifacts" / "reel-quality-live-results.json"
+MODEL_PROVIDER = "openrouter"
+MIN_SOURCE_WORDS = 120
+
+
+def load_corpus():
+    rows = []
+    for line in DOC.read_text(encoding="utf-8").splitlines():
+        if not line.startswith("|"):
+            continue
+        parts = [part.strip() for part in line.strip().strip("|").split("|")]
+        if len(parts) < 6 or not re.match(r"^\d+\s*/", parts[0]):
+            continue
+        match = re.search(r"\[([^\]]+)\]\((https?://[^)]+)\)", parts[1])
+        if not match:
+            raise RuntimeError(f"Missing source URL for corpus row {parts[0]}")
+        rows.append({
+            "id": int(parts[0].split("/")[0].strip()),
+            "source": parts[0].split("/", 1)[1].strip(),
+            "title": match.group(1),
+            "url": match.group(2),
+            "manual_pattern": parts[2],
+            "manual_hook": parts[3],
+            "manual_summary": parts[4],
+        })
+    if len(rows) != 20:
+        raise RuntimeError(f"Expected exactly 20 source records, found {len(rows)}")
+    return rows
+
+
+def main():
+    api_key = os.environ.get("OPENROUTER_API_KEY", "").strip()
+    if not api_key:
+        print("BLOCKED: OPENROUTER_API_KEY is not configured; no model requests were made.")
+        return 2
+
+    corpus = load_corpus()
+    results = []
+    for index, story in enumerate(corpus):
+        eligibility = classify_business_feed(story["title"], "", story["url"])
+        result = {
+            **story,
+            "feed_eligibility": eligibility["eligible"],
+            "feed_exclusion_reason": None if eligibility["eligible"] else eligibility["reason"],
+            "provider": MODEL_PROVIDER,
+            "model": "nvidia/nemotron-3.5-lightning:free",
+        }
+        try:
+            article = fetch_article_text(story["url"])
+            words = len(article.split())
+            result["source_words_fetched"] = words
+            if words < MIN_SOURCE_WORDS:
+                result["status"] = "source_unavailable_or_too_short"
+                result["actual_pattern"] = ""
+                result["actual_hook"] = ""
+                result["actual_summary"] = ""
+            elif not eligibility["eligible"]:
+                # Excluded items are deliberately not sent to the pattern model.
+                result["status"] = "excluded_before_pattern"
+                result["actual_pattern"] = ""
+                result["actual_hook"] = ""
+                result["actual_summary"] = ""
+            else:
+                if index:
+                    time.sleep(6)
+                budget = SummaryRunBudget(env={"OPENROUTER_API_KEY": api_key}, sleeper=time.sleep)
+                summary, metadata = budget.summarize(
+                    story["title"], article, story["source"], story["url"]
+                )
+                result["actual_pattern"] = metadata.get("pattern", "plain_update")
+                result["actual_hook"] = metadata.get("hook_headline", "")
+                result["actual_summary"] = summary if metadata.get("provider") == MODEL_PROVIDER else ""
+                result["model"] = metadata.get("model_name", result["model"])
+                result["provider"] = metadata.get("provider", MODEL_PROVIDER)
+                result["status"] = "model_output" if metadata.get("provider") == MODEL_PROVIDER else "provider_fallback_or_error"
+                result["llm_attempted"] = budget.llm_attempted
+                result["llm_ok"] = budget.llm_ok
+                result["llm_retry"] = budget.llm_retry
+        except Exception as exc:
+            result["status"] = "error"
+            result["error"] = type(exc).__name__
+            result["actual_pattern"] = ""
+            result["actual_hook"] = ""
+            result["actual_summary"] = ""
+        results.append(result)
+        print(json.dumps({
+            "id": result["id"], "status": result["status"],
+            "provider": result.get("provider"), "source_words_fetched": result.get("source_words_fetched"),
+            "pattern": result.get("actual_pattern"),
+        }, ensure_ascii=False))
+
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    OUT.write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
+    successes = sum(item["status"] == "model_output" for item in results)
+    print(f"RESULT: {successes}/20 actual model outputs; report={OUT}")
+    return 0 if successes == 20 else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
