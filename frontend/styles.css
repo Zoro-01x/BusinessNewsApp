@@ -1598,7 +1598,7 @@ html, body { overscroll-behavior-y: auto; }
   border-radius: 8px;
   color: #374151;
   background: #FFFFFF;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+  box-shadow: none;
   font-size: 13px;
   font-weight: 400;
   line-height: 1.4;
@@ -1613,3 +1613,5 @@ html, body { overscroll-behavior-y: auto; }
   line-height: 1.45;
 }
 .why-label { color: #6B7280; }
+
+.preview-why { font-size: 16px; }
