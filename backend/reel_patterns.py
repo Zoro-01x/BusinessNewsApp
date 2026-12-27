@@ -98,8 +98,15 @@ def validate_factual_claims(text, source_text):
         explicitly_additions_only = bool(re.search(
             r"\bnot total homeowners?\b", source, re.I
         ))
+        source_has_total_counts = bool(re.search(
+            r"\b(?:total|overall)\b.{0,35}\bhomeowners?\b|"
+            r"\bhomeowner households?\s+(?:to|numbering|at)\b|"
+            r"\bhomeownership rate\b",
+            source, re.I,
+        ))
         if (total_comparison and addition_numbers
-                and (explicitly_additions_only or bool(addition_numbers & claim_numbers))):
+                and (explicitly_additions_only or bool(addition_numbers & claim_numbers)
+                     or not source_has_total_counts)):
             return False, "comparison_scope_mismatch:additions_not_totals"
         if re.search(r"\brecord\b", claim, re.I) and not re.search(
             r"\b(?:record|highest|largest|most ever|all.time high)\b", source, re.I
