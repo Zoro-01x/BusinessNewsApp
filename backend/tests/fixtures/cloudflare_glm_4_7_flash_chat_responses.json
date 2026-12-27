@@ -32,15 +32,15 @@
         "index": 0,
         "message": {
           "role": "assistant",
-          "content": "Company leaders announced a regional manufacturing expansion after customer demand strengthened. The plan adds production capacity and is expected to support new orders from industrial buyers. Management said suppliers and local contractors will take part in the project. Workers in the affected facilities may see additional hiring as construction progresses. The company will publish detailed milestones after its board approves the final budget."
+          "content": "Company leaders announced a regional manufacturing expansion after customer demand strengthened across its core markets. The plan adds production capacity and supports new orders from industrial buyers. Management says suppliers and local contractors will take part, creating additional work for nearby businesses around the facilities. Construction starts after board approval, with detailed milestones due before the next production phase begins."
         },
         "finish_reason": "stop"
       }
     ],
     "usage": {
       "prompt_tokens": 17,
-      "completion_tokens": 63,
-      "total_tokens": 80,
+      "completion_tokens": 60,
+      "total_tokens": 77,
       "completion_tokens_details": {
         "reasoning_tokens": 0
       }
