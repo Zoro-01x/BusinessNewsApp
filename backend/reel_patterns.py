@@ -120,6 +120,18 @@ def validate_factual_claims(text, source_text):
     if missing_numbers:
         return False, "unsupported_number:" + ",".join(missing_numbers)
 
+    # Do not upgrade a source's possibility/conditional forecast into an
+    # assertive prediction when the same proposition remains modal.
+    if re.search(r"\b(?:predicts?|forecasts?|expects?)\b", claim, re.I):
+        claim_terms = set(re.findall(r"[a-z]{4,}", claim.casefold()))
+        for sentence in re.split(r"(?<=[.!?])\s+", source):
+            source_terms = set(re.findall(r"[a-z]{4,}", sentence.casefold()))
+            shared_terms = claim_terms & source_terms
+            if (len(shared_terms) >= 2
+                    and re.search(r"\b(?:possibility|possible|potential|could|may|might)\b", sentence, re.I)
+                    and not re.search(r"\b(?:predicts?|forecasts?|expects?)\b", sentence, re.I)):
+                return False, "assertive_forecast_exceeds_source_modality"
+
     strong_cause = re.compile(
         r"\b(?:directly leads? to|causes?|caused|result(?:s|ed) in|led to|"
         r"forces?|forced|drives?|drove|driving|because of|due to|as a result of|"
@@ -129,7 +141,8 @@ def validate_factual_claims(text, source_text):
     if strong_cause.search(claim):
         source_has_explicit_cause = bool(re.search(
             r"\b(?:because|due to|driven by|prompted by|caused by|as a result|"
-            r"led to|resulted in|triggered by|forced .{0,45} to|push(?:es|ed|ing)? .{0,45} "
+            r"led to|resulted in|triggered by|force(?:s|d)? .{0,45} to|"
+            r"driv(?:e|es|en|ing) .{0,45} to|push(?:es|ed|ing)? .{0,45} "
             r"(?:toward|to|up|higher)|rais(?:es|ed|ing) .{0,45} (?:risk|cost|pressure)|"
             r"stem(?:s|med) from|attributed to|resulted from)\b",
             source, re.I,

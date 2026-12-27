@@ -312,6 +312,21 @@ class ReelPatternTests(unittest.TestCase):
         self.assertFalse(ok)
         self.assertEqual(reason, "comparison_scope_mismatch:additions_not_totals")
 
+    def test_factual_guard_rejects_assertive_forecast_from_conditional_source(self):
+        from reel_patterns import validate_factual_claims
+        ok, reason = validate_factual_claims(
+            "RBI staff predict higher-than-budgeted nominal GDP growth.",
+            "The possibility of higher-than-budgeted nominal GDP growth could bolster tax collections.",
+        )
+        self.assertFalse(ok)
+        self.assertEqual(reason, "assertive_forecast_exceeds_source_modality")
+
+    def test_factual_guard_accepts_source_stated_drive_relationship(self):
+        from reel_patterns import validate_factual_claims
+        sentence = "Tight liquidity and rising funding costs drive lenders to seek long-term resources."
+        ok, reason = validate_factual_claims(sentence, sentence)
+        self.assertTrue(ok, reason)
+
     def test_factual_guard_rejects_bnpl_causal_upgrade(self):
         from reel_patterns import validate_factual_claims
         ok, reason = validate_factual_claims(

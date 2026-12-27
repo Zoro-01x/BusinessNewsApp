@@ -59,6 +59,7 @@ def classify_fact_review(story_id, summary, source_text, source_is_complete):
     if source_is_complete or reason.startswith((
         "contradicted_number:", "comparison_scope_mismatch:",
         "causal_claim_exceeds_source_modality",
+        "assertive_forecast_exceeds_source_modality",
     )):
         return "FAIL:" + reason
     return "UNVERIFIED_INCOMPLETE_SOURCE:" + reason
