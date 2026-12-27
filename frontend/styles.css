@@ -9,3 +9,13 @@
 @media(min-width:768px){.app-main{max-width:1080px}.feed-layout{display:grid;grid-template-columns:220px minmax(0,720px);gap:40px;justify-content:center}.category-rail{display:flex;flex-direction:column;gap:3px;padding-top:58px}.category-rail button{text-align:left;border:0;background:none;padding:11px 14px;border-radius:10px;color:var(--muted);font-size:14px}.category-rail button[aria-current=true]{color:var(--black);background:var(--surface);font-weight:700}.feed-column{width:100%;max-width:720px}.feed-column .category-tabs{display:none}}
 
 @media(min-width:768px){.category-rail>button{text-align:left;border:0;background:none;padding:11px 14px;border-radius:10px;color:var(--muted);font-size:14px}.category-rail>button[aria-current=true]{color:var(--black);background:var(--surface);font-weight:700}.rail-option{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border-radius:10px;color:var(--muted);font-size:13px}.rail-option input{width:17px;height:17px;accent-color:var(--black)}.rail-option:has(input:checked){color:var(--black);font-weight:700}}
+
+
+/* Feed shell: keep the mobile primary navigation above scroll content. */
+@media(max-width:767px){
+  .app-main{padding-bottom:calc(64px + env(safe-area-inset-bottom) + 24px);}
+  .bottom-nav{position:fixed;z-index:1000;left:0;right:0;bottom:0;height:calc(64px + env(safe-area-inset-bottom));box-sizing:border-box;padding:0 18px env(safe-area-inset-bottom);background:var(--white);pointer-events:auto;}
+  .story-row{position:relative;z-index:0;}
+}
+.story-meta{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+@media(min-width:768px){.story-row{grid-template-columns:minmax(0,1fr) 88px;gap:22px}.story-image{width:88px;height:88px}}
