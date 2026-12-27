@@ -5,7 +5,7 @@ import {buildGraph} from "./lib/graph.mjs";
 
 const API=localStorage.getItem("bn.api")||(location.protocol==="http:"||location.protocol==="https:"?location.origin:"https://business-news-app.vercel.app");
 const app=document.getElementById("app"),sheetRoot=document.getElementById("sheetRoot"),toastEl=document.getElementById("toast");
-const state={view:"feed",stories:[],categories:[],sources:[],activeCategory:null,categoryTicks:new Set(),source:"",range:"",query:"",projectId:null,storyId:null,returnView:"feed",store:readStore(),migration:null,searchLoaded:false,searchLoadPromise:null,searchLoading:false};
+const state={view:"feed",stories:[],categories:[],sources:[],activeCategory:null,categoryTicks:new Set(),source:"",range:"",query:"",projectId:null,storyId:null,returnView:"feed",store:readStore(),migration:null,snapshotMaxId:null,searchLoaded:false,searchLoadPromise:null,searchLoading:false};
 const $=(sel,root=document)=>root.querySelector(sel);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const dateValue=v=>{const raw=String(v||"").trim();if(!raw)return null;const normalized=/^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}$/.test(raw)?raw.replace(" ","T")+"Z":raw;const d=new Date(normalized);return Number.isNaN(d.getTime())?null:d};const fmt=v=>{const d=dateValue(v);if(!d)return"";const m=Math.max(0,Math.floor((Date.now()-d.getTime())/60000));return m<1?"just now":m<60?m+" min ago":m<1440?Math.floor(m/60)+" hr ago":Math.floor(m/1440)+" days ago"};
@@ -13,17 +13,17 @@ const meta=s=>[s.source_name,s.category_name,fmt(s.published_at||s.created_at)].
 const title=s=>s.headline||"Untitled";
 const summary=s=>s.summary_60||"Summary unavailable.";
 const toast=m=>{toastEl.textContent=m;toastEl.hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>toastEl.hidden=true,2400)};
-async function api(path){const r=await fetch(API+path,{headers:{Accept:"application/json"},cache:"no-store"});if(!r.ok)throw new Error("Request failed ("+r.status+")");return r.json()}
+async function api(path){const r=await fetch(API+path,{headers:{Accept:"application/json"},cache:"no-store"});if(!r.ok)throw new Error("Request failed ("+r.status+")");const data=await r.json();if(path.startsWith("/stories?")&&Array.isArray(data)){const snapshot=r.headers.get("X-Feed-Snapshot-Max-Id");if(snapshot!==null)data._snapshotMaxId=Number(snapshot)}return data}
 function save(){writeStore(state.store)}
 function findStory(id){return state.stories.find(s=>String(s.id)===String(id))}
-async function ensureSearchCorpus(){if(state.searchLoaded)return;if(state.searchLoadPromise)return state.searchLoadPromise;state.searchLoading=true;state.searchLoadPromise=(async()=>{let offset=state.stories.length;const snapshot=Math.max(0,...state.stories.map(s=>Number(s.id)||0));while(true){const data=await api("/stories?limit=500&offset="+offset+"&snapshot_max_id="+snapshot);const rows=Array.isArray(data)?data:(data.stories||[]);if(!rows.length)break;const known=new Set(state.stories.map(s=>String(s.id)));state.stories.push(...rows.filter(s=>!known.has(String(s.id))));offset+=rows.length;if(rows.length<500)break;}state.searchLoaded=true;})().finally(()=>{state.searchLoading=false;state.searchLoadPromise=null});return state.searchLoadPromise}
+async function ensureSearchCorpus(){if(state.searchLoaded)return;if(state.searchLoadPromise)return state.searchLoadPromise;state.searchLoading=true;state.searchLoadPromise=(async()=>{let offset=state.stories.length;const snapshot=state.snapshotMaxId??Math.max(0,...state.stories.map(s=>Number(s.id)||0));while(true){const data=await api("/stories?limit=500&offset="+offset+"&snapshot_max_id="+snapshot);const rows=Array.isArray(data)?data:(data.stories||[]);if(!rows.length)break;const known=new Set(state.stories.map(s=>String(s.id)));state.stories.push(...rows.filter(s=>!known.has(String(s.id))));offset+=rows.length;if(rows.length<500)break;}state.searchLoaded=true;})().finally(()=>{state.searchLoading=false;state.searchLoadPromise=null});return state.searchLoadPromise}
 
 async function loadStory(id){let s=findStory(id);if(s)return s;s=await api("/stories/"+encodeURIComponent(id));state.stories.push(s);return s}
 async function boot(){
  try{
   const migration=migrateLegacy();state.store=migration.store;state.migration=migration.counts;
   const [stories,cats,srcs]=await Promise.all([api("/stories?limit=100&offset=0"),api("/categories"),api("/sources")]);
-  state.stories=Array.isArray(stories)?stories:(stories.stories||[]);
+  state.snapshotMaxId=stories?._snapshotMaxId??null;state.stories=Array.isArray(stories)?stories:(stories.stories||[]);
   state.categories=(cats||[]).filter(c=>c.slug!=="uncategorized"&&c.name!=="Uncategorized");const categoryOrder=["Business & Economy","Markets & Finance","Technology","India / National","World / International","Politics & Governance","Science","Health","Education & Career","Sports","Entertainment","Lifestyle","Environment & Weather","Crime & Law"];state.categories.sort((a,b)=>categoryOrder.indexOf(a.name)-categoryOrder.indexOf(b.name));
   state.sources=srcs||[];
   render();
