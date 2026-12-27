@@ -1590,10 +1590,13 @@ ok("final Wordds shell exposes only Feed, Projects and Search navigation", () =>
 ok("styles.css is the sole light-only visual source and uses the approved palette", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
-  assert.match(html, /styles\.css\?v=19/);
+  assert.match(html, /styles\.css\?v=20/);
   assert.doesNotMatch(html, /redesign\.css/);
   for (const token of ["--white:#FFFFFF","--black:#000000","--ink:#374151","--muted:#6B7280","--surface:#F3F4F6","--border:#E5E7EB","--dot:#1E40AF"]) assert.ok(css.includes(token), token);
   assert.match(css, /font-family:Nunito/);
+  assert.match(css, /font-size:17px/);
+  assert.match(css, /line-height:1\.6/);
+  assert.match(css, /min-height:48px/);
   assert.match(css, /\.detail-summary\{[^}]*font-size:18px;line-height:1\.6/);
   assert.match(css, /max-width:var\(--max\)/);
   assert.doesNotMatch(css, /linear-gradient|radial-gradient|box-shadow|rgba\(/);
@@ -1640,9 +1643,17 @@ ok("whole-word search covers the full loaded corpus and source fields", () => {
 ok("service worker cache version matches the final app and stylesheet assets", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(sw, /wordds-shell-v18/);
-  assert.match(sw, /styles\.css\?v=19/);
-  assert.match(sw, /app\.js\?v=19/);
+  assert.match(sw, /wordds-shell-v20/);
+  assert.match(sw, /styles\.css\?v=20/);
+  assert.match(sw, /app\.js\?v=20/);
   assert.doesNotMatch(sw, /redesign\.css/);
-  assert.match(html, /app\.js\?v=19/);
+  assert.match(html, /app\.js\?v=20/);
 });
+
+
+if (failed > 0) {
+  console.error(`Frontend contract checks failed: ${failed}`);
+  process.exitCode = 1;
+} else {
+  console.log(`Frontend contract checks passed: ${passed}`);
+}
