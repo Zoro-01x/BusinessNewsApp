@@ -83,10 +83,23 @@ def validate_factual_claims(text, source_text):
         re.I,
     )
     if comparison.search(claim):
-        if (re.search(r"\b(?:surpass|surpassed|own more|owns more|more homes|more homeowners|"
-                      r"homeownership)\b", claim, re.I)
-                and re.search(r"\badded\b.{0,120}\bhomeowners?\b", source, re.I)
-                and not re.search(r"\btotal (?:number of )?homeowners?\b", source, re.I)):
+        addition_numbers = {
+            value.replace(",", "")
+            for value in re.findall(
+                r"\b(?:added|gained)\s+([\d,]+)\s+(?:new\s+)?homeowners?\b",
+                source, re.I,
+            )
+        }
+        claim_numbers = _normalized_numbers(claim)
+        total_comparison = bool(re.search(
+            r"\b(?:own more|owns more|surpass(?:ed|es)?|total homeownership)\b",
+            claim, re.I,
+        ))
+        explicitly_additions_only = bool(re.search(
+            r"\bnot total homeowners?\b", source, re.I
+        ))
+        if (total_comparison and addition_numbers
+                and (explicitly_additions_only or bool(addition_numbers & claim_numbers))):
             return False, "comparison_scope_mismatch:additions_not_totals"
         if re.search(r"\brecord\b", claim, re.I) and not re.search(
             r"\b(?:record|highest|largest|most ever|all.time high)\b", source, re.I
@@ -141,7 +154,7 @@ def validate_hook(hook, title, source_text, prompt_examples=PROMPT_EXAMPLE_HOOKS
     jargon = BANNED_HEADLINE_TERMS.search(value)
     if jargon:
         return False, "jargon:" + jargon.group(0)
-    evidence = str(source_text or "")
+    evidence = " ".join(part for part in (str(title or ""), str(source_text or "")) if part)
     facts_ok, fact_reason = validate_factual_claims(value, evidence)
     if not facts_ok:
         return False, fact_reason

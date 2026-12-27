@@ -593,7 +593,7 @@ class LlmSummaryTests(unittest.TestCase):
         self.assertIn("plain_update", SYSTEM_PROMPT)
         self.assertIn("40–65 words", SYSTEM_PROMPT)
         self.assertIn("[affected actor or named entity]", SYSTEM_PROMPT)
-        self.assertIn("Every number, named entity and comparison", SYSTEM_PROMPT)
+        self.assertIn("Every number must preserve its amount, unit, metric and reporting period", SYSTEM_PROMPT)
         self.assertIn("source_sides_present", SYSTEM_PROMPT)
         self.assertIn("No fake shock", SYSTEM_PROMPT)
         self.assertNotIn("Your mortgage payment could jump", SYSTEM_PROMPT)
