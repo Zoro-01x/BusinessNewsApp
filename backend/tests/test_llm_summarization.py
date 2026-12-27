@@ -120,7 +120,7 @@ class LlmSummaryTests(unittest.TestCase):
             with self.assertRaises(CloudflareEmptyContentWithReasoningError):
                 _cloudflare_call(provider, "fixture-token", "Title", VALID_60, "", 5)
         payload = post.call_args.kwargs["json"]
-        self.assertEqual(payload["max_tokens"], 800)
+        self.assertEqual(payload["max_tokens"], 500)
         self.assertIsNone(payload["reasoning_effort"])
         self.assertEqual(payload["chat_template_kwargs"], {"enable_thinking": False})
         log_text = "\\n".join(captured.output)
@@ -167,7 +167,7 @@ class LlmSummaryTests(unittest.TestCase):
         ):
             output = _cloudflare_call(provider, "fixture-token", "Title", VALID_60, "", 5)
         self.assertEqual(output, VALID_60)
-        self.assertEqual(post.call_args.kwargs["json"]["max_tokens"], 800)
+        self.assertEqual(post.call_args.kwargs["json"]["max_tokens"], 500)
         log_text = "\\n".join(captured.output)
         self.assertIn("content_length=", log_text)
         self.assertNotIn(VALID_60, log_text)
@@ -464,7 +464,7 @@ class LlmSummaryTests(unittest.TestCase):
             summary, meta = budget.summarize(title, VALID_60)
             self.assertEqual(meta["provider"], "groq")
             counts.append(len(summary.split()))
-        self.assertEqual(counts, [63, 63, 63])
+        self.assertEqual(counts, [60, 60, 60])
         print("LLM_FIXTURE_WORD_COUNTS=" + ",".join(map(str, counts)))
 
 
