@@ -226,6 +226,14 @@ class ReelPatternTests(unittest.TestCase):
         self.assertTrue(ok)
         self.assertEqual(reason, "accepted")
 
+        ok, reason = validate_hook(
+            "Trump orders review of US firms shifting jobs overseas, targeting India's booming GCC sector",
+            "Can Donald Trump’s offshoring review impact India’s IT jobs and GCC boom?",
+            "Donald Trump ordered a review of companies shifting white-collar jobs overseas. India's global capability centre industry is in focus.",
+        )
+        self.assertTrue(ok)
+        self.assertEqual(reason, "accepted")
+
     def test_hook_validator_reports_exact_rejection_reason(self):
         cases = [
             ("MPC changes your loan rate for borrowers", "RBI loan rates", "MPC changes loan rates.", "jargon:MPC"),
