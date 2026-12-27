@@ -55,7 +55,7 @@ The full 20-story word-count, raw-hook, exact rejection-reason and factual-evide
 
 ### CI, provider and preview
 
-- CI run [#295](https://github.com/Zoro-01x/BusinessNewsApp/actions/runs/52097820204): PASS — backend, root, frontend, dispatcher and SQLite fixture tests.
+- CI run [#306](https://github.com/Zoro-01x/BusinessNewsApp/actions/runs/52098180214): PASS — backend, root, frontend, dispatcher and SQLite fixture tests.
 - An automatic push trigger accidentally launched live run [#49](https://github.com/Zoro-01x/BusinessNewsApp/actions/runs/52097229442) before the expensive workflow was changed to manual-only. It returned **0/17 raw responses**; Cloudflare, Groq and OpenRouter all returned HTTP 429. This was not the planned final live run and is not counted as quality evidence.
 - Preview workflow [#48](https://github.com/Zoro-01x/BusinessNewsApp/actions/runs/52097229443) failed at Vercel SSO. No bypass was attempted. The branch deployment is READY and the exact alias above is verified; Sam can open it directly and inspect screenshots.
 - Both expensive PR57 workflows are now `workflow_dispatch` only. Further code pushes will not trigger another 20-story provider test or preview browser run.
