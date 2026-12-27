@@ -1,3 +1,4 @@
+import "./final-design.test.mjs";
 import assert from "node:assert/strict";
 import {
   fmtDateLocal,
