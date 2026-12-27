@@ -41,8 +41,10 @@ def parse_pattern_output(raw, title, summary_validator, source_text="", source_u
     """Validate one structured LLM response; invalid pattern data degrades to a plain card."""
     payload = raw if isinstance(raw, dict) else None
     if payload is None and isinstance(raw, str):
+        cleaned = raw.strip()
+        cleaned = re.sub(r"^\s*```(?:json)?\s*|\s*```$", "", cleaned, flags=re.I)
         try:
-            decoded = json.loads(raw.strip())
+            decoded = json.loads(cleaned)
             payload = decoded if isinstance(decoded, dict) else None
         except (ValueError, TypeError):
             payload = None
@@ -86,42 +88,54 @@ def parse_pattern_output(raw, title, summary_validator, source_text="", source_u
 
 
 def _is_clickworthy_hook(hook, title, summary):
-    """Reject headline rewrites; require stakes plus tension/open-loop language."""
+    """Reject headline rewrites; require at least two independent hook signals."""
     normalized_hook = re.sub(r"[^a-z0-9]+", " ", hook.casefold()).strip()
     normalized_title = re.sub(r"[^a-z0-9]+", " ", str(title or "").casefold()).strip()
     hook_words = set(normalized_hook.split())
     title_words = set(normalized_title.split())
     overlap = len(hook_words & title_words) / max(1, len(hook_words))
-    open_loop = re.search(
-        r"\b(?:your|you|could|may|might|will|if|unless|before|after|but|while|"
-        r"when|whether|who|what|next|yet|still|at risk|under pressure|faces?|"
-        r"pay|cost|lose|loses|gain|gains|jump|squeeze|bill|jobs?|emi|"
-        r"what happens|how much|who pays|who wins)\b",
+
+    personal_cue = re.search(
+        r"\\b(?:your|you|borrowers?|customers?|workers?|employees?|households?|farmers?|"
+        r"taxpayers?|savers?|buyers?|users?|founders?|retirees?|investors?|lenders?|"
+        r"banks?|homeowners?|job seekers?|small businesses|business owners?|tech workers?)\\b",
         hook, re.I,
     )
-    if not open_loop:
+    tension = re.search(
+        r"\\b(?:jump|rise|rose|fall|fell|drop|dropped|decline|declined|squeeze|pressure|"
+        r"risk|stall|lose|loses|cost|pay|cut|freeze|ban|block|delay|tighten|force|"
+        r"versus|vs\\.?|while|but|despite|miss|shortage|surge|slump|rebound|faces?)\\b",
+        hook, re.I,
+    )
+    open_loop = re.search(
+        r"\\b(?:could|may|might|if|unless|whether|when|before|after|pending|next|"
+        r"decision|review|awaits?|still|yet|set to|what happens|how much|who pays|who wins)\\b",
+        hook, re.I,
+    )
+    if sum(bool(signal) for signal in (personal_cue, tension, open_loop)) < 2:
         return False
+
     personal_stakes = re.search(
-        r"\b(?:borrowers?|customers?|workers?|employees?|households?|farmers?|"
-        r"taxpayers?|savers?|buyers?|users?|founders?|retirees?|investors?)\b",
+        r"\\b(?:borrowers?|customers?|workers?|employees?|households?|farmers?|"
+        r"taxpayers?|savers?|buyers?|users?|founders?|retirees?|investors?|lenders?|"
+        r"homeowners?|job seekers?|business owners?|tech workers?)\\b",
         summary, re.I,
     )
     hook_leads_with_person = re.match(
         r"(?i)^(?:your|you|borrowers?|customers?|workers?|employees?|households?|"
-        r"farmers?|taxpayers?|savers?|buyers?|users?|founders?|retirees?|investors?)\b",
+        r"farmers?|taxpayers?|savers?|buyers?|users?|founders?|retirees?|investors?|"
+        r"lenders?|homeowners?|job seekers?|business owners?|tech workers?)\\b",
         hook.strip(),
     )
     first_title = (normalized_title.split() or [""])[0]
     starts_with_company = bool(first_title and normalized_hook.startswith(first_title + " "))
     if personal_stakes and starts_with_company and not hook_leads_with_person:
         return False
-    simple_restating = overlap >= 0.72 and not re.search(
-        r"\b(?:your|you|could|may|might|if|unless|before|after|but|while|"
-        r"when|whether|who|what|next|at risk|under pressure|faces?|pay|cost|"
-        r"lose|gain|jump|squeeze|bill|jobs?|emi)\b",
-        hook, re.I,
-    )
-    return not simple_restating
+
+    # A near-copy of the title is not rescued by a single generic tension word.
+    if overlap >= 0.72 and not (personal_cue and open_loop):
+        return False
+    return True
 
 
 def _text(story, key):
