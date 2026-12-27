@@ -62,6 +62,22 @@ try {
     { name: "1200x800", width: 1200, height: 800, mobile: false }
   ];
 
+  // Dedicated detail-only pass measures the longest real feed summary at each viewport.
+  for (const viewport of viewports) {
+    const dc = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height }, deviceScaleFactor: 1 });
+    const dp = await dc.newPage();
+    await dp.goto("http://127.0.0.1:" + port + "/app", { waitUntil: "networkidle", timeout: 60000 });
+    await dp.locator(".story-row").first().waitFor({ state: "visible" });
+    const target = await dp.locator(".story-row").evaluateAll(rows => rows.map(row => ({ id: row.dataset.story, chars: row.querySelector(".story-excerpt")?.innerText.length || 0 })).sort((a,b) => b.chars-a.chars)[0]);
+    await dp.locator('.story-row[data-story="' + target.id + '"]').click();
+    await dp.locator(".detail-summary").waitFor({ state: "visible" });
+    const m = await dp.evaluate(() => { const box = sel => { const e=document.querySelector(sel); if(!e)return null; const r=e.getBoundingClientRect(); return {top:Math.round(r.top),bottom:Math.round(r.bottom),width:Math.round(r.width),height:Math.round(r.height),fontSize:getComputedStyle(e).fontSize}; }; const e=document.querySelector(".detail-summary"),r=e.getBoundingClientRect(); return {summaryTop:Math.round(r.top),summaryBottom:Math.round(r.bottom),summaryHeight:Math.round(r.height),summaryLines:Math.round(r.height/parseFloat(getComputedStyle(e).lineHeight)),summaryFontSize:getComputedStyle(e).fontSize,header:box(".back-row"),category:box(".category-label"),topic:box(".detail-title"),image:box(".detail-image"),topicRegion:box(".detail-top"),metadata:box(".detail-meta"),totalContent:box(".detail-actions"),scrollHeight:e.scrollHeight,clientHeight:e.clientHeight,scrollY:scrollY,viewportHeight:innerHeight}; });
+    const visible = m.summaryTop >= 0 && m.summaryBottom <= viewport.height && m.scrollHeight <= m.clientHeight && m.scrollY === 0;
+    results.detailMeasurements.push({viewport:viewport.name,storyId:target.id,longestSummaryChars:target.chars,...m,summaryVisible:visible});
+    if(viewport.mobile && !visible) failures.push("Detail summary not fully visible without scrolling at "+viewport.name);
+    const path="artifacts/wordds-visual-qa/detail-"+viewport.name+".png"; await dp.screenshot({path}); results.screenshots.push(path); await dc.close();
+  }
+
   for (const viewport of viewports) {
     const context = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height }, deviceScaleFactor: 1, isMobile: false, hasTouch: viewport.mobile });
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -104,23 +120,10 @@ try {
     await page.screenshot({ path: projectsPath });
     results.screenshots.push(projectsPath);
 
-    // Open a real story and capture its detail. The complete summary must fit in the initial viewport on mobile.
-    const navFeed = viewport.mobile ? page.locator(".bottom-nav [data-action=feed]") : page.locator(".desktop-nav [data-action=feed]");
-    await navFeed.click();
-    await page.locator(".story-row").first().click();
-    await page.locator(".detail-summary").waitFor({ state: "visible" });
-    const measurement = await page.locator(".detail-summary").evaluate((el) => {
-      const r = el.getBoundingClientRect();
-      return { text: el.innerText, top: r.top, bottom: r.bottom, height: r.height, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight, scrollY: window.scrollY, viewportHeight: window.innerHeight };
-    });
-    const summaryVisible = measurement.top >= 0 && measurement.bottom <= viewport.height && measurement.scrollHeight <= measurement.clientHeight && measurement.scrollY === 0;
-    results.detailMeasurements.push({ viewport: viewport.name, ...measurement, summaryVisible });
-    if (viewport.mobile && !summaryVisible) failures.push("Detail summary not fully visible without scrolling at " + viewport.name);
-    const detailPath = "artifacts/wordds-visual-qa/detail-" + viewport.name + ".png";
-    await page.screenshot({ path: detailPath });
-    results.screenshots.push(detailPath);
-
-    // Add the story to the created project.
+    // Add the longest loaded real story to the created project.
+    await page.locator(viewport.mobile ? ".bottom-nav [data-action=feed]" : ".desktop-nav [data-action=feed]").click();
+    const detailTarget = await page.locator(".story-row").evaluateAll(rows => rows.map(row => ({id:row.dataset.story,chars:row.querySelector(".story-excerpt")?.innerText.length||0})).sort((a,b)=>b.chars-a.chars)[0]);
+    await page.locator('.story-row[data-story="' + detailTarget.id + '"]').click();
     await page.locator("[data-action=add-to-project]").click();
     await page.locator("[data-action=add-existing]").first().click();
     await page.locator("[data-action=back]").click();
