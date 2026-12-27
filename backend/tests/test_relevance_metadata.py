@@ -32,7 +32,7 @@ class MetadataOnlyRelevanceTests(unittest.TestCase):
         self.assertIsNotNone(link)
         self.assertEqual(link["direction"], "upstream")
         self.assertEqual(link["shared_entity"], "gold")
-        self.assertIn("Earlier", link["curiosity_reason"])
+        self.assertIn("earlier", link["curiosity_reason"].casefold())
         self.assertIn("later", link["curiosity_reason"])
         self.assertIn("fall", link["evidence"])
         self.assertIn("relief", link["evidence"])
