@@ -26,5 +26,6 @@
 <div id="sheetRoot"></div>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <script type="module" src="/assets/app.js?v=20"></script>
+<script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));}</script>
 </body>
 </html>
