@@ -820,7 +820,7 @@ class SummaryRunBudget:
                 failed_output = output if isinstance(output, str) else str(output or "")
                 failed_candidate = failed_output
                 try:
-                    failed_cleaned = re.sub(r"^\\s*```(?:json)?\\s*|```$", "", failed_output.strip(), flags=re.I)
+                    failed_cleaned = re.sub(r"^\s*```(?:json)?\s*|```$", "", failed_output.strip(), flags=re.I)
                     failed_candidate = json.loads(failed_cleaned).get("summary_60", failed_output)
                 except (ValueError, TypeError, AttributeError):
                     pass
