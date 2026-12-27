@@ -66,10 +66,9 @@ class LlmSummaryTests(unittest.TestCase):
 
     def test_summaries_must_have_exactly_four_sentences(self):
         three_sentences = (
-            "Company leaders announced a regional manufacturing expansion after demand strengthened. "
-            "The plan adds capacity and supports new orders from industrial buyers across core markets. "
-            "Management says suppliers and contractors will take part, while construction starts after board approval. "
-            + " ".join(["detail"] * 35) + "."
+            "Company leaders announced a regional manufacturing expansion after customer demand strengthened across its core markets. "
+            "The plan adds production capacity and supports new orders from industrial buyers. "
+            "Management says suppliers and local contractors will take part, creating new work for local businesses; construction starts after board approval, with detailed milestones due before the next production phase begins across the region."
         )
         self.assertEqual(validate_llm_summary(three_sentences), "")
         self.assertEqual(validate_llm_summary(VALID_60), VALID_60)
