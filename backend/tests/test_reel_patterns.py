@@ -185,7 +185,7 @@ class ReelPatternTests(unittest.TestCase):
             "summary_60": VALID_PAYOFF_60,
             "source_sides_present": False,
         }
-        raw = "```json\\n" + __import__("json").dumps(payload) + "\\n```"
+        raw = "```json\n" + __import__("json").dumps(payload) + "\n```"
         summary, metadata = parse_pattern_output(
             raw, "Adjustable-rate mortgages return", validate_summary,
             source_text="Borrowers could see a $1,066 jump in monthly mortgage payments.",
