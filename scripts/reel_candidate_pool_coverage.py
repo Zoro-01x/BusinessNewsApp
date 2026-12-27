@@ -81,6 +81,8 @@ def main():
                     "link_type": link["link_type"],
                     "shared_entity": link["shared_entity"],
                     "shared_numbers": link["shared_numbers"],
+                    "same_category": link["same_category"],
+                    "same_subcategory": link["same_subcategory"],
                     "chronology": link["chronology"],
                     "evidence": link["evidence"],
                     "why_direction": link["curiosity_reason"],
