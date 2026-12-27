@@ -124,7 +124,10 @@ try {
     // Add a second existing feed story through the project picker.
     await page.locator("[data-action=add-news]").click();
     await page.locator("[data-action=add-news-story]").nth(1).click();
-    await page.locator(".sheet-backdrop").click({ position: { x: 8, y: 8 } });
+    await page.locator("[data-action=back]").click();
+    await navProjects.click();
+    await page.locator(".project-row").first().click();
+    await page.locator(".project-story").nth(1).waitFor({ state: "visible" });
     await page.locator("[data-action=copy-prompt]").click();
     const copiedText = await page.locator("[data-action=copy-prompt]").innerText();
     if (!copiedText.includes("Copied, paste in any AI")) failures.push("Copy prompt confirmation missing at " + viewport.name);
