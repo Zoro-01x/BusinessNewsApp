@@ -21,11 +21,11 @@ import requests
 
 from reel_patterns import parse_pattern_output, plain_pattern_metadata
 
-MIN_WORDS = 55
+MIN_WORDS = 40
 MAX_WORDS = 65
 MAX_INPUT_WORDS = 300
 # Free Groq currently advertises 8K TPM / 10 RPM for GPT-OSS 20B.
-# 300 words are roughly 450 input tokens; keep enough room for the 55-65 word output.
+# 300 words are roughly 450 input tokens; keep enough room for the 40-65 word output.
 DEFAULT_PROVIDER_MIN_INTERVAL_SECONDS = 6.0
 GROQ_MIN_INTERVAL_SECONDS = 18.0
 MAX_LLM_SUMMARIES_PER_RUN = 15
@@ -46,11 +46,12 @@ ARTICLE_FETCH_TIMEOUT_SECONDS = 6
 SYSTEM_PROMPT = (
     "You are Wordds' factual news editor. Use only facts in the supplied source article. Never invent numbers, causes, forecasts, winners, losers or affected groups. "
     "Return one JSON object only with keys pattern, hook_headline, summary_60, what, why, gains, loses, what_next, source_sides_present. "
-    "Choose at most one pattern: your_money (personal consequence), gain_vs_lose (explicit winners and losers), hidden_reason (visible action and its stated reason), big_vs_small (clear scale contrast), number_shock (material number with context), what_next (pending decision or milestone), mistake_fall (failure and verified consequence), secret_winner (source-identified beneficiary), or plain_update. Use plain_update when no pattern is supported. For a plain-language headline, retain the original title and set hook_headline to an empty string. "
-    "Hook rules: 5–16 words, spoken language, no jargon or clickbait. It must add a distinct reason to click, not shorten or paraphrase the title. Combine at least two of: an affected person/business, a concrete tension or consequence, an unresolved question or decision. Use nouns and claims that are supported by the summary and source. Never copy a hook from another story. If the source does not support a strong hook, use plain_update and leave hook_headline empty. "
-    "summary_60 rules: exactly four complete sentences and 55–65 words; target exactly 60 words. Aim for 14–16 words per sentence. Sentence 1 states the event and affected actor. Sentence 2 explains the mechanism or reason. Sentence 3 pays off the hook with the strongest concrete fact and gain/loss. Sentence 4 ends with a concrete consequence or supported next step. Do not repeat the title. Do not use a defensive caveat as the payoff. "
+    "Choose at most one pattern: your_money (personal consequence), gain_vs_lose (explicit winners and losers), hidden_reason (visible action and its stated reason), big_vs_small (clear scale contrast), number_shock (material number with context), what_next (pending decision or milestone), mistake_fall (failure and verified consequence), secret_winner (source-identified beneficiary), or plain_update. Use plain_update when no pattern is supported. "
+    "Hook rules: 5–16 words, spoken language, no jargon or clickbait. Use an abstract structure only: [affected actor or named entity] + [source-backed tension or consequence] + [open decision when one exists]. The hook must add a distinct reason to click, not copy or lightly rewrite the title. Do not invent a personal stake, conflict, outcome or question. If no supported hook exists, use plain_update and leave hook_headline empty. Never copy a hook from another story. "
+    "summary_60 rules: 40–65 words; target exactly 60 words. Use four complete sentences. Sentence 1 states the event and affected actor. Sentence 2 explains only a source-stated mechanism or reason. Sentence 3 gives the strongest concrete fact or comparison, preserving the source's exact number and meaning. Sentence 4 ends with a supported consequence or next step. Do not repeat the title or add defensive caveats as a substitute for payoff. "
+    "Every number, named entity and comparison must match the source exactly. Do not turn additions into totals, a possibility into a confirmed outcome, correlation into causation, or a rounded threshold into a reported figure. State a cause only when the source explicitly states it. "
     "what, why, gains, loses and what_next must each be concise, source-backed phrases of at most 12 words; use null when unsupported. gains and loses must both be null unless the source explicitly identifies both sides. source_sides_present is true only when both sides are supported. "
-    "No fake shock. Ban generic filler such as 'here's why', 'what you need to know', 'investors will watch closely', 'remains to be seen', 'only time will tell' and 'significant development'. The hook promise must match the summary payoff; otherwise use plain_update."
+    "No fake shock or generic filler. The hook promise must match the summary payoff; otherwise use plain_update."
 )
 
 PROVIDERS = (
@@ -770,12 +771,12 @@ class SummaryRunBudget:
                     correction = (
                         "RETRY_ONLY: The previous summary was "
                         f"{previous_count} words. To target exactly 60 words, {adjustment}. "
-                        "Write exactly four complete sentences in the accepted 55–65 word range; do not pad with filler. "
+                        "Write exactly four complete sentences in the accepted 40–65 word range; do not pad with filler. "
                         f"Previous summary for factual continuity: {previous_candidate}\n"
                         "Return the complete required JSON object again. Keep the hook consequence-first "
                         "and distinct from the title. Sentence 3 must pay off the hook. Sentence 4 must "
                         "end with a concrete consequence or supported next step, never a defensive caveat. "
-                        "Use only facts in the supplied source context and preserve their direction. Aim for 14–16 words in each of the four sentences."
+                        "Use only facts in the supplied source context and preserve exact numbers, comparison meaning and stated causality."
                     )
                     call_title, call_article = title, compressed_article
                     self.llm_retry += 1
@@ -826,11 +827,11 @@ class SummaryRunBudget:
                     pass
                 failed_word_count = _word_count(failed_candidate)
                 if failed_word_count < MIN_WORDS:
-                    word_count_bucket = "under_55"
+                    word_count_bucket = "under_40"
                 elif failed_word_count > MAX_WORDS:
                     word_count_bucket = "over_65"
                 else:
-                    word_count_bucket = "55_to_65"
+                    word_count_bucket = "40_to_65"
                 self.summary_validation_failures += 1
                 self.summary_word_count_distribution[word_count_bucket] += 1
                 self.summary_word_count_total += failed_word_count
