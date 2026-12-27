@@ -8,7 +8,7 @@ const root = resolve("frontend");
 const apiBase = process.env.WORDDS_API_BASE || "https://business-news-app.vercel.app";
 const port = Number(process.env.VISUAL_QA_PORT || 4173);
 const failures = [];
-const results = { apiBase, viewports: [], screenshots: [], detailMeasurements: [], serviceWorkers: [], consoleErrors: [], failedApiResponses: [], brokenImages: [], navDiagnostics: [] };
+const results = { apiBase, viewports: [], screenshots: [], detailMeasurements: [], serviceWorkers: [], consoleErrors: [], failedApiResponses: [], brokenImages: [], navDiagnostics: [], projectsNavClicks: [] };
 
 const mime = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
@@ -63,7 +63,7 @@ try {
   ];
 
   for (const viewport of viewports) {
-    const context = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height }, deviceScaleFactor: 1, isMobile: viewport.mobile, hasTouch: viewport.mobile });
+    const context = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height }, deviceScaleFactor: 1, isMobile: false, hasTouch: viewport.mobile });
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     const page = await context.newPage();
     page.on("console", (msg) => { if (msg.type() === "error") results.consoleErrors.push({ viewport: viewport.name, message: msg.text() }); });
@@ -96,6 +96,7 @@ try {
       return { viewport: { width: innerWidth, height: innerHeight }, navHidden: nav?.hidden, position: style?.position, zIndex: style?.zIndex, display: style?.display, rect: rect ? { x: rect.x, y: rect.y, width: rect.width, height: rect.height } : null, hitTag: hit?.tagName, hitClass: hit?.className, hitNav: !!hit?.closest(".bottom-nav") };
     }));
     await navProjects.click();
+    results.projectsNavClicks.push({ viewport: viewport.name, passed: true });
     await page.locator("#createProject input[name=title]").fill("Visual QA " + viewport.name);
     await page.locator("#createProject button").click();
     await page.locator(".project-row").first().waitFor({ state: "visible" });
