@@ -155,7 +155,10 @@ def parse_pattern_output(raw, title, summary_validator, source_text="", source_u
             payload = None
     if payload is None:
         summary = summary_validator(raw, title)
-        return (summary, plain_pattern_metadata()) if summary else None
+        if not summary:
+            return None
+        facts_ok, _reason = validate_factual_claims(summary, " ".join((title, source_text)))
+        return (summary, plain_pattern_metadata()) if facts_ok else None
 
     summary = summary_validator(payload.get("summary_60"), title)
     if not summary or any(line in summary.casefold() for line in GENERIC_LINES):
@@ -189,94 +192,6 @@ def parse_pattern_output(raw, title, summary_validator, source_text="", source_u
         "what_next": _clean_optional(payload.get("what_next")),
         "source_sides_present": bool(gains and loses),
     }
-
-
-
-def _is_clickworthy_hook(hook, title, summary):
-    """Reject headline rewrites; require at least two independent hook signals."""
-    normalized_hook = re.sub(r"[^a-z0-9]+", " ", hook.casefold()).strip()
-    normalized_title = re.sub(r"[^a-z0-9]+", " ", str(title or "").casefold()).strip()
-    hook_words = set(normalized_hook.split())
-    title_words = set(normalized_title.split())
-    overlap = len(hook_words & title_words) / max(1, len(hook_words))
-
-    personal_cue = re.search(
-        r"\b(?:your|you|borrowers?|customers?|workers?|employees?|households?|farmers?|"
-        r"taxpayers?|savers?|buyers?|users?|founders?|retirees?|investors?|lenders?|"
-        r"banks?|homeowners?|waitresses?|renters?|tenants?|shoppers?|consumers?|millennials?|jobs?|nbfcs?|job seekers?|small businesses|business owners?|tech workers?)\b",
-        hook, re.I,
-    )
-    tension = re.search(
-        r"\b(?:jump|rise|rose|fall|fell|drop|dropped|decline|declined|squeeze|pressure|"
-        r"risk|stall|lose|loses|cost|pay|cut|freeze|ban|block|delay|tighten|force|"
-        r"versus|vs\.?|while|but|despite|miss|shortage|surge|slump|rebound|faces?|hikes?|change|changed|boost|slip|slips|ditched|eviction|evict|crash|plunge|plunges|raise|raised|higher|lower|turned?)\b",
-        hook, re.I,
-    )
-    open_loop = re.search(
-        r"\b(?:could|may|might|if|unless|whether|when|before|after|pending|next|why|how|"
-        r"decision|review|awaits?|still|yet|set to|what happens|how much|who pays|who wins)\b",
-        hook, re.I,
-    )
-    if sum(bool(signal) for signal in (personal_cue, tension, open_loop)) < 2:
-        return False
-
-    personal_stakes = re.search(
-        r"\b(?:borrowers?|customers?|workers?|employees?|households?|farmers?|"
-        r"taxpayers?|savers?|buyers?|users?|founders?|retirees?|investors?|lenders?|"
-        r"homeowners?|waitresses?|waitressing|renters?|tenants?|shoppers?|consumers?|millennials?|jobs?|nbfcs?|job seekers?|business owners?|tech workers?)\b",
-        summary, re.I,
-    )
-    hook_leads_with_person = re.match(
-        r"(?i)^(?:your|you|borrowers?|customers?|workers?|employees?|households?|"
-        r"farmers?|taxpayers?|savers?|buyers?|users?|founders?|retirees?|investors?|"
-        r"lenders?|homeowners?|waitresses?|renters?|tenants?|shoppers?|consumers?|millennials?|jobs?|nbfcs?|job seekers?|business owners?|tech workers?)\b",
-        hook.strip(),
-    )
-    first_title = (normalized_title.split() or [""])[0]
-    starts_with_company = bool(first_title and normalized_hook.startswith(first_title + " "))
-    if personal_stakes and starts_with_company and not hook_leads_with_person:
-        return False
-
-    # A near-copy of the title is not rescued by a single generic tension word.
-    if overlap >= 0.72 and not (personal_cue and open_loop):
-        return False
-    return True
-
-
-def _hook_supported_by_summary(hook, summary):
-    """Reject a hook whose concrete subject is unrelated to its own payoff."""
-    stop = {
-        "your", "you", "could", "may", "might", "when", "after", "before", "from",
-        "with", "into", "over", "under", "this", "that", "the", "and", "for",
-        "are", "is", "as", "to", "a", "an", "of", "in", "on", "by", "who",
-        "what", "why", "how", "new", "next", "first", "more", "less", "much",
-        "many", "one", "two", "three", "will", "would", "should", "must",
-        "not", "if", "while", "but", "still", "yet", "just", "now", "their",
-        "they", "its", "here", "there", "along",
-    }
-
-    def terms(value):
-        raw = re.findall(r"[a-z][a-z0-9]{2,}", str(value or "").casefold())
-        normalized = set()
-        for token in raw:
-            if token.endswith("ies") and len(token) > 5:
-                token = token[:-3] + "y"
-            elif token.endswith("s") and len(token) > 4 and not token.endswith("ss"):
-                token = token[:-1]
-            token = {
-                "dropped": "drop", "fell": "fall", "declined": "decline",
-                "rose": "rise", "raised": "raise", "rising": "rise",
-                "falling": "fall", "jumped": "jump", "increased": "increase",
-                "faces": "face", "facing": "face",
-            }.get(token, token)
-            if token not in stop:
-                normalized.add(token)
-        return normalized
-
-    shared_terms = terms(hook) & terms(summary)
-    hook_numbers = set(re.findall(r"\d[\d,]*(?:\.\d+)?", str(hook or "")))
-    summary_numbers = set(re.findall(r"\\d[\\d,]*(?:\\.\\d+)?", str(summary or "")))
-    return len(shared_terms) + len(hook_numbers & summary_numbers) >= 2
 
 
 def _text(story, key):
