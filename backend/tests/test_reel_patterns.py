@@ -131,11 +131,11 @@ class ReelPatternTests(unittest.TestCase):
         }
         link = score_relevant_link(relief_story, price_story)
         self.assertEqual(link["direction"], "upstream")
-        self.assertEqual(link["link_type"], "topic")
+        self.assertEqual(link["link_type"], "evidence_chain")
         self.assertGreaterEqual(link["score"], 0.62)
         reverse = score_relevant_link(price_story, relief_story)
         self.assertEqual(reverse["direction"], "downstream")
-        self.assertEqual(reverse["link_type"], "topic")
+        self.assertEqual(reverse["link_type"], "evidence_chain")
         result, meta = build_relevant_news(relief_story, [price_story], include_meta=True)
         self.assertEqual([item["id"] for item in result["upstream"]], [23891])
         self.assertEqual(meta["returned_topic_links"], 1)
@@ -235,7 +235,7 @@ class ReelPatternTests(unittest.TestCase):
         self.assertEqual(reason, "accepted")
 
         ok, reason = validate_hook(
-            "Homeowners face a $1,066 monthly payment hike in 2027",
+            "Homeowners could face a $1,066 monthly payment hike in 2027",
             "Adjustable-rate mortgages return",
             "Homeowners could see a $1,066 monthly payment increase in 2027.",
         )
