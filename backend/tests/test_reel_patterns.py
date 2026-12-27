@@ -34,7 +34,7 @@ class ReelPatternTests(unittest.TestCase):
             "what_next": "The lender will issue the revised payment schedule.",
             "source_sides_present": True,
         }
-        summary, metadata = parse_pattern_output(payload, "Mortgage reset", validate_summary, source_text="Borrowers could see a $1,066 jump in monthly mortgage payments when the fixed-rate period ends.")
+        summary, metadata = parse_pattern_output(payload, "Mortgage reset", validate_summary, source_text="Borrowers whose mortgage payments reset higher could see a $1,066 monthly jump when the fixed-rate period ends.")
         self.assertEqual(summary, VALID_PAYOFF_60)
         self.assertEqual(metadata["pattern"], "your_money")
         self.assertEqual(metadata["hook_headline"], payload["hook_headline"])
