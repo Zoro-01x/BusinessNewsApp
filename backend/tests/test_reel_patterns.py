@@ -205,7 +205,7 @@ class ReelPatternTests(unittest.TestCase):
             payload, "MacKenzie Scott gives $1 billion to food banks", validate_summary,
             source_text="MacKenzie Scott donated $1 billion to food banks.",
         )
-        self.assertEqual(summary, VALID_PAYOFF_60)
+        self.assertEqual(summary, VALID_60)
         self.assertEqual(metadata["pattern"], "plain_update")
         self.assertEqual(metadata["hook_headline"], "")
 
