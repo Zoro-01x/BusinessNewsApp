@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 from editorial_quality import classify_business_feed
 from llm_summarization import PROVIDERS, SummaryRunBudget, fetch_article_text
+from reel_patterns import validate_hook
 
 DOC = ROOT / "docs" / "reel-pattern-validation.md"
 OUT = ROOT / "artifacts" / "reel-quality-live-results.json"
@@ -83,6 +84,7 @@ def main():
             article = fetch_article_text(story["url"])
             words = len(article.split())
             result["source_words_fetched"] = words
+            result["source_text_fetched"] = article
             if words < MIN_SOURCE_WORDS:
                 result["status"] = "source_unavailable_or_too_short"
                 result["actual_pattern"] = ""
@@ -113,10 +115,15 @@ def main():
                 result["actual_hook"] = raw_payload.get("hook_headline", metadata.get("hook_headline", ""))
                 result["actual_summary"] = raw_payload.get("summary_60") or raw_payload.get("summary") or ""
                 result["actual_raw_response"] = raw_output if actual_model_output else ""
+                hook_ok, hook_reason = validate_hook(
+                    result["actual_hook"], story["title"], article
+                )
+                result["hook_validation_reason"] = hook_reason
                 accepted = budget.llm_ok > 0
                 result["validation_status"] = "accepted_by_app" if accepted else ("rejected_by_app_validator" if actual_model_output else "no_model_response")
                 result["app_pattern"] = metadata.get("pattern", "") if accepted else ""
                 result["app_hook"] = metadata.get("hook_headline", "") if accepted else ""
+                result["app_hook_rejection_reason"] = metadata.get("hook_rejection_reason")
                 result["actual_summary_words"] = len(result["actual_summary"].split())
                 sentence_text = re.sub(
                     r"\b(?:U\.S|U\.K|E\.U|Mr|Mrs|Dr|Inc|Ltd|e\.g|i\.e)\.",
@@ -160,8 +167,8 @@ def main():
         "",
         "REAL: rows below contain raw responses from the configured live provider chain. No manual rewrite, fixture, or extractive fallback is inserted. Excluded rows were not sent to the pattern model. App pattern/hook columns show only what the application accepted.",
         "",
-        "| ID | Original headline | Feed decision | Provider / model | Raw pattern | Raw hook | Raw summary | App pattern | App hook | Words / sentences | Validation |",
-        "|---:|---|---|---|---|---|---|---|---|---:|---|",
+        "| ID | Original headline | Feed decision | Provider / model | Raw pattern | Raw hook | Hook check reason | Raw summary | App pattern | App hook | App hook drop reason | Words / sentences | Validation |",
+        "|---:|---|---|---|---|---|---|---|---|---|---|---:|---|",
     ]
     for item in results:
         decision = "Eligible" if item["feed_eligibility"] else "Excluded: " + str(item["feed_exclusion_reason"])
@@ -172,8 +179,9 @@ def main():
         )
         table.append("| " + " | ".join(md(v) for v in (
             item["id"], item.get("title"), decision, provider_model,
-            item.get("actual_pattern"), item.get("actual_hook"), item.get("actual_summary"),
-            item.get("app_pattern"), item.get("app_hook"), word_sentence,
+            item.get("actual_pattern"), item.get("actual_hook"), item.get("hook_validation_reason"),
+            item.get("actual_summary"), item.get("app_pattern"), item.get("app_hook"),
+            item.get("app_hook_rejection_reason"), word_sentence,
             item.get("validation_status", item.get("status")),
         )) + " |")
     OUT.with_suffix(".md").write_text("\n".join(table) + "\n", encoding="utf-8")
