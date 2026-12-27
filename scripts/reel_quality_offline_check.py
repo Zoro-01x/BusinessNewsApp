@@ -3,6 +3,10 @@ import argparse
 import json
 import re
 from pathlib import Path
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "backend"))
 
 from llm_summarization import validate_llm_summary
 from reel_patterns import validate_factual_claims, validate_hook
