@@ -226,6 +226,17 @@ class ReelPatternTests(unittest.TestCase):
             "Workers in India's IT sector could face policy uncertainty.",
         ))
 
+        self.assertTrue(_is_clickworthy_hook(
+            "Why did your job history change on the EPFO portal?",
+            "EPFO clarifies job history rules for members",
+            "Members may need to correct job history dates in the EPFO portal.",
+        ))
+        self.assertTrue(_is_clickworthy_hook(
+            "Homeowners face a $1,066 monthly payment hike in 2027 as adjustable-rate mortgages reset",
+            "Adjustable-rate mortgages return as payments may jump",
+            "Borrowers could see a $1,066 jump in monthly mortgage payments when adjustable-rate loans reset.",
+        ))
+
     def test_hook_bar_rejects_plain_restating_and_generic_heres_why(self):
         self.assertFalse(_is_clickworthy_hook(
             "Housing sales fell 8% across nine cities",
