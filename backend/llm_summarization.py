@@ -630,7 +630,7 @@ class SummaryRunBudget:
         self.llm_input_words_calls = 0
         self.retry_input_words = 0
         self.summary_validation_failures = 0
-        self.summary_word_count_distribution = {"under_55": 0, "55_to_65": 0, "over_65": 0}
+        self.summary_word_count_distribution = {"under_40": 0, "40_to_65": 0, "over_65": 0}
         self.summary_word_count_total = 0
         self.summary_word_count_min = None
         self.summary_word_count_max = None
