@@ -14,12 +14,14 @@ test("search matches complete words, not prefixes or substrings",()=>{
 test("search scans headline, summary and source",()=>{
  const rows=[{headline:"RBI holds rates",summary_60:"Bank increase deposits",source_name:"Wire"},{headline:"RBI update",summary_60:"banking",source_name:"Desk"}];
  assert.equal(searchStories(rows,"bank").length,1);
+ assert.equal(searchStories([{headline:"Central bank decision",summary_60:"No change",source_name:"Wire"}],"bank").length,1);
+ assert.equal(searchStories([{headline:"RBI update",summary_60:"No change",source_name:"Bank Watch"}],"bank").length,1);
 });
 test("legacy migration includes saved and note-only stories, preserves note text and timestamps, and is idempotent",()=>{
- const storage=memory({"bn.saved":JSON.stringify([10,11]),"bn.notes":JSON.stringify([{id:"n1",storyId:12,text:"Keep this note",createdAt:"2026-01-02T03:04:05Z"}])});
+ const storage=memory({"bn.saved":JSON.stringify([10,11]),"bn.notes":JSON.stringify([{id:"n1",storyId:12,text:"Keep this note",createdAt:"2026-01-02T03:04:05Z"}]),"bn.read":JSON.stringify([99])});
  const first=migrateLegacy(storage);assert.equal(first.counts.stories,3);assert.equal(first.counts.notes,1);
  assert.equal(first.store.notes[0].text,"Keep this note");assert.equal(first.store.notes[0].created,"2026-01-02T03:04:05Z");
- assert.equal(JSON.parse(storage.getItem("bn.saved")).length,2);assert.equal(JSON.parse(storage.getItem("bn.notes")).length,1);
+ assert.equal(JSON.parse(storage.getItem("bn.saved")).length,2);assert.equal(JSON.parse(storage.getItem("bn.notes")).length,1);assert.deepEqual(JSON.parse(storage.getItem("bn.read")),[99]);
  const second=migrateLegacy(storage);assert.equal(second.migrated,false);assert.equal(second.store.projects.length,1);
 });
 test("project creation, add-story idempotency and chronological notes",()=>{
@@ -32,4 +34,8 @@ test("browser app module parses as JavaScript",()=>{
  const source=readFileSync(new URL("../app.js",import.meta.url),"utf8");
  const result=spawnSync(process.execPath,["--input-type=module","--check"],{input:source,encoding:"utf8"});
  assert.equal(result.status,0,result.stderr||result.stdout);
+});
+
+test("empty legacy state does not create a Saved stories project",()=>{
+ const storage=memory({"bn.saved":"[]","bn.notes":"[]"});const result=migrateLegacy(storage);assert.equal(result.store.projects.length,0);assert.equal(result.migrated,true);
 });
