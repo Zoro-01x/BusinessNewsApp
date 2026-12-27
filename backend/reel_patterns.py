@@ -82,8 +82,8 @@ def validate_factual_claims(text, source_text):
             return False, "unsupported_comparison"
 
     metric_patterns = (
-        ("deposits", r"\\bdeposits?\\s+(?:contracted|fell|rose|increased|grew|declined)\\s+by\\s+(?:[$₹€£]\\s*)?(\\d[\\d,]*(?:\\.\\d+)?)"),
-        ("credit", r"\\bcredit\\s+(?:expanded|grew|rose|fell|declined|slowed)\\s+(?:by\\s+)?(?:[$₹€£]\\s*)?(\\d[\\d,]*(?:\\.\\d+)?)"),
+        ("deposits", r"\bdeposits?\s+(?:contracted|fell|rose|increased|grew|declined)\s+by\s+(?:[$₹€£]\s*)?(\d[\d,]*(?:\.\d+)?)"),
+        ("credit", r"\bcredit\s+(?:expanded|grew|rose|fell|declined|slowed)\s+(?:by\s+)?(?:[$₹€£]\s*)?(\d[\d,]*(?:\.\d+)?)"),
     )
     for metric, pattern in metric_patterns:
         claim_match = re.search(pattern, claim, re.I)
