@@ -373,19 +373,16 @@ def _entity_kind(entity, current, candidate):
 
 
 _UPSTREAM_SIGNALS = {
-    "announced", "announces", "approved", "approval", "banned", "ban", "changed",
-    "change", "cuts", "cut", "declined", "decline", "fell", "fall", "falls",
-    "hiked", "hike", "increased", "increase", "introduced", "introduces",
-    "launched", "launches", "raised", "raises", "reduced", "reduction", "rule",
+    "announce", "announced", "announces", "approve", "approved", "approval", "ban", "banned", "change", "changed",
+    "cut", "cuts", "decline", "declined", "fell", "fall", "hike", "hiked", "increase", "increased", "introduce", "introduced",
+    "launch", "launched", "raise", "raised", "reduce", "reduced", "reduction", "rule",
     "rules", "shortage", "surge", "tariff", "tariffs", "tax", "taxes", "policy",
     "prices", "price", "demand", "supply", "production", "outage", "strike",
 }
 _DOWNSTREAM_SIGNALS = {
-    "affect", "affected", "impact", "impacts", "pressure", "pressures", "risk",
-    "risks", "response", "respond", "seeks", "sought", "requests", "requested",
-    "relief", "cost", "costs", "payments", "lending", "borrowing", "sales",
-    "profits", "margins", "hiring", "jobs", "investment", "investments",
-    "exposure", "loss", "losses", "gain", "gains", "warns", "warning",
+    "affect", "affected", "impact", "pressure", "risk", "response", "respond", "seek", "sought", "request", "requested",
+    "relief", "cost", "payment", "lend", "lending", "borrow", "borrowing", "sale", "profit",
+    "margin", "hire", "hiring", "job", "investment", "invest", "exposure", "loss", "gain", "warn", "warning",
 }
 
 
@@ -450,15 +447,24 @@ def score_relevant_link(current, candidate):
     else:
         direction_label = "downstream"
         explanation = f"Earlier ({earlier_date}) reporting describes a response or business effect; later ({later_date}) reporting describes the preceding condition or change."
+    shared_numbers = sorted(
+        _normalized_numbers(_text(current, "headline") + " " + _text(current, "summary_60"))
+        & _normalized_numbers(_text(candidate, "headline") + " " + _text(candidate, "summary_60"))
+    )
+    numeric_note = (
+        " Shared numeric references in headline/summary: " + ", ".join(shared_numbers[:4]) + "."
+        if shared_numbers else ""
+    )
     return {
         "direction": direction_label,
         "link_type": "evidence_chain",
-        "score": 0.85,
-        "evidence": rationale,
-        "evidence_terms": [selected],
+        "score": 0.88 if shared_numbers else 0.85,
+        "evidence": rationale + numeric_note,
+        "evidence_terms": [selected] + shared_numbers[:4],
         "shared_entity": selected,
+        "shared_numbers": shared_numbers,
         "chronology": f"{earlier_date} → {later_date}",
-        "curiosity_reason": rationale + " " + explanation,
+        "curiosity_reason": rationale + numeric_note + " " + explanation,
     }
 
 
