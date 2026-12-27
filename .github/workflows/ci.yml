@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - five-min-ingestion
+      - feat/reel-psychology-story-chain
   pull_request:
   workflow_dispatch:
 
