@@ -124,7 +124,7 @@ def _is_clickworthy_hook(hook, title, summary):
     hook_leads_with_person = re.match(
         r"(?i)^(?:your|you|borrowers?|customers?|workers?|employees?|households?|"
         r"farmers?|taxpayers?|savers?|buyers?|users?|founders?|retirees?|investors?|"
-        r"lenders?|homeowners?|job seekers?|business owners?|tech workers?)\b",
+        r"lenders?|homeowners?|waitresses?|renters?|tenants?|shoppers?|consumers?|millennials?|jobs?|nbfcs?|job seekers?|business owners?|tech workers?)\b",
         hook.strip(),
     )
     first_title = (normalized_title.split() or [""])[0]
