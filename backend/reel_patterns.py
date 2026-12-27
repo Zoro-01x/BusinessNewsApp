@@ -1,4 +1,5 @@
 """Editorial pattern validation and evidence-gated story relationships for Wordds."""
+import difflib
 import html
 import re
 import json
@@ -6,7 +7,7 @@ import json
 from editorial_quality import classify_business_feed, has_caveat_ending, is_speculation_or_ad
 
 PATTERN_IDS = {"your_money","gain_vs_lose","hidden_reason","big_vs_small","number_shock","what_next","mistake_fall","secret_winner","plain_update"}
-BANNED_HEADLINE_TERMS = re.compile(r"\b(?:MPC|YoY|PLI|bps|basis points|GDP|NBFCs?|NPA|LTV|GCCs?|FPI|CPI|WPI|EBITDA|PAT|Q[1-4]|FY\d{2})\b", re.I)
+BANNED_HEADLINE_TERMS = re.compile(r"\b(?:MPC|YoY|PLI|bps|basis points|GDP|NBFCs?|NPA|LTV|FPI|CPI|WPI|EBITDA|PAT|Q[1-4]|FY\d{2})\b", re.I)
 BANNED_HOOKS = re.compile(r"\b(?:you won't believe|unbelievable|shocking|mind[- ]blowing|here's why|here is why|what you need to know|everything you need to know|a look at)\b", re.I)
 GENERIC_LINES = ("investors will watch closely","remains to be seen","only time will tell","significant development")
 STOPWORDS = {"about","after","again","also","amid","among","and","are","around","because","been","before","being","between","both","but","could","does","down","during","each","from","have","into","just","more","most","much","must","near","over","same","says","said","some","such","than","that","their","them","then","there","these","they","this","those","through","under","until","very","was","were","what","when","where","which","while","will","with","would","your","company","companies","business","businesses","report","according","year","years","today","latest","news","new","old","one","two","three","first","second","third","quarter","quarterly","percent","per","cent"}
@@ -16,8 +17,13 @@ CAUSE_MARKERS = ("because","due to","driven by","prompted by","caused by","as a 
 EFFECT_MARKERS = ("risk","raise","raising","increase","increasing","pressure","impact","affect","could lead","will lead","result in","relief","response","sought","seeks","suspend","suspended")
 
 
-def plain_pattern_metadata(hook_headline=""):
-    return {"pattern":"plain_update","hook_headline":hook_headline,"what":None,"why":None,"gains":None,"loses":None,"what_next":None,"source_sides_present":False}
+def plain_pattern_metadata(hook_headline="", hook_rejection_reason=""):
+    return {
+        "pattern": "plain_update", "hook_headline": hook_headline,
+        "hook_rejection_reason": hook_rejection_reason,
+        "what": None, "why": None, "gains": None, "loses": None,
+        "what_next": None, "source_sides_present": False,
+    }
 
 
 def _clean_optional(value, limit=280):
@@ -27,14 +33,113 @@ def _clean_optional(value, limit=280):
     return value[:limit] or None
 
 
-def _source_supports(field_value, source_text):
-    """Conservatively keep a gain/loss only when its key terms appear in source text."""
-    field_terms = _tokens(field_value)
-    source_terms = _tokens(source_text)
-    if len(field_terms) < 2:
-        return False
-    overlap = len(field_terms & source_terms)
-    return overlap >= 2 and overlap / len(field_terms) >= 0.5
+def _normalized_numbers(value):
+    found = set()
+    pattern = r"(?<![A-Za-z0-9])(?:[$₹€£]\s*)?(\d[\d,]*(?:\.\d+)?)"
+    for match in re.finditer(pattern, str(value or "")):
+        found.add(match.group(1).replace(",", ""))
+    return found
+
+
+def _named_hook_terms(value):
+    generic = {
+        "housing", "homeowners", "waitress", "waitresses", "banks", "bank",
+        "gold", "grocery", "bullock", "cart", "why", "what", "when", "how",
+        "your", "the", "a", "an", "us", "it", "oct", "nov", "dec", "jan",
+        "feb", "mar", "apr", "jun", "jul", "aug", "sep",
+    }
+    terms = re.findall(r"\b[A-Z][A-Za-z0-9&.'’-]*\b|\b[A-Z]{2,}\b", str(value or ""))
+    result = set()
+    for term in terms:
+        normalized = term.strip(".'’").casefold()
+        if normalized not in generic and len(normalized) >= 2:
+            result.add(normalized)
+    return result
+
+
+def validate_factual_claims(text, source_text):
+    """Reject unsupported numbers, comparison scope/direction, and causal upgrades."""
+    claim = str(text or "")
+    source = str(source_text or "")
+    source_numbers = _normalized_numbers(source)
+    missing_numbers = sorted(_normalized_numbers(claim) - source_numbers)
+    if missing_numbers:
+        return False, "unsupported_number:" + ",".join(missing_numbers)
+
+    comparison = re.compile(
+        r"\b(?:more than|less than|higher than|lower than|compared with|compared to|"
+        r"surpass(?:ed|es)?|outpaced|record|largest|smallest|highest|lowest|"
+        r"first time|twice|three times|four times|times as many|versus|vs\.?)\b",
+        re.I,
+    )
+    if comparison.search(claim):
+        if not comparison.search(source):
+            return False, "unsupported_comparison"
+        if (re.search(r"\b(?:surpass|surpassed|own more|owns more|more homes|more homeowners|"
+                      r"homeownership)\b", claim, re.I)
+                and re.search(r"\badded\b.{0,80}\bhomeowners\b", source, re.I)
+                and re.search(r"\bnot total homeowners\b", source, re.I)):
+            return False, "comparison_scope_mismatch:additions_not_totals"
+        if re.search(r"\brecord\b", claim, re.I) and not re.search(
+            r"\b(?:record|highest|largest|most ever|all.time high)\b", source, re.I
+        ):
+            return False, "unsupported_comparison:record_not_in_source"
+
+    strong_cause = re.compile(
+        r"\b(?:directly leads? to|causes?|caused|result(?:s|ed) in|led to|"
+        r"forces?|forced|drives?|drove|driving|because of|due to|as a result of)\b",
+        re.I,
+    )
+    if strong_cause.search(claim):
+        source_has_explicit_cause = bool(re.search(
+            r"\b(?:because|due to|driven by|prompted by|caused by|as a result|"
+            r"led to|resulted in|triggered by|forced .{0,45} to|push(?:es|ed|ing)? .{0,45} "
+            r"(?:toward|to|up|higher)|rais(?:es|ed|ing) .{0,45} (?:risk|cost|pressure))\b",
+            source, re.I,
+        ))
+        source_only_modal = bool(re.search(
+            r"\b(?:could|may|might)\b.{0,70}\b(?:make|cause|lead|raise|increase)\w*\b",
+            source, re.I,
+        ))
+        assertive_claim = not bool(re.search(r"\b(?:could|may|might)\b", claim, re.I))
+        if not source_has_explicit_cause or (source_only_modal and assertive_claim):
+            return False, "causal_claim_not_stated_at_that_strength"
+    return True, "supported"
+
+
+PROMPT_EXAMPLE_HOOKS = ()
+
+
+def validate_hook(hook, title, source_text, prompt_examples=PROMPT_EXAMPLE_HOOKS):
+    """Validate hook length, jargon, source-backed names/numbers, and headline copying."""
+    value = re.sub(r"\s+", " ", str(hook or "")).strip()
+    if not value:
+        return False, "empty_hook"
+    word_count = len(value.split())
+    if word_count < 5 or word_count > 16:
+        return False, f"length_{word_count}_outside_5_16"
+    jargon = BANNED_HEADLINE_TERMS.search(value)
+    if jargon:
+        return False, "jargon:" + jargon.group(0)
+    evidence = " ".join(part for part in (str(title or ""), str(source_text or "")) if part)
+    missing_numbers = sorted(_normalized_numbers(value) - _normalized_numbers(evidence))
+    if missing_numbers:
+        return False, "unsupported_number:" + ",".join(missing_numbers)
+    missing_names = sorted(name for name in _named_hook_terms(value) if name not in evidence.casefold())
+    if missing_names:
+        return False, "unsupported_name:" + ",".join(missing_names)
+    normalized = lambda text: " ".join(re.findall(r"[a-z0-9]+", str(text or "").casefold()))
+    hook_normalized, title_normalized = normalized(value), normalized(title)
+    if hook_normalized == title_normalized or difflib.SequenceMatcher(
+        None, hook_normalized, title_normalized
+    ).ratio() >= 0.88:
+        return False, "headline_copy"
+    if any(hook_normalized == normalized(example) for example in prompt_examples):
+        return False, "prompt_example_copy"
+    facts_ok, fact_reason = validate_factual_claims(value, evidence)
+    if not facts_ok:
+        return False, fact_reason
+    return True, "accepted"
 
 
 def parse_pattern_output(raw, title, summary_validator, source_text="", source_url=""):
@@ -42,7 +147,7 @@ def parse_pattern_output(raw, title, summary_validator, source_text="", source_u
     payload = raw if isinstance(raw, dict) else None
     if payload is None and isinstance(raw, str):
         cleaned = raw.strip()
-        cleaned = re.sub(r"^\s*```(?:json)?\s*|\s*```$", "", cleaned, flags=re.I)
+        cleaned = re.sub(r"^\s*\x60{3}(?:json)?\s*|\s*\x60{3}$", "", cleaned, flags=re.I)
         try:
             decoded = json.loads(cleaned)
             payload = decoded if isinstance(decoded, dict) else None
@@ -51,33 +156,33 @@ def parse_pattern_output(raw, title, summary_validator, source_text="", source_u
     if payload is None:
         summary = summary_validator(raw, title)
         return (summary, plain_pattern_metadata()) if summary else None
+
     summary = summary_validator(payload.get("summary_60"), title)
-    if (not summary or any(line in summary.casefold() for line in GENERIC_LINES)
-            or (has_caveat_ending(summary) and not is_speculation_or_ad(title, source_text, source_url))):
+    if not summary or any(line in summary.casefold() for line in GENERIC_LINES):
         return None
+    if has_caveat_ending(summary) and not is_speculation_or_ad(title, source_text, source_url):
+        return None
+    summary_ok, _summary_reason = validate_factual_claims(summary, " ".join((title, source_text)))
+    if not summary_ok:
+        return None
+
     pattern = str(payload.get("pattern") or "").strip().casefold()
     hook = _clean_optional(payload.get("hook_headline"), 180) or ""
-    if pattern not in PATTERN_IDS:
-        return summary, plain_pattern_metadata()
-    hook_numbers = set(re.findall(r"\d[\d,]*(?:\.\d+)?", hook))
-    summary_numbers = set(re.findall(r"\d[\d,]*(?:\.\d+)?", summary))
-    directional_claim = re.search(r"\b(?:fall|fell|drop|dropped|decline|declined)\b", hook, re.I)
-    summary_has_decline = re.search(r"\b(?:fall|fell|drop|dropped|decline|declined|lower)\b", summary, re.I)
-    upward_claim = re.search(r"\b(?:jump|rise|rose|increase|increased|higher)\b", hook, re.I)
-    summary_has_increase = re.search(r"\b(?:jump|rise|rose|increase|increased|higher)\b", summary, re.I)
-    hook_valid = bool(hook) and len(hook.split()) <= 16 and not BANNED_HEADLINE_TERMS.search(hook) and not BANNED_HOOKS.search(hook) and hook_numbers.issubset(summary_numbers) and not (directional_claim and not summary_has_decline) and not (upward_claim and not summary_has_increase) and _is_clickworthy_hook(hook, title, summary) and _hook_supported_by_summary(hook, summary)
-    if pattern == "plain_update":
-        return summary, plain_pattern_metadata()
+    hook_valid, hook_reason = validate_hook(hook, title, source_text)
+    if pattern not in PATTERN_IDS or pattern == "plain_update":
+        return summary, plain_pattern_metadata("", "plain_update_pattern" if hook else "empty_hook")
     if not hook_valid:
-        return summary, plain_pattern_metadata()
+        return summary, plain_pattern_metadata("", hook_reason)
+
     sides_declared = payload.get("source_sides_present") is True
     raw_gains, raw_loses = _clean_optional(payload.get("gains")), _clean_optional(payload.get("loses"))
     gains = raw_gains if sides_declared and raw_gains and _source_supports(raw_gains, source_text) else None
     loses = raw_loses if sides_declared and raw_loses and _source_supports(raw_loses, source_text) else None
     if pattern == "gain_vs_lose" and not (gains and loses):
-        return summary, plain_pattern_metadata()
+        return summary, plain_pattern_metadata("", "unsupported_gain_or_loss")
     return summary, {
         "pattern": pattern, "hook_headline": hook,
+        "hook_rejection_reason": None,
         "what": _clean_optional(payload.get("what")),
         "why": _clean_optional(payload.get("why")),
         "gains": gains, "loses": loses,
