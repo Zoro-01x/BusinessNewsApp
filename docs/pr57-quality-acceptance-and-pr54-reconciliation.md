@@ -38,6 +38,8 @@ The original 20-row document is a manual editorial baseline built from 20 actual
 
 ### Cached REAL output — offline review
 
+The full 20-story word-count, raw-hook, exact rejection-reason and factual-evidence table is in [docs/pr57-offline-cached-output-review.md](pr57-offline-cached-output-review.md).
+
 - Source artifact: [run #31](https://github.com/Zoro-01x/BusinessNewsApp/actions/runs/52083498591), 17 actual Cloudflare `@cf/zai-org/glm-4.7-flash` responses plus 3 pre-model exclusions.
 - Word-count root cause: 12/17 were rejected solely for being under the old 55-word floor. All 17 raw summaries were 40–62 words and four sentences. Under the new 40–65 structural validator, **17/17 pass structure** without another provider call.
 - Hook gate: **8/17 accepted** by the new source-aware validator; 7 rejected with exact reasons (headline copy, empty hook, comparison scope, jargon, or causal overstatement); 2 remain unverified against the full source because the old artifact did not cache article text. EPFO, mortgage and Trump hooks pass without personal-cue rules.
