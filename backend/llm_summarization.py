@@ -224,12 +224,12 @@ def _is_quote_led_summary(text):
 
 def _sentence_count(text):
     value = re.sub(
-        r"\\b(?:U\\.S|U\\.K|E\\.U|Mr|Mrs|Dr|Inc|Ltd|e\\.g|i\\.e)\\.",
+        r"\b(?:U\.S|U\.K|E\.U|Mr|Mrs|Dr|Inc|Ltd|e\.g|i\.e)\.",
         lambda match: match.group(0).replace(".", ""),
         str(text or ""),
         flags=re.I,
     )
-    return len([part for part in re.split(r"(?<=[.!?])\\s+", value.strip()) if part.strip()])
+    return len([part for part in re.split(r"(?<=[.!?])\s+", value.strip()) if part.strip()])
 
 
 def validate_llm_summary(summary, title=""):
@@ -243,7 +243,7 @@ def validate_llm_summary(summary, title=""):
         return ""
     if _sentence_count(text) != 4:
         return ""
-    if not re.search(r"[.!?][\\"'”’)]?$", text):
+    if not re.search(r"[.!?][\"'”’)]?$", text):
         return ""
     if title:
         title_words = re.sub(r"[^a-z0-9]+", " ", title.casefold()).strip()
@@ -360,10 +360,10 @@ def _provider_user_prompt(title, article, correction):
     marker = "RETRY_ONLY:"
     if (correction or "").startswith(marker):
         return (
-            f"Title (context only; never repeat): {title}\\n\\n"
-            f"Source article (facts only):\\n{article}\\n\\n"
+            f"Title (context only; never repeat): {title}\n\n"
+            f"Source article (facts only):\n{article}\n\n"
             + correction[len(marker):].strip()
-            + "\\nReturn only the corrected JSON object."
+            + "\nReturn only the corrected JSON object."
         )
     return (
         f"Title (context only; never repeat): {title}\n\n"
@@ -820,12 +820,7 @@ class SummaryRunBudget:
                 failed_output = output if isinstance(output, str) else str(output or "")
                 failed_candidate = failed_output
                 try:
-                    failed_cleaned = re.sub(
-                        r"^\\s*\`\`\`(?:json)?\\s*|\\s*\`\`\`$",
-                        "",
-                        failed_output.strip(),
-                        flags=re.I,
-                    )
+                    failed_cleaned = re.sub(r"^\\s*```(?:json)?\\s*|```$", "", failed_output.strip(), flags=re.I)
                     failed_candidate = json.loads(failed_cleaned).get("summary_60", failed_output)
                 except (ValueError, TypeError, AttributeError):
                     pass
