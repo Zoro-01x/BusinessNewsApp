@@ -102,5 +102,39 @@ class MetadataOnlyRelevanceTests(unittest.TestCase):
         self.assertEqual(reason, "modality_downgrade_or_omission:could")
 
 
+    def test_advertorial_cannot_become_a_relevance_candidate(self):
+        sponsored = {
+            "id": 100,
+            "headline": "Sponsored: Gold lenders seek relief as prices fall",
+            "summary_60": "Gold lenders seek relief after falling prices pressure collateral.",
+            "rss_category_slug": "markets-finance",
+            "rss_subcategory_slug": "banking",
+            "published_at": "2026-12-26T10:00:00Z",
+        }
+        earlier = {
+            "id": 101,
+            "headline": "Gold prices fall, raising collateral risks",
+            "summary_60": "Gold prices fell sharply and raised collateral risk for lenders.",
+            "rss_category_slug": "markets-finance",
+            "rss_subcategory_slug": "banking",
+            "published_at": "2026-12-25T10:00:00Z",
+        }
+        self.assertIsNone(score_relevant_link(sponsored, earlier))
+
+    def test_modality_is_checked_per_matching_sentence(self):
+        source = (
+            "Higher nominal GDP growth could boost tax collections. "
+            "The report separately discusses state spending."
+        )
+        claim = (
+            "Higher nominal GDP growth will boost tax collections. "
+            "The report separately discusses state spending."
+        )
+        ok, reason = validate_factual_claims(claim, source)
+        self.assertFalse(ok)
+        self.assertEqual(reason, "modality_downgrade_or_omission:could")
+
+
+
 if __name__ == "__main__":
     unittest.main()
