@@ -81,6 +81,19 @@ def validate_factual_claims(text, source_text):
         if not comparison.search(source):
             return False, "unsupported_comparison"
 
+    metric_patterns = (
+        ("deposits", r"\\bdeposits?\\s+(?:contracted|fell|rose|increased|grew|declined)\\s+by\\s+(?:[$₹€£]\\s*)?(\\d[\\d,]*(?:\\.\\d+)?)"),
+        ("credit", r"\\bcredit\\s+(?:expanded|grew|rose|fell|declined|slowed)\\s+(?:by\\s+)?(?:[$₹€£]\\s*)?(\\d[\\d,]*(?:\\.\\d+)?)"),
+    )
+    for metric, pattern in metric_patterns:
+        claim_match = re.search(pattern, claim, re.I)
+        source_match = re.search(pattern, source, re.I)
+        if claim_match and source_match:
+            claim_number = claim_match.group(1).replace(",", "")
+            source_number = source_match.group(1).replace(",", "")
+            if claim_number != source_number:
+                return False, f"contradicted_number:{metric}:{claim_number}!={source_number}"
+
     source_numbers = _normalized_numbers(source)
     missing_numbers = sorted(_normalized_numbers(claim) - source_numbers)
     if missing_numbers:
