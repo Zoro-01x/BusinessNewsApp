@@ -59,8 +59,14 @@ def _named_hook_terms(value):
 
 def _modality_preservation_reason(claim, source):
     """Do not turn a conditional/possible source proposition into an assertion."""
-    claim_text = str(claim or "").casefold()
-    claim_terms = set(re.findall(r"[a-z]{4,}", claim_text))
+    claim_sentences = [
+        part.strip() for part in re.split(r"(?<=[.!?])\s+", str(claim or ""))
+        if part.strip()
+    ]
+    source_sentences = [
+        part.strip() for part in re.split(r"(?<=[.!?])\s+", str(source or ""))
+        if part.strip()
+    ]
     source_modal_patterns = (
         ("could", re.compile(r"\bcould\b", re.I), re.compile(r"\bcould\b", re.I)),
         ("may", re.compile(r"\bmay\b", re.I), re.compile(r"\bmay\b", re.I)),
@@ -68,15 +74,21 @@ def _modality_preservation_reason(claim, source):
         ("possibility", re.compile(r"\b(?:possible|possibility|potential(?:ly)?)\b", re.I),
          re.compile(r"\b(?:could|may|might|possible|possibility|potential(?:ly)?)\b", re.I)),
     )
-    for sentence in re.split(r"(?<=[.!?])\s+", str(source or "")):
-        sentence_terms = set(re.findall(r"[a-z]{4,}", sentence.casefold()))
-        shared = claim_terms & sentence_terms
-        if len(shared) < 2:
-            continue
+    for source_sentence in source_sentences:
+        source_terms = set(re.findall(r"[a-z]{4,}", source_sentence.casefold()))
         for label, source_pattern, claim_pattern in source_modal_patterns:
-            if source_pattern.search(sentence) and not claim_pattern.search(claim_text):
-                return f"modality_downgrade_or_omission:{label}"
+            if not source_pattern.search(source_sentence):
+                continue
+            matching_claims = []
+            for claim_sentence in claim_sentences:
+                claim_terms = set(re.findall(r"[a-z]{4,}", claim_sentence.casefold()))
+                if len(source_terms & claim_terms) >= 2:
+                    matching_claims.append(claim_sentence)
+            for matching_claim in matching_claims:
+                if not claim_pattern.search(matching_claim):
+                    return f"modality_downgrade_or_omission:{label}"
     return None
+
 
 
 def validate_factual_claims(text, source_text):
