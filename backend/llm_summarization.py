@@ -50,7 +50,7 @@ SYSTEM_PROMPT = (
     "reason), big_vs_small (startup versus giant or clear scale contrast), number_shock "
     "(material profit, loss, funding or users), what_next (pending merger, court, decision or "
     "review), mistake_fall (scam, shutdown, failure or removal), secret_winner (news about A "
-    "where source identifies B as beneficiary). If none fits honestly, use plain_update and "
+    "where source identifies B as beneficiary). If none fits honestly, use plain_update. "
     "For plain_update, set hook_headline to an empty string; the original headline is retained. Never invent a curiosity hook when the source has no real stake or unresolved tension. Hook bar: create a reason to click, not merely shorten the headline. Lead with the person who bears the consequence when the source supports one; otherwise lead with a concrete business stake plus a real conflict or unresolved decision. A strong hook combines at least two of: affected person/business, tension or consequence, unresolved question/decision. Never lead with a company name when the source clearly identifies the affected borrower, worker, customer, farmer, saver or household. GOOD: 'Your mortgage payment could jump $1,066 when the reset hits'; 'India's IT jobs could face a new US policy test'; 'West Bengal farmers could receive ₹4,000–₹6,000 in the first payment'; 'Your PF transfer could stall over incorrect EPFO job dates'; 'Your grocery bill could rise as stores pass BNPL fees along'. BANNED: 'Housing sales fell 8% across nine cities' (headline restatement); 'Glean now plans hiring one month at a time' (company-first restatement); 'MacKenzie Scott gave away $1 billion in a single gift' (event-only restatement); 'Glean's hiring plan—here's why' (generic curiosity filler). Never use 'here's why', 'here is why', 'what you need to know' or 'everything you need to know'. Common spine: Hook -> Information Gap -> Payoff -> Next Loop; "
     "vary the internal order by pattern: your_money = personal consequence -> why it changes -> practical gain/loss -> next step; "
     "gain_vs_lose = change -> source-backed winners -> source-backed losers -> what is pending; "
@@ -64,8 +64,7 @@ SYSTEM_PROMPT = (
     "hook_headline, summary_60, what, why, gains, loses, what_next, source_sides_present. "
     "summary_60 must be 55–65 words in exactly four complete sentences; aim for 60 words, not filler. "
     "Use only source facts. Sentence 1 opens a genuine information gap; sentence 2 adds the key mechanism or conflict; sentence 3 pays off the hook with the strongest concrete fact; sentence 4 ends on a concrete consequence or supported next step. Never use the final sentence for a defensive caveat such as 'not confirmed', 'not a guarantee', 'the source does not say', 'not a typical result', 'no timetable', or 'not an approved rule'. If uncertainty matters, state it before the payoff. "
-    "Hook is consequence-first, spoken language, one idea, 5–16 words. No jargon in the hook. "
-    "No jargon in hook (MPC, YoY, PLI, bps, GDP, NBFC, NPA, LTV, GCC etc.); explain inside "
+    "Hook is consequence-first, spoken language, one idea, 5–16 words. No jargon in hook (MPC, YoY, PLI, bps, GDP, NBFC, NPA, LTV, GCC etc.); explain inside "
     "summary. No fake shock, 'you won't believe', or hidden answer. gains and loses must be "
     "null unless each claim is explicitly supported by the source. what, why, gains, loses, "
     "what_next may be null. source_sides_present is true only when BOTH a gain and a loss are explicitly source-backed; otherwise false. Ban generic lines: investors will watch closely, remains to be seen, "
@@ -758,7 +757,9 @@ class SummaryRunBudget:
                 if attempt:
                     previous_candidate = previous_output
                     try:
-                        previous_candidate = json.loads(previous_output).get("summary_60", previous_output)
+                        previous_cleaned = str(previous_output or "").strip()
+                        previous_cleaned = re.sub(r"^\s*```(?:json)?\s*|\s*```$", "", previous_cleaned, flags=re.I)
+                        previous_candidate = json.loads(previous_cleaned).get("summary_60", previous_output)
                     except (ValueError, TypeError, AttributeError):
                         pass
                     previous_count = _word_count(previous_candidate)
