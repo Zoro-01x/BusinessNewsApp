@@ -73,6 +73,9 @@ def main():
                 result["actual_pattern"] = ""
                 result["actual_hook"] = ""
                 result["actual_summary"] = ""
+                result["app_pattern"] = ""
+                result["app_hook"] = ""
+                result["validation_status"] = "excluded_before_pattern"
                 results.append(result)
                 print(json.dumps({"id": result["id"], "status": result["status"],
                                   "feed_exclusion_reason": result["feed_exclusion_reason"]}, ensure_ascii=False))
@@ -85,6 +88,9 @@ def main():
                 result["actual_pattern"] = ""
                 result["actual_hook"] = ""
                 result["actual_summary"] = ""
+                result["app_pattern"] = ""
+                result["app_hook"] = ""
+                result["validation_status"] = "source_unavailable_or_too_short"
             else:
                 if index:
                     time.sleep(6)
@@ -107,7 +113,20 @@ def main():
                 result["actual_hook"] = raw_payload.get("hook_headline", metadata.get("hook_headline", ""))
                 result["actual_summary"] = raw_payload.get("summary_60") or raw_payload.get("summary") or ""
                 result["actual_raw_response"] = raw_output if actual_model_output else ""
-                result["validation_status"] = "accepted_by_app" if budget.llm_ok > 0 else ("rejected_by_app_validator" if actual_model_output else "no_model_response")
+                accepted = budget.llm_ok > 0
+                result["validation_status"] = "accepted_by_app" if accepted else ("rejected_by_app_validator" if actual_model_output else "no_model_response")
+                result["app_pattern"] = metadata.get("pattern", "") if accepted else ""
+                result["app_hook"] = metadata.get("hook_headline", "") if accepted else ""
+                result["actual_summary_words"] = len(result["actual_summary"].split())
+                sentence_text = re.sub(
+                    r"\b(?:U\.S|U\.K|E\.U|Mr|Mrs|Dr|Inc|Ltd|e\.g|i\.e)\.",
+                    lambda match: match.group(0).replace(".", ""),
+                    result["actual_summary"],
+                    flags=re.I,
+                )
+                result["actual_summary_sentences"] = len([
+                    part for part in re.split(r"(?<=[.!?])\s+", sentence_text.strip()) if part.strip()
+                ])
                 result["model"] = budget.last_raw_model or metadata.get("model_name", "")
                 result["provider"] = provider_used or "unknown"
                 result["status"] = "model_output" if actual_model_output else "provider_fallback_or_error"
@@ -137,26 +156,39 @@ def main():
     def md(value):
         return str(value or "").replace("|", "\\|").replace("\n", " ").strip()
     table = [
-        "# PR #57 live LLM comparison — actual model outputs only",
+        "# PR #57 live LLM comparison — REAL provider outputs",
         "",
-        "Manual columns are the editorial baseline. Actual columns are populated only when a configured provider returned a model response; extractive fallback is never copied into actual fields.",
+        "REAL: rows below contain raw responses from the configured live provider chain. No manual rewrite, fixture, or extractive fallback is inserted. Excluded rows were not sent to the pattern model. App pattern/hook columns show only what the application accepted.",
         "",
-        "| ID | Original headline | Feed decision | Manual pattern | Manual hook | Manual summary | Actual pattern | Actual hook | Actual summary | Validation / provider |",
-        "|---:|---|---|---|---|---|---|---|---|---|",
+        "| ID | Original headline | Feed decision | Provider / model | Raw pattern | Raw hook | Raw summary | App pattern | App hook | Words / sentences | Validation |",
+        "|---:|---|---|---|---|---|---|---|---|---:|---|",
     ]
     for item in results:
         decision = "Eligible" if item["feed_eligibility"] else "Excluded: " + str(item["feed_exclusion_reason"])
+        provider_model = str(item.get("provider") or "") + " / " + str(item.get("model") or "")
+        word_sentence = (
+            str(item.get("actual_summary_words", 0)) + " / " + str(item.get("actual_summary_sentences", 0))
+            if item.get("actual_summary") else ""
+        )
         table.append("| " + " | ".join(md(v) for v in (
-            item["id"], item.get("title"), decision, item.get("manual_pattern"), item.get("manual_hook"),
-            item.get("manual_summary"), item.get("actual_pattern"), item.get("actual_hook"),
-            item.get("actual_summary"), item.get("validation_status", item.get("status")) + " / " + str(item.get("provider") or ""),
+            item["id"], item.get("title"), decision, provider_model,
+            item.get("actual_pattern"), item.get("actual_hook"), item.get("actual_summary"),
+            item.get("app_pattern"), item.get("app_hook"), word_sentence,
+            item.get("validation_status", item.get("status")),
         )) + " |")
     OUT.with_suffix(".md").write_text("\n".join(table) + "\n", encoding="utf-8")
-    successes = sum(item["status"] == "model_output" for item in results)
+    raw_outputs = sum(item["status"] == "model_output" for item in results)
+    accepted = sum(item.get("validation_status") == "accepted_by_app" for item in results)
+    rejected = sum(item.get("validation_status") == "rejected_by_app_validator" for item in results)
+    hooks_accepted = sum(bool(item.get("app_hook")) for item in results)
     excluded = sum(item["status"] == "excluded_before_pattern" for item in results)
     expected = sum(1 for item in results if item["feed_eligibility"])
-    print(f"RESULT: {successes}/{expected} eligible stories produced actual model output; {excluded}/20 excluded before pattern; report={OUT} and {OUT.with_suffix('.md')}")
-    return 0 if successes == expected and excluded == 20 - expected else 1
+    print(
+        f"RESULT: raw={raw_outputs}/{expected}; accepted={accepted}/{expected}; "
+        f"rejected={rejected}; app_hooks={hooks_accepted}; excluded={excluded}/20; "
+        f"report={OUT} and {OUT.with_suffix('.md')}"
+    )
+    return 0 if accepted == expected and excluded == 20 - expected else 1
 
 
 if __name__ == "__main__":
