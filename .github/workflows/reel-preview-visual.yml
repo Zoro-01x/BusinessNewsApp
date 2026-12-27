@@ -1,13 +1,7 @@
 name: PR57 preview screenshots and story-chain coverage
 
 on:
-  push:
-    branches:
-      - feat/reel-psychology-story-chain
-    paths:
-      - 'backend/**'
-      - 'frontend/**'
-      - 'scripts/capture_reel_preview.mjs'
+  workflow_dispatch:
 
 permissions:
   contents: read
