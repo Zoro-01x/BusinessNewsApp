@@ -141,8 +141,9 @@ def validate_factual_claims(text, source_text):
     if strong_cause.search(claim):
         source_has_explicit_cause = bool(re.search(
             r"\b(?:because|due to|driven by|prompted by|caused by|as a result|"
-            r"led to|resulted in|triggered by|force(?:s|d)? .{0,45} to|"
-            r"driv(?:e|es|en|ing) .{0,45} to|push(?:es|ed|ing)? .{0,45} "
+            r"led to|resulted in|triggered by|arising from|means? .{0,45}|"
+            r"force(?:s|d)? .{0,45} to|driv(?:e|es|en|ing) .{0,45} to|"
+            r"push(?:es|ed|ing)? .{0,45} "
             r"(?:toward|to|up|higher)|rais(?:es|ed|ing) .{0,45} (?:risk|cost|pressure)|"
             r"stem(?:s|med) from|attributed to|resulted from)\b",
             source, re.I,

@@ -321,6 +321,22 @@ class ReelPatternTests(unittest.TestCase):
         self.assertFalse(ok)
         self.assertEqual(reason, "assertive_forecast_exceeds_source_modality")
 
+    def test_factual_guard_accepts_source_stated_mean_relationship(self):
+        from reel_patterns import validate_factual_claims
+        ok, reason = validate_factual_claims(
+            "A smaller workforce may cause the unemployment rate to understate job market weakness.",
+            "A smaller workforce means the unemployment rate is likely understating weakness.",
+        )
+        self.assertTrue(ok, reason)
+
+    def test_factual_guard_accepts_source_stated_arising_from_relationship(self):
+        from reel_patterns import validate_factual_claims
+        ok, reason = validate_factual_claims(
+            "Gold-loan lenders sought relief due to pressure arising from falling gold prices.",
+            "Gold-loan lenders sought relief amid stress arising from a sharp correction in gold prices.",
+        )
+        self.assertTrue(ok, reason)
+
     def test_factual_guard_accepts_source_stated_drive_relationship(self):
         from reel_patterns import validate_factual_claims
         sentence = "Tight liquidity and rising funding costs drive lenders to seek long-term resources."
