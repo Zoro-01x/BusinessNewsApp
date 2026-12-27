@@ -469,16 +469,28 @@ def score_relevant_link(current, candidate):
         " Shared numeric references in headline/summary: " + ", ".join(shared_numbers[:4]) + "."
         if shared_numbers else ""
     )
+    current_category = _text(current, "rss_category_slug")
+    candidate_category = _text(candidate, "rss_category_slug")
+    current_subcategory = _text(current, "rss_subcategory_slug")
+    candidate_subcategory = _text(candidate, "rss_subcategory_slug")
+    same_category = bool(current_category and current_category == candidate_category)
+    same_subcategory = bool(current_subcategory and current_subcategory == candidate_subcategory)
+    taxonomy_note = (
+        f" Both stories are classified as {current_category}/{current_subcategory}; taxonomy corroborates the link but does not establish it."
+        if same_category and same_subcategory else ""
+    )
     return {
         "direction": direction_label,
         "link_type": "evidence_chain",
         "score": 0.88 if shared_numbers else 0.85,
-        "evidence": rationale + numeric_note,
+        "evidence": rationale + numeric_note + taxonomy_note,
         "evidence_terms": [selected] + shared_numbers[:4],
         "shared_entity": selected,
         "shared_numbers": shared_numbers,
+        "same_category": same_category,
+        "same_subcategory": same_subcategory,
         "chronology": f"{earlier_date} → {later_date}",
-        "curiosity_reason": rationale + numeric_note + " " + explanation,
+        "curiosity_reason": rationale + numeric_note + taxonomy_note + " " + explanation,
     }
 
 
