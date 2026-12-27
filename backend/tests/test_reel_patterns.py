@@ -194,6 +194,21 @@ class ReelPatternTests(unittest.TestCase):
         self.assertEqual(metadata["pattern"], "your_money")
         self.assertEqual(metadata["hook_headline"], payload["hook_headline"])
 
+    def test_hook_must_be_grounded_in_its_own_summary(self):
+        payload = {
+            "pattern": "number_shock",
+            "hook_headline": "Your grocery bill could rise as stores pass BNPL fees along",
+            "summary_60": VALID_PAYOFF_60,
+            "source_sides_present": False,
+        }
+        summary, metadata = parse_pattern_output(
+            payload, "MacKenzie Scott gives $1 billion to food banks", validate_summary,
+            source_text="MacKenzie Scott donated $1 billion to food banks.",
+        )
+        self.assertEqual(summary, VALID_PAYOFF_60)
+        self.assertEqual(metadata["pattern"], "plain_update")
+        self.assertEqual(metadata["hook_headline"], "")
+
     def test_hook_requires_more_than_a_shortened_headline(self):
         self.assertFalse(_is_clickworthy_hook(
             "MacKenzie Scott gave away $1 billion in a single gift",
