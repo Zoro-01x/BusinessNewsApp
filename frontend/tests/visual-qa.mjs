@@ -1,0 +1,167 @@
+import { createServer } from "node:http";
+import { readFile, stat } from "node:fs/promises";
+import { resolve, extname, sep } from "node:path";
+import { chromium } from "playwright";
+import { mkdir, writeFile } from "node:fs/promises";
+
+const root = resolve("frontend");
+const apiBase = process.env.WORDDS_API_BASE || "https://business-news-app.vercel.app";
+const port = Number(process.env.VISUAL_QA_PORT || 4173);
+const failures = [];
+const results = { apiBase, viewports: [], screenshots: [], detailMeasurements: [], serviceWorkers: [], consoleErrors: [], failedApiResponses: [], brokenImages: [] };
+
+const mime = {
+  ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
+  ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json", ".json": "application/json"
+};
+
+const server = createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url || "/", "http://127.0.0.1:" + port);
+    if (/^\/(stories(?:\/[^/]*)?|categories|sources)$/.test(url.pathname)) {
+      const upstream = await fetch(new URL(req.url, apiBase), { headers: { Accept: "application/json" } });
+      const headers = { "Content-Type": upstream.headers.get("content-type") || "application/json", "Cache-Control": "no-store" };
+      const snapshot = upstream.headers.get("x-feed-snapshot-max-id");
+      if (snapshot) headers["X-Feed-Snapshot-Max-Id"] = snapshot;
+      res.writeHead(upstream.status, headers);
+      res.end(Buffer.from(await upstream.arrayBuffer()));
+      return;
+    }
+    let relative = url.pathname === "/app" || url.pathname === "/" ? "index.html" : url.pathname === "/sw.js" ? "sw.js" : url.pathname.startsWith("/assets/") ? url.pathname.slice("/assets/".length) : url.pathname.slice(1);
+    const file = resolve(root, relative);
+    if (file !== root && !file.startsWith(root + sep)) { res.writeHead(403); res.end("forbidden"); return; }
+    const info = await stat(file);
+    if (!info.isFile()) { res.writeHead(404); res.end("not found"); return; }
+    const headers = { "Content-Type": mime[extname(file)] || "application/octet-stream" };
+    if (url.pathname === "/sw.js") headers["Service-Worker-Allowed"] = "/";
+    res.writeHead(200, headers);
+    res.end(await readFile(file));
+  } catch (error) {
+    res.writeHead(502, { "Content-Type": "text/plain" });
+    res.end(String(error));
+  }
+});
+
+await mkdir("artifacts/wordds-visual-qa", { recursive: true });
+await new Promise((resolveListen) => server.listen(port, "127.0.0.1", resolveListen));
+
+let browser;
+try {
+  // Confirm the production API is reachable before launching browser cases.
+  const probe = await fetch(apiBase + "/stories?limit=2&offset=0", { headers: { Accept: "application/json" } });
+  if (!probe.ok) throw new Error("Production stories API returned HTTP " + probe.status);
+  const probeRows = await probe.json();
+  if (!Array.isArray(probeRows) || probeRows.length === 0) throw new Error("Production stories API returned no stories");
+  results.productionProbe = { status: probe.status, stories: probeRows.length, firstStoryId: probeRows[0].id };
+
+  browser = await chromium.launch({ headless: true, args: ["--no-sandbox"] });
+  const viewports = [
+    { name: "390x844", width: 390, height: 844, mobile: true },
+    { name: "360x640", width: 360, height: 640, mobile: true },
+    { name: "1200x800", width: 1200, height: 800, mobile: false }
+  ];
+
+  for (const viewport of viewports) {
+    const context = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height }, deviceScaleFactor: 1, isMobile: viewport.mobile, hasTouch: viewport.mobile });
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    const page = await context.newPage();
+    page.on("console", (msg) => { if (msg.type() === "error") results.consoleErrors.push({ viewport: viewport.name, message: msg.text() }); });
+    page.on("pageerror", (error) => results.consoleErrors.push({ viewport: viewport.name, message: error.message }));
+    page.on("response", (response) => {
+      const path = new URL(response.url()).pathname;
+      if (/^\/(stories|categories|sources)/.test(path) && response.status() >= 400) results.failedApiResponses.push({ viewport: viewport.name, url: response.url(), status: response.status() });
+    });
+
+    await page.goto("http://127.0.0.1:" + port + "/app", { waitUntil: "networkidle", timeout: 60000 });
+    await page.locator(".story-row").first().waitFor({ state: "visible", timeout: 30000 });
+    const firstStory = await page.locator(".story-row").first().locator(".story-title").innerText();
+    const searchTerm = firstStory.split(/\s+/).map((x) => x.replace(/[^\p{L}\p{N}]/gu, "")).find((x) => x.length >= 3);
+    if (!searchTerm) throw new Error("Could not derive a whole-word search term from the first real story");
+    results.viewports.push({ name: viewport.name, firstStory });
+
+    // Feed screenshot.
+    const feedPath = "artifacts/wordds-visual-qa/feed-" + viewport.name + ".png";
+    await page.screenshot({ path: feedPath });
+    results.screenshots.push(feedPath);
+
+    // Create a project and capture the list.
+    const navProjects = viewport.mobile ? page.locator(".bottom-nav [data-action=projects]") : page.locator(".desktop-nav [data-action=projects]");
+    await navProjects.click();
+    await page.locator("#createProject input[name=title]").fill("Visual QA " + viewport.name);
+    await page.locator("#createProject button").click();
+    await page.locator(".project-row").first().waitFor({ state: "visible" });
+    const projectsPath = "artifacts/wordds-visual-qa/projects-" + viewport.name + ".png";
+    await page.screenshot({ path: projectsPath });
+    results.screenshots.push(projectsPath);
+
+    // Open a real story and capture its detail. The complete summary must fit in the initial viewport on mobile.
+    const navFeed = viewport.mobile ? page.locator(".bottom-nav [data-action=feed]") : page.locator(".desktop-nav [data-action=feed]");
+    await navFeed.click();
+    await page.locator(".story-row").first().click();
+    await page.locator(".detail-summary").waitFor({ state: "visible" });
+    const measurement = await page.locator(".detail-summary").evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return { text: el.innerText, top: r.top, bottom: r.bottom, height: r.height, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight, scrollY: window.scrollY, viewportHeight: window.innerHeight };
+    });
+    const summaryVisible = measurement.top >= 0 && measurement.bottom <= viewport.height && measurement.scrollHeight <= measurement.clientHeight && measurement.scrollY === 0;
+    results.detailMeasurements.push({ viewport: viewport.name, ...measurement, summaryVisible });
+    if (viewport.mobile && !summaryVisible) failures.push("Detail summary not fully visible without scrolling at " + viewport.name);
+    const detailPath = "artifacts/wordds-visual-qa/detail-" + viewport.name + ".png";
+    await page.screenshot({ path: detailPath });
+    results.screenshots.push(detailPath);
+
+    // Add the story to the created project.
+    await page.locator("[data-action=add-to-project]").click();
+    await page.locator("[data-action=add-existing]").first().click();
+    await page.locator("[data-action=back]").click();
+    await navProjects.click();
+    await page.locator(".project-row").first().click();
+    await page.locator("#noteForm input[name=note]").fill("Visual QA note");
+    await page.locator("#noteForm button").click();
+    await page.locator(".note-row").first().waitFor({ state: "visible" });
+
+    // Add a second existing feed story through the project picker.
+    await page.locator("[data-action=add-news]").click();
+    await page.locator("[data-action=add-news-story]").nth(1).click();
+    await page.locator(".sheet-backdrop").click({ position: { x: 8, y: 8 } });
+    await page.locator("[data-action=copy-prompt]").click();
+    const copiedText = await page.locator("[data-action=copy-prompt]").innerText();
+    if (!copiedText.includes("Copied, paste in any AI")) failures.push("Copy prompt confirmation missing at " + viewport.name);
+    const projectPath = "artifacts/wordds-visual-qa/project-" + viewport.name + ".png";
+    await page.screenshot({ path: projectPath });
+    results.screenshots.push(projectPath);
+
+    // Search for a complete word from a real headline.
+    const navSearch = viewport.mobile ? page.locator(".bottom-nav [data-action=search]") : page.locator(".desktop-nav [data-action=search]");
+    await navSearch.click();
+    await page.locator("#searchInput").fill(searchTerm);
+    await page.locator(".story-row").first().waitFor({ state: "visible", timeout: 60000 });
+    const resultsPath = "artifacts/wordds-visual-qa/search-" + viewport.name + ".png";
+    await page.screenshot({ path: resultsPath });
+    results.screenshots.push(resultsPath);
+
+    // Check visible images and service-worker activation.
+    const broken = await page.locator("img:not([hidden])").evaluateAll((imgs) => imgs.filter((img) => img.complete && img.naturalWidth === 0).map((img) => img.src));
+    results.brokenImages.push(...broken.map((src) => ({ viewport: viewport.name, src })));
+    const sw = await page.evaluate(async () => {
+      const reg = await navigator.serviceWorker.getRegistration("/");
+      return { registered: !!reg, active: !!reg?.active, scope: reg?.scope || null, cacheNames: await caches.keys() };
+    });
+    results.serviceWorkers.push({ viewport: viewport.name, ...sw });
+    if (!sw.registered || !sw.active || !sw.cacheNames.some((x) => x === "wordds-shell-v20")) failures.push("Service worker v20 not active at " + viewport.name);
+    if (results.consoleErrors.some((x) => x.viewport === viewport.name)) failures.push("Browser console errors at " + viewport.name);
+    if (results.failedApiResponses.some((x) => x.viewport === viewport.name)) failures.push("API request failure at " + viewport.name);
+    if (results.brokenImages.some((x) => x.viewport === viewport.name)) failures.push("Broken visible image at " + viewport.name);
+    await context.close();
+  }
+} catch (error) {
+  failures.push(error.stack || String(error));
+} finally {
+  if (browser) await browser.close();
+  await new Promise((resolveClose) => server.close(resolveClose));
+  results.failures = failures;
+  await writeFile("artifacts/wordds-visual-qa/results.json", JSON.stringify(results, null, 2));
+  console.log(JSON.stringify(results, null, 2));
+  if (failures.length) process.exitCode = 1;
+}
