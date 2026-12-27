@@ -1,13 +1,7 @@
 name: PR57 controlled live LLM quality test
 
 on:
-  push:
-    branches:
-      - feat/reel-psychology-story-chain
-    paths:
-      - 'backend/**'
-      - 'scripts/reel_quality_live_test.py'
-      - 'docs/reel-pattern-validation.md'
+  workflow_dispatch:
 
 permissions:
   contents: read
