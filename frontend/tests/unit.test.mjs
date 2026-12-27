@@ -1615,7 +1615,7 @@ ok("filter semantics are no-ticks-all, multi-select-only, source/date and live c
   assert.match(app, /state\.categoryTicks\.clear\(\)/);
   assert.match(app, /filterSource/);
   assert.match(app, /filterRange/);
-  assert.match(app, /Show '\+rows\.length\+' stories/);
+  assert.match(app, /Show "\+rows\.length\+" stories/);
 });
 
 ok("project storage migrates legacy data without deleting backup keys", () => {
