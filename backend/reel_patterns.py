@@ -96,35 +96,35 @@ def _is_clickworthy_hook(hook, title, summary):
     overlap = len(hook_words & title_words) / max(1, len(hook_words))
 
     personal_cue = re.search(
-        r"\\b(?:your|you|borrowers?|customers?|workers?|employees?|households?|farmers?|"
+        r"\b(?:your|you|borrowers?|customers?|workers?|employees?|households?|farmers?|"
         r"taxpayers?|savers?|buyers?|users?|founders?|retirees?|investors?|lenders?|"
-        r"banks?|homeowners?|job seekers?|small businesses|business owners?|tech workers?)\\b",
+        r"banks?|homeowners?|job seekers?|small businesses|business owners?|tech workers?)\b",
         hook, re.I,
     )
     tension = re.search(
-        r"\\b(?:jump|rise|rose|fall|fell|drop|dropped|decline|declined|squeeze|pressure|"
+        r"\b(?:jump|rise|rose|fall|fell|drop|dropped|decline|declined|squeeze|pressure|"
         r"risk|stall|lose|loses|cost|pay|cut|freeze|ban|block|delay|tighten|force|"
-        r"versus|vs\\.?|while|but|despite|miss|shortage|surge|slump|rebound|faces?)\\b",
+        r"versus|vs\.?|while|but|despite|miss|shortage|surge|slump|rebound|faces?)\b",
         hook, re.I,
     )
     open_loop = re.search(
-        r"\\b(?:could|may|might|if|unless|whether|when|before|after|pending|next|"
-        r"decision|review|awaits?|still|yet|set to|what happens|how much|who pays|who wins)\\b",
+        r"\b(?:could|may|might|if|unless|whether|when|before|after|pending|next|"
+        r"decision|review|awaits?|still|yet|set to|what happens|how much|who pays|who wins)\b",
         hook, re.I,
     )
     if sum(bool(signal) for signal in (personal_cue, tension, open_loop)) < 2:
         return False
 
     personal_stakes = re.search(
-        r"\\b(?:borrowers?|customers?|workers?|employees?|households?|farmers?|"
+        r"\b(?:borrowers?|customers?|workers?|employees?|households?|farmers?|"
         r"taxpayers?|savers?|buyers?|users?|founders?|retirees?|investors?|lenders?|"
-        r"homeowners?|job seekers?|business owners?|tech workers?)\\b",
+        r"homeowners?|job seekers?|business owners?|tech workers?)\b",
         summary, re.I,
     )
     hook_leads_with_person = re.match(
         r"(?i)^(?:your|you|borrowers?|customers?|workers?|employees?|households?|"
         r"farmers?|taxpayers?|savers?|buyers?|users?|founders?|retirees?|investors?|"
-        r"lenders?|homeowners?|job seekers?|business owners?|tech workers?)\\b",
+        r"lenders?|homeowners?|job seekers?|business owners?|tech workers?)\b",
         hook.strip(),
     )
     first_title = (normalized_title.split() or [""])[0]
