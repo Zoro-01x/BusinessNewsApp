@@ -332,10 +332,9 @@ _ENTITY_STOP = {
     "india", "indian", "world", "business", "economy", "market", "markets",
     "bank", "banks", "lender", "lenders", "company", "companies", "sector",
     "industry", "government", "centre", "state", "states", "people", "users",
-    "consumers", "investors", "customers", "borrowers", "gold", "silver",
-    "oil", "crude", "housing", "home", "loans", "loan", "prices", "price",
+    "consumers", "investors", "customers", "borrowers", "housing", "home", "loans", "loan", "prices", "price",
     "rate", "rates", "credit", "deposits", "jobs", "hiring", "tax", "taxes",
-    "rbi", "us", "uk", "ai", "the", "this", "that", "after", "before",
+    "us", "uk", "ai", "the", "this", "that", "after", "before",
 }
 _ENTITY_STOP.update(STOPWORDS)
 
@@ -362,7 +361,7 @@ def _metadata_text(story):
 
 
 def _named_entities(story):
-    """Extract conservative proper-name phrases plus explicit tags/impact tags."""
+    """Extract conservative proper-name phrases from headline and summary only."""
     text = " ".join((_text(story, "headline"), _text(story, "summary_60")))
     found = set()
     for match in re.findall(
