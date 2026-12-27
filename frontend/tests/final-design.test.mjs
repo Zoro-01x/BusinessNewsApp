@@ -10,7 +10,7 @@ test("search matches complete words, not prefixes or substrings",()=>{
  assert.equal(wholeWordMatch("bankruptcy filing","bank"),false);
 });
 test("search scans headline, summary and source",()=>{
- const rows=[{headline:"RBI holds rates",summary_60:"Banks increase deposits",source_name:"Wire"},{headline:"RBI update",summary_60:"banking",source_name:"Desk"}];
+ const rows=[{headline:"RBI holds rates",summary_60:"Bank increase deposits",source_name:"Wire"},{headline:"RBI update",summary_60:"banking",source_name:"Desk"}];
  assert.equal(searchStories(rows,"bank").length,1);
 });
 test("legacy migration includes saved and note-only stories, preserves note text and timestamps, and is idempotent",()=>{
