@@ -8,7 +8,7 @@ const root = resolve("frontend");
 const apiBase = process.env.WORDDS_API_BASE || "https://business-news-app.vercel.app";
 const port = Number(process.env.VISUAL_QA_PORT || 4173);
 const failures = [];
-const results = { apiBase, viewports: [], screenshots: [], detailMeasurements: [], serviceWorkers: [], consoleErrors: [], failedApiResponses: [], brokenImages: [] };
+const results = { apiBase, viewports: [], screenshots: [], detailMeasurements: [], serviceWorkers: [], consoleErrors: [], failedApiResponses: [], brokenImages: [], navDiagnostics: [] };
 
 const mime = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
@@ -87,6 +87,14 @@ try {
 
     // Create a project and capture the list.
     const navProjects = viewport.mobile ? page.locator(".bottom-nav [data-action=projects]") : page.locator(".desktop-nav [data-action=projects]");
+    if (viewport.mobile) results.navDiagnostics.push(await page.evaluate(() => {
+      const nav = document.querySelector(".bottom-nav");
+      const button = nav?.querySelector("[data-action=projects]");
+      const rect = button?.getBoundingClientRect();
+      const hit = rect ? document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2) : null;
+      const style = nav ? getComputedStyle(nav) : null;
+      return { viewport: { width: innerWidth, height: innerHeight }, navHidden: nav?.hidden, position: style?.position, zIndex: style?.zIndex, display: style?.display, rect: rect ? { x: rect.x, y: rect.y, width: rect.width, height: rect.height } : null, hitTag: hit?.tagName, hitClass: hit?.className, hitNav: !!hit?.closest(".bottom-nav") };
+    }));
     await navProjects.click();
     await page.locator("#createProject input[name=title]").fill("Visual QA " + viewport.name);
     await page.locator("#createProject button").click();
