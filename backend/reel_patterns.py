@@ -365,31 +365,27 @@ _DOWNSTREAM_SIGNALS = {
 
 
 def _relationship_evidence(current, candidate, shared_entity):
-    """Return a human-auditable relation, not a bag-of-keywords similarity score."""
-    current_text = _metadata_text(current)
-    candidate_text = _metadata_text(candidate)
-    current_tokens = _tokens(current_text)
-    candidate_tokens = _tokens(candidate_text)
-    current_signals = sorted(current_tokens & _UPSTREAM_SIGNALS)
-    candidate_signals = sorted(candidate_tokens & _DOWNSTREAM_SIGNALS)
-    reverse_current = sorted(current_tokens & _DOWNSTREAM_SIGNALS)
-    reverse_candidate = sorted(candidate_tokens & _UPSTREAM_SIGNALS)
+    """Require an earlier condition/change and a later response/effect around one named anchor."""
+    current_time, candidate_time = _date_key(current), _date_key(candidate)
+    if candidate_time < current_time:
+        earlier, later = candidate, current
+        current_direction = "upstream"
+    else:
+        earlier, later = current, candidate
+        current_direction = "downstream"
+    earlier_tokens = _tokens(_metadata_text(earlier))
+    later_tokens = _tokens(_metadata_text(later))
+    upstream_terms = sorted(earlier_tokens & _UPSTREAM_SIGNALS)
+    downstream_terms = sorted(later_tokens & _DOWNSTREAM_SIGNALS)
+    if not upstream_terms or not downstream_terms:
+        return None, None
     entity_kind = _entity_kind(shared_entity, current, candidate)
-    if current_signals and candidate_signals:
-        relation = (
-            f"Shared {entity_kind} “{shared_entity}”: the earlier story reports "
-            f"{', '.join(current_signals[:3])}; the later story reports "
-            f"{', '.join(candidate_signals[:3])}."
-        )
-        return relation, "upstream"
-    if reverse_current and reverse_candidate:
-        relation = (
-            f"Shared {entity_kind} “{shared_entity}”: the earlier story reports "
-            f"{', '.join(reverse_candidate[:3])}; the later story reports "
-            f"{', '.join(reverse_current[:3])}."
-        )
-        return relation, "downstream"
-    return None, None
+    relation = (
+        f"Shared {entity_kind} “{shared_entity}”: the earlier story reports "
+        f"{', '.join(upstream_terms[:3])}; the later story reports "
+        f"{', '.join(downstream_terms[:3])}."
+    )
+    return relation, current_direction
 
 
 def score_relevant_link(current, candidate):
@@ -442,6 +438,7 @@ def score_relevant_link(current, candidate):
 
 
 def relevant_link_rejection_reason(current, candidate):
+    """Explain why a metadata-only pair did not qualify as an evidence chain."""
     current_date, candidate_date = _date_key(current), _date_key(candidate)
     if not current_date or not candidate_date:
         return "missing_publication_time"
@@ -459,21 +456,9 @@ def relevant_link_rejection_reason(current, candidate):
     )
     if not current_quality["eligible"] or not candidate_quality["eligible"]:
         return "ineligible_content"
-    current_text = " ".join(_text(current,k) for k in ("headline","summary_60","content"))
-    candidate_text = " ".join(_text(candidate,k) for k in ("headline","summary_60","content"))
-    shared_terms = _tokens(current_text) & _tokens(candidate_text)
-    specific_terms = shared_terms - GENERIC_RELEVANCE_TERMS
-    shared_entities = _title_entities(_text(current,"headline")) & _title_entities(_text(candidate,"headline"))
-    current_body = " ".join(_text(current,k) for k in ("summary_60","content")).casefold()
-    candidate_body = " ".join(_text(candidate,k) for k in ("summary_60","content")).casefold()
-    explicit_entities = {entity for entity in shared_entities if entity in current_body and entity in candidate_body}
-    same_subcategory = bool(_text(current,"rss_subcategory_slug") and
-                            _text(current,"rss_subcategory_slug") == _text(candidate,"rss_subcategory_slug"))
-    same_category = bool(_text(current,"rss_category_slug") and
-                         _text(current,"rss_category_slug") == _text(candidate,"rss_category_slug"))
-    if explicit_entities or (same_subcategory and len(specific_terms) >= 2) or (same_category and len(specific_terms) >= 3):
-        return "direction_not_determinable"
-    return "insufficient_topic_evidence"
+    if not (_named_entities(current) & _named_entities(candidate)):
+        return "no_shared_named_entity_company_policy_or_commodity"
+    return "no_chronological_upstream_downstream_relationship_evidence"
 
 
 def build_relevant_news(current, candidates, limit=3, include_meta=False):
