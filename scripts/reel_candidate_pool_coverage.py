@@ -71,8 +71,8 @@ def main():
         links = []
         rejection_counts = {}
         for candidate in candidates:
-            if score_relevant_link(current, candidate):
-                link = score_relevant_link(current, candidate)
+            link = score_relevant_link(current, candidate)
+            if link:
                 links.append({
                     "candidate_id": int(candidate["id"]),
                     "candidate_headline": candidate.get("headline", ""),
@@ -80,6 +80,7 @@ def main():
                     "direction": link["direction"],
                     "link_type": link["link_type"],
                     "shared_entity": link["shared_entity"],
+                    "shared_numbers": link["shared_numbers"],
                     "chronology": link["chronology"],
                     "evidence": link["evidence"],
                     "why_direction": link["curiosity_reason"],
