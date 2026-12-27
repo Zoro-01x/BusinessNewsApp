@@ -64,6 +64,16 @@ class LlmSummaryTests(unittest.TestCase):
         )
         self.assertEqual(validate_llm_summary(fixture), VALID_60)
 
+    def test_45_word_four_sentence_summary_is_accepted(self):
+        summary = (
+            "Company reported stronger orders across its main markets this quarter. "
+            "New production lines will add capacity for industrial customers. "
+            "Suppliers and contractors will support the expansion during construction. "
+            "Work begins after board approval, with milestones expected later this year regionally."
+        )
+        self.assertEqual(len(summary.split()), 40)
+        self.assertEqual(validate_llm_summary(summary), summary)
+
     def test_summaries_must_have_exactly_four_sentences(self):
         three_sentences = (
             "Company leaders announced a regional manufacturing expansion after customer demand strengthened across its core markets. "
@@ -567,11 +577,12 @@ class LlmSummaryTests(unittest.TestCase):
         self.assertIn("your_money", SYSTEM_PROMPT)
         self.assertIn("gain_vs_lose", SYSTEM_PROMPT)
         self.assertIn("plain_update", SYSTEM_PROMPT)
-        self.assertIn("personal consequence", SYSTEM_PROMPT)
-        self.assertIn("visible action", SYSTEM_PROMPT)
-        self.assertIn("plain-language headline", SYSTEM_PROMPT)
+        self.assertIn("40–65 words", SYSTEM_PROMPT)
+        self.assertIn("[affected actor or named entity]", SYSTEM_PROMPT)
+        self.assertIn("Every number, named entity and comparison", SYSTEM_PROMPT)
         self.assertIn("source_sides_present", SYSTEM_PROMPT)
         self.assertIn("No fake shock", SYSTEM_PROMPT)
+        self.assertNotIn("Your mortgage payment could jump", SYSTEM_PROMPT)
 
     def test_failed_summary_word_count_metrics_and_logs_are_content_free(self):
         responses = []
@@ -589,16 +600,16 @@ class LlmSummaryTests(unittest.TestCase):
                 summary, metadata = budget.summarize(f"Story {index}", VALID_60)
                 self.assertEqual(metadata["provider"], "groq")
         log_text = "\\n".join(captured.output)
-        self.assertIn("summary_validation_failed provider=groq attempt=1 word_count=10 bucket=under_55", log_text)
+        self.assertIn("summary_validation_failed provider=groq attempt=1 word_count=10 bucket=under_40", log_text)
         self.assertIn("summary_validation_failed provider=groq attempt=1 word_count=70 bucket=over_65", log_text)
-        self.assertIn("summary_validation_failed provider=groq attempt=1 word_count=60 bucket=55_to_65", log_text)
+        self.assertIn("summary_validation_failed provider=groq attempt=1 word_count=60 bucket=40_to_65", log_text)
         self.assertNotIn(SHORT, log_text)
         self.assertNotIn("excess excess", log_text)
         self.assertNotIn("plain plain", log_text)
         metrics = budget.metrics()
         self.assertEqual(metrics["summary_validation_failures"], 3)
         self.assertEqual(metrics["summary_word_count_distribution"],
-                         {"under_55": 1, "55_to_65": 1, "over_65": 1})
+                         {"under_40": 1, "40_to_65": 1, "over_65": 1})
         self.assertEqual(metrics["summary_word_count_min"], 10)
         self.assertEqual(metrics["summary_word_count_max"], 70)
         self.assertEqual(metrics["summary_word_count_avg"], 46.67)
