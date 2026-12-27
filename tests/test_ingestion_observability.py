@@ -37,11 +37,10 @@ class IngestionObservabilityTests(unittest.TestCase):
         clock = FakeClock()
         article = " ".join(["business"] * 130)
         summary = (
-            "The company announced a major expansion across several regional markets. "
-            "The investment will support new facilities, strengthen supply networks, "
-            "and create additional jobs. Executives said the plan responds to rising "
-            "customer demand and changing competition. The project will proceed in "
-            "stages, with further operational details expected after regulatory review. The company expects implementation to begin early next year."
+            "Company leaders announced a regional expansion after customer demand strengthened across core markets. "
+            "The investment will add facilities, improve supply networks, and create additional jobs. "
+            "Executives say the plan responds to stronger orders and rising competition among industrial customers in the region. "
+            "Construction begins after regulatory review, with operational milestones due before the next production phase starts."
         )
 
         def fetch_article(_url):
