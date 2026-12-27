@@ -18,11 +18,10 @@ from llm_summarization import (
 )
 
 VALID_60 = (
-    "Company leaders announced a regional manufacturing expansion after customer demand strengthened. "
-    "The plan adds production capacity and is expected to support new orders from industrial buyers. "
-    "Management said suppliers and local contractors will take part in the project. "
-    "Workers in the affected facilities may see additional hiring as construction progresses. "
-    "The company will publish detailed milestones after its board approves the final budget."
+    "Company leaders announced a regional manufacturing expansion after customer demand strengthened across its core markets. "
+    "The plan adds production capacity and supports new orders from industrial buyers. "
+    "Management says suppliers and local contractors will take part, creating additional work for nearby businesses around the facilities. "
+    "Construction starts after board approval, with detailed milestones due before the next production phase begins."
 )
 SHORT = "The company reported higher quarterly revenue after customer demand improved."
 LONG = " ".join(["reported"] * 66) + "."
@@ -64,6 +63,16 @@ class LlmSummaryTests(unittest.TestCase):
             + VALID_60
         )
         self.assertEqual(validate_llm_summary(fixture), VALID_60)
+
+    def test_summaries_must_have_exactly_four_sentences(self):
+        three_sentences = (
+            "Company leaders announced a regional manufacturing expansion after demand strengthened. "
+            "The plan adds capacity and supports new orders from industrial buyers across core markets. "
+            "Management says suppliers and contractors will take part, while construction starts after board approval. "
+            + " ".join(["detail"] * 35) + "."
+        )
+        self.assertEqual(validate_llm_summary(three_sentences), "")
+        self.assertEqual(validate_llm_summary(VALID_60), VALID_60)
 
     def test_quote_led_summaries_are_rejected(self):
         from llm_summarization import validate_llm_summary
@@ -532,7 +541,7 @@ class LlmSummaryTests(unittest.TestCase):
         self.assertIn("18 percent", compressed)
         self.assertIn("Jane Doe", compressed)
 
-    def test_validation_retry_omits_article_and_title(self):
+    def test_validation_retry_retains_compressed_source_context(self):
         captured = []
         def provider(cfg, key, title, article, correction, timeout):
             captured.append((title, article, correction))
@@ -541,8 +550,8 @@ class LlmSummaryTests(unittest.TestCase):
                                   article_fetcher=lambda _url: "", sleeper=lambda _seconds: None)
         summary, meta = budget.summarize("Title", VALID_60)
         self.assertEqual(meta["provider"], "groq")
-        self.assertEqual(captured[1][0], "")
-        self.assertEqual(captured[1][1], "")
+        self.assertEqual(captured[1][0], "Title")
+        self.assertEqual(captured[1][1], VALID_60)
         self.assertIn(SHORT, captured[1][2])
         self.assertIn("The previous summary was 10 words.", captured[1][2])
         self.assertIn("add exactly 50 words", captured[1][2])
