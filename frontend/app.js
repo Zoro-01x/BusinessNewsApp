@@ -97,7 +97,7 @@ document.addEventListener("change",e=>{
 });
 document.addEventListener("input",e=>{
  if(e.target.id==="searchInput"){state.query=e.target.value;if(state.query.trim()&&!state.searchLoaded){const q=state.query;ensureSearchCorpus().then(()=>{if(state.query===q)renderSearch()}).catch(err=>{state.searchLoading=false;toast("Search could not load all stories.");renderSearch()});renderSearch()}else renderSearch();const input=$("#searchInput");input.focus();input.setSelectionRange(input.value.length,input.value.length)}
- if(e.target.id==="addNewsSearch"){const q=e.target.value;const rows=q?searchStories(state.stories,q):state.stories.slice(0,30);$("#addNewsRows").innerHTML=rows.map(s=>'<div class="sheet-row" data-action="add-news-story" data-story="'+esc(s.id)+'" data-project="'+esc(state.projectId)+'"><label>'+esc(title(s))+'</label><span>+</span></div>').join("")}
+ if(e.target.id==="addNewsSearch"){const q=e.target.value;const rows=q?searchStories(state.stories,q):state.stories.slice(0,30);$("#addNewsRows").innerHTML=rows.map(s=>'<div class="sheet-row" role="button" tabindex="0" data-action="add-news-story" data-story="'+esc(s.id)+'" data-project="'+esc(state.projectId)+'"><label>'+esc(title(s))+'</label><span>+</span></div>').join("")}
 });
 document.addEventListener("submit",e=>{
  if(e.target.id==="createProject"){e.preventDefault();try{state.store=createProject(state.store,new FormData(e.target).get("title"));save();renderProjects()}catch(err){toast(err.message)}}
