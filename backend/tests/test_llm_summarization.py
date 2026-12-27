@@ -45,6 +45,20 @@ class LlmSummaryTests(unittest.TestCase):
         )
         return budget, calls
 
+    def test_success_metadata_carries_exact_bounded_source_excerpt_used_for_prompt(self):
+        from llm_summarization import compress_article_input
+        source = " ".join(
+            f"Sentence {index} describes the regional manufacturing market and its supplier network."
+            for index in range(1, 31)
+        )
+        expected_excerpt, _ = compress_article_input(source, "Regional expansion")
+        payload = json.dumps({"pattern": "plain_update", "hook_headline": "", "summary_60": VALID_60})
+        budget, _calls = self.budget([payload])
+        summary, metadata = budget.summarize("Regional expansion", source, "Fixture")
+        self.assertEqual(summary, VALID_60)
+        self.assertEqual(metadata["source_text_excerpt"], expected_excerpt)
+        self.assertLessEqual(len(metadata["source_text_excerpt"].split()), 300)
+
     def test_business_standard_metadata_fixture_is_cleaned_and_rejected_when_short(self):
         fixture = (
             "(Image: Magnific) Sweta Kumari New Delhi 7 min read "

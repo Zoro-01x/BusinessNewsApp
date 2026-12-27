@@ -85,8 +85,8 @@ def validate_factual_claims(text, source_text):
     if comparison.search(claim):
         if (re.search(r"\b(?:surpass|surpassed|own more|owns more|more homes|more homeowners|"
                       r"homeownership)\b", claim, re.I)
-                and re.search(r"\badded\b.{0,80}\bhomeowners\b", source, re.I)
-                and re.search(r"\bnot total homeowners\b", source, re.I)):
+                and re.search(r"\badded\b.{0,120}\bhomeowners?\b", source, re.I)
+                and not re.search(r"\btotal (?:number of )?homeowners?\b", source, re.I)):
             return False, "comparison_scope_mismatch:additions_not_totals"
         if re.search(r"\brecord\b", claim, re.I) and not re.search(
             r"\b(?:record|highest|largest|most ever|all.time high)\b", source, re.I
@@ -141,7 +141,7 @@ def validate_hook(hook, title, source_text, prompt_examples=PROMPT_EXAMPLE_HOOKS
     jargon = BANNED_HEADLINE_TERMS.search(value)
     if jargon:
         return False, "jargon:" + jargon.group(0)
-    evidence = " ".join(part for part in (str(title or ""), str(source_text or "")) if part)
+    evidence = str(source_text or "")
     facts_ok, fact_reason = validate_factual_claims(value, evidence)
     if not facts_ok:
         return False, fact_reason
@@ -187,7 +187,7 @@ def parse_pattern_output(raw, title, summary_validator, source_text="", source_u
         summary = summary_validator(raw, title)
         if not summary:
             return None
-        facts_ok, _reason = validate_factual_claims(summary, " ".join((title, source_text)))
+        facts_ok, _reason = validate_factual_claims(summary, source_text)
         return (summary, plain_pattern_metadata()) if facts_ok else None
 
     summary = summary_validator(payload.get("summary_60"), title)
@@ -195,7 +195,7 @@ def parse_pattern_output(raw, title, summary_validator, source_text="", source_u
         return None
     if has_caveat_ending(summary) and not is_speculation_or_ad(title, source_text, source_url):
         return None
-    summary_ok, _summary_reason = validate_factual_claims(summary, " ".join((title, source_text)))
+    summary_ok, _summary_reason = validate_factual_claims(summary, source_text)
     if not summary_ok:
         return None
 

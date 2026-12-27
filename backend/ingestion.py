@@ -805,15 +805,16 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, fee
                                 published_at, content, image_url, image_source, image_fetched_at,
                                 moderation_status, is_breaking, rss_category_slug, rss_subcategory_slug,
                                 rss_taxonomy_version, pattern, hook_headline, what, why, gains, loses,
-                                what_next, source_sides_present)
-                               VALUES (?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id""",
+                                what_next, source_sides_present, source_text_excerpt)
+                               VALUES (?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id""",
                             (title, summary_text, link, source_name, author, published,
                              description, image_url, image_source, image_fetched_at, moderation_status,
                              classification["category_slug"], classification["subcategory_slug"],
                              TAXONOMY_VERSION, pattern_meta.get("pattern", "plain_update"),
                              pattern_meta.get("hook_headline") or None, pattern_meta.get("what"),
                              pattern_meta.get("why"), pattern_meta.get("gains"), pattern_meta.get("loses"),
-                             pattern_meta.get("what_next"), int(bool(pattern_meta.get("source_sides_present")))),
+                             pattern_meta.get("what_next"), int(bool(pattern_meta.get("source_sides_present"))),
+                             pattern_meta.get("source_text_excerpt")),
                         )
                     else:
                         cursor.execute(
@@ -821,11 +822,12 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, fee
                                (headline, summary_60, why_it_matters, source_url, source_name, author,
                                 published_at, content, image_url, image_source, image_fetched_at,
                                 moderation_status, is_breaking, rss_category_slug, rss_subcategory_slug,
-                                rss_taxonomy_version)
-                               VALUES (?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?) RETURNING id""",
+                                rss_taxonomy_version, source_text_excerpt)
+                               VALUES (?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?) RETURNING id""",
                             (title, summary_text, link, source_name, author, published,
                              description, image_url, image_source, image_fetched_at, moderation_status,
-                             classification["category_slug"], classification["subcategory_slug"], TAXONOMY_VERSION),
+                             classification["category_slug"], classification["subcategory_slug"], TAXONOMY_VERSION,
+                             (summary_meta or {}).get("source_text_excerpt")),
                         )
                     story_row = cursor.fetchone()
                     story_id = story_row[0] if story_row is not None else None

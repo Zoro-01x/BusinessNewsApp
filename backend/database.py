@@ -92,6 +92,7 @@ def _apply_migrations(conn: sqlite3.Connection) -> None:
         ("loses", "loses TEXT"),
         ("what_next", "what_next TEXT"),
         ("source_sides_present", "source_sides_present INTEGER DEFAULT 0"),
+        ("source_text_excerpt", "source_text_excerpt TEXT"),
     )
     for column_name, column_sql in additions:
         if column_name not in columns:

@@ -262,6 +262,34 @@ class ReelPatternTests(unittest.TestCase):
                 self.assertFalse(ok)
                 self.assertEqual(reason, expected)
 
+    def test_factual_guard_rejects_additions_misrepresented_as_total_homeownership(self):
+        from reel_patterns import validate_factual_claims
+        ok, reason = validate_factual_claims(
+            "Millennials now own more homes than Gen X.",
+            "Millennials added 921,666 homeowners, while Gen X added 214,458 homeowners in the period.",
+        )
+        self.assertFalse(ok)
+        self.assertEqual(reason, "comparison_scope_mismatch:additions_not_totals")
+
+    def test_factual_guard_rejects_asserted_bnpl_effect_when_source_is_conditional(self):
+        from reel_patterns import validate_factual_claims
+        ok, reason = validate_factual_claims(
+            "BNPL grocery purchases are driving higher prices.",
+            "Economists say BNPL grocery purchases could lead to higher prices.",
+        )
+        self.assertFalse(ok)
+        self.assertEqual(reason, "causal_claim_exceeds_source_modality")
+
+    def test_plain_language_hooks_avoid_finance_acronyms(self):
+        from reel_patterns import validate_hook
+        ok, reason = validate_hook(
+            "Gold-loan lenders ask RBI for easier rules as prices fall",
+            "RBI sounds out gold-loan NBFCs on regulatory relief",
+            "The RBI sought views from gold-loan lenders as falling prices raise pressure.",
+        )
+        self.assertTrue(ok, reason)
+        self.assertEqual(reason, "accepted")
+
     def test_factual_guard_rejects_bank_deposit_number_error(self):
         from reel_patterns import validate_factual_claims
         ok, reason = validate_factual_claims(

@@ -47,9 +47,9 @@ SYSTEM_PROMPT = (
     "You are Wordds' factual news editor. Use only facts in the supplied source article. Never invent numbers, causes, forecasts, winners, losers or affected groups. "
     "Return one JSON object only with keys pattern, hook_headline, summary_60, what, why, gains, loses, what_next, source_sides_present. "
     "Choose at most one pattern: your_money (personal consequence), gain_vs_lose (explicit winners and losers), hidden_reason (visible action and its stated reason), big_vs_small (clear scale contrast), number_shock (material number with context), what_next (pending decision or milestone), mistake_fall (failure and verified consequence), secret_winner (source-identified beneficiary), or plain_update. Use plain_update when no pattern is supported. "
-    "Hook rules: 5–16 words, spoken language, no jargon or clickbait. Use an abstract structure only: [affected actor or named entity] + [source-backed tension or consequence] + [open decision when one exists]. The hook must add a distinct reason to click, not copy or lightly rewrite the title. Do not invent a personal stake, conflict, outcome or question. If no supported hook exists, use plain_update and leave hook_headline empty. Never copy a hook from another story. "
+    "Hook rules: 5–16 words, spoken language, no jargon or clickbait. Use an abstract structure only: [affected actor or named entity] + [source-backed tension or consequence] + [open decision when one exists]. The hook must add a distinct reason to click, not copy or lightly rewrite the title. Do not invent a personal stake, conflict, outcome or question. If no supported hook exists, use plain_update and leave hook_headline empty. Never copy a hook from another story. Prefer plain-language terms in hooks: say 'gold-loan lenders' rather than specialist lender acronyms, and 'economic growth' rather than 'GDP'. Avoid unexplained abbreviations. "
     "summary_60 rules: 40–65 words; target exactly 60 words. Use four complete sentences. Sentence 1 states the event and affected actor. Sentence 2 explains only a source-stated mechanism or reason. Sentence 3 gives the strongest concrete fact or comparison, preserving the source's exact number and meaning. Sentence 4 ends with a supported consequence or next step. Do not repeat the title or add defensive caveats as a substitute for payoff. "
-    "Every number, named entity and comparison must match the source exactly. Do not turn additions into totals, a possibility into a confirmed outcome, correlation into causation, or a rounded threshold into a reported figure. State a cause only when the source explicitly states it. "
+    "Every number must preserve its amount, unit, metric and reporting period. Compare like with like: additions or flows are not totals or stocks, and period-specific figures are not cumulative figures. Keep uncertainty exact: could, may and might must remain conditional, not asserted outcomes. Do not turn correlation or timing into causation. State a cause only when the source explicitly states it. "
     "what, why, gains, loses and what_next must each be concise, source-backed phrases of at most 12 words; use null when unsupported. gains and loses must both be null unless the source explicitly identifies both sides. source_sides_present is true only when both sides are supported. "
     "No fake shock or generic filler. The hook promise must match the summary payoff; otherwise use plain_update."
 )
@@ -809,13 +809,14 @@ class SummaryRunBudget:
                     break
                 finally:
                     self.provider_elapsed_ms += int((self.clock() - call_started) * 1000)
-                parsed = parse_pattern_output(output, title, validate_llm_summary, source_text=article, source_url=article_url)
+                parsed = parse_pattern_output(output, title, validate_llm_summary, source_text=compressed_article, source_url=article_url)
                 if parsed:
                     valid, pattern_metadata = parsed
                     self.llm_ok += 1
                     self.provider_ok[provider["name"]] = self.provider_ok.get(provider["name"], 0) + 1
                     metadata = {"model_name": provider["model"], "model_version": provider["name"],
-                                "provider": provider["name"], **pattern_metadata}
+                                "provider": provider["name"], **pattern_metadata,
+                                "source_text_excerpt": compressed_article}
                     self._remember_cluster(title, valid, metadata)
                     return valid, metadata
                 failed_output = output if isinstance(output, str) else str(output or "")
@@ -852,6 +853,7 @@ class SummaryRunBudget:
                     continue
                 break
         result = self._fallback(title, article, source_name)
+        result[1]["source_text_excerpt"] = compressed_article
         self._remember_cluster(title, result[0], result[1])
         return result
 
