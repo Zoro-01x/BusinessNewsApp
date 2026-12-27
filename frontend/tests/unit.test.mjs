@@ -1803,17 +1803,18 @@ ok("source filters use repeated parameters to preserve names containing commas",
 });
 
 
-ok("install prompt is not advertised on unsupported desktop browsers", () => {
+ok("final reading UI does not add an install prompt surface", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
-  assert.match(app, /const canPrompt = !!deferredPrompt \|\| "onbeforeinstallprompt" in window/);
-  assert.match(app, /el\.installBtn\.hidden = !\(isiOS \|\| isAndroid \|\| canPrompt\)/);
+  const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  assert.doesNotMatch(app, /installBtn|onbeforeinstallprompt/);
+  assert.doesNotMatch(html, /installBtn|Install app/);
 });
 
-ok("facet failures wait for an explicit retry instead of refiring on every render", () => {
+ok("final filter uses taxonomy categories and has no legacy facet loader", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
-  assert.match(app, /!state\.facetsLoaded && !state\.facetsError/);
-  assert.match(app, /state\.facetsError = true/);
-  assert.match(app, /state\.facetsError = false/);
+  assert.match(app, /data-filter-category/);
+  assert.match(app, /No category ticked: showing all categories/);
+  assert.doesNotMatch(app, /facetsLoaded|facetsError/);
 });
 
 
