@@ -1820,7 +1820,7 @@ ok("navigation state remains synchronized across Notes, Saved, browser Back and 
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
   assert.match(app, /function syncBottomTabs\(\)/);
   assert.match(app, /state\.view = "feed"; el\.notesToggle\.setAttribute\("aria-pressed", "false"\)/);
-  assert.match(app, /window\.addEventListener\("popstate", \(\) => \{\s*readUrl\(\);\s*state\.view = "feed"/);
+  assert.match(app, /window\.addEventListener\("popstate", \(event\) => \{\s*readUrl\(\);\s*if \(pendingStoryId\) \{ openStoryDetail/);
   assert.match(app, /updateFilterCount\(\); pushViewUrl\(\); fetchStories\(true\)/);
 });
 
@@ -1911,14 +1911,14 @@ ok("mobile filters retain full-width bottom-sheet behavior with a pinned Reset f
 });
 
 
-ok("story cards open the summary when the card surface is clicked", () => {
+ok("story cards open the in-app detail page when the card surface is clicked", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
-  assert.match(app, /if \(!action\) \{ if \(e\.target\.closest\("a,button"\)\) return; openPreview\(id\); return; \}/);
+  assert.match(app, /if \(!action\) \{ if \(e\.target\.closest\("a,button"\)\) return; trackEvent\("card_click", \{ story_id: id \}\); openStoryDetail\(id\); return; \}/);
   assert.match(app, /function summaryUnderLimit\(value, maxWords = 59\)/);
-  assert.match(app, /summaryUnderLimit\(s\.summary_60\)/);
+  assert.match(app, /summaryUnderLimit\(s\.summary_60 \|\|/);
 });
 
-ok("shared story links stay on Wordds and reopen the story summary", () => {
+ok("shared story links stay on Wordds and reopen the story detail page", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
   assert.match(app, /function storyPermalink\(story\)/);
   assert.match(app, /url\.searchParams\.set\("story", String\(story\.id\)\)/);
@@ -1981,8 +1981,35 @@ ok("filter button preserves accessibility relationship and existing filter conte
 ok("changed asset versions match service-worker precache and shell version", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  for (const asset of ["styles.css?v=18","redesign.css?v=13","app.js?v=14"]) { assert.ok(html.includes(asset)); assert.ok(sw.includes(asset)); }
+  for (const asset of ["styles.css?v=18","redesign.css?v=15","app.js?v=16"]) { assert.ok(html.includes(asset)); assert.ok(sw.includes(asset)); }
   assert.match(sw, /bn-shell-v17/);
+});
+ok("reel-psychology feed cards use hook headlines, keep plain fallback, and expose only the existing save action", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  const card = app.slice(app.indexOf("function cardHTML"), app.indexOf("function findStory"));
+  assert.match(card, /s\.hook_headline \|\| s\.headline/);
+  assert.match(card, /data-action="save"/);
+  assert.match(card, /source feed did not include enough text for a reliable summary yet/);
+  assert.doesNotMatch(card, /data-action="(?:preview|share|original)"/);
+});
+ok("story detail page shows provenance, optional source-backed fields, and Relevant News without cause/effect headings", () => {
+  const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(html, /id="storyDetailView"/);
+  assert.match(app, /story\.headline/);
+  assert.match(app, /story\.source_url/);
+  assert.match(app, /story\.category_slug \|\| story\.rss_category_slug/);
+  assert.match(app, /story\.what_next/);
+  assert.match(app, /<h2>Relevant News<\/h2>/);
+  assert.match(app, /data-group="\$\{group\}"/);
+  assert.doesNotMatch(app, /Cause\/Effect|Upstream|Downstream/);
+});
+ok("detail navigation preserves feed scroll and logs only lightweight local engagement events", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  for (const eventName of ["card_click","detail_open","relevant_click","read_complete","next_card_click","share_click"]) assert.ok(app.includes('"' + eventName + '"'));
+  assert.match(app, /feedScrollY/);
+  assert.match(app, /detailScrollY/);
+  assert.match(app, /console\.info\("\[wordds\.event\]"/);
 });
 ok("mobile drawer fills the viewport with a sticky safe-area header and clean topic list", () => {
   const css = fs.readFileSync(new URL("../redesign.css", import.meta.url), "utf8");
@@ -2027,7 +2054,7 @@ ok("diagnostic overlay and debug query handling are completely removed", () => {
 ok("updated asset versions match the service-worker precache and shell cache", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  for (const asset of ["styles.css?v=18","redesign.css?v=13","app.js?v=14"]) { assert.ok(html.includes(asset)); assert.ok(sw.includes(asset)); }
+  for (const asset of ["styles.css?v=18","redesign.css?v=15","app.js?v=16"]) { assert.ok(html.includes(asset)); assert.ok(sw.includes(asset)); }
   assert.match(sw, /bn-shell-v17/);
 });
 console.log("\n" + passed + " passed, " + failed + " failed");

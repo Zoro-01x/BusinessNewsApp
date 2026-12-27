@@ -1,0 +1,112 @@
+{
+  "snapshot_kind": "production_derived_editorial_evidence",
+  "source": "docs/reel-pattern-validation.md",
+  "source_date": "2026-12-26",
+  "description": "Twenty actual production feed records. The documented directional evidence contains only the two-way gold-loan topic pair; all other rows state no directional evidence met threshold. This is not a raw database export.",
+  "stories": [
+    {
+      "id": 24195,
+      "upstream": [],
+      "downstream": []
+    },
+    {
+      "id": 24189,
+      "upstream": [],
+      "downstream": []
+    },
+    {
+      "id": 24149,
+      "upstream": [],
+      "downstream": []
+    },
+    {
+      "id": 24150,
+      "upstream": [],
+      "downstream": []
+    },
+    {
+      "id": 24152,
+      "upstream": [],
+      "downstream": []
+    },
+    {
+      "id": 24174,
+      "upstream": [],
+      "downstream": []
+    },
+    {
+      "id": 24107,
+      "upstream": [],
+      "downstream": []
+    },
+    {
+      "id": 24083,
+      "upstream": [],
+      "downstream": []
+    },
+    {
+      "id": 23970,
+      "upstream": [],
+      "downstream": []
+    },
+    {
+      "id": 23975,
+      "upstream": [],
+      "downstream": []
+    },
+    {
+      "id": 23966,
+      "upstream": [],
+      "downstream": []
+    },
+    {
+      "id": 23932,
+      "upstream": [],
+      "downstream": []
+    },
+    {
+      "id": 23919,
+      "upstream": [],
+      "downstream": []
+    },
+    {
+      "id": 23905,
+      "upstream": [
+        23891
+      ],
+      "downstream": []
+    },
+    {
+      "id": 23888,
+      "upstream": [],
+      "downstream": []
+    },
+    {
+      "id": 23891,
+      "upstream": [],
+      "downstream": [
+        23905
+      ]
+    },
+    {
+      "id": 23894,
+      "upstream": [],
+      "downstream": []
+    },
+    {
+      "id": 23871,
+      "upstream": [],
+      "downstream": []
+    },
+    {
+      "id": 23873,
+      "upstream": [],
+      "downstream": []
+    },
+    {
+      "id": 23836,
+      "upstream": [],
+      "downstream": []
+    }
+  ]
+}

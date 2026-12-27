@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 sys.path.insert(0, os.path.dirname(__file__))
 
 from config import FRONTEND_DIR, get_section
-from database import init_app_db
+from database import ensure_story_pattern_columns, init_app_db
 from poller import start_poller_thread
 from routers import analysis, ingestion, moderation, stories, system
 from routers.stories import story_sort_datetime  # re-exported for callers/tests
@@ -55,8 +55,18 @@ async def lifespan(app: FastAPI):
     # Vercel: api/index.py copies a pre-initialized DB to /tmp and sets
     # BUSINESSNEWS_SKIP_INIT=1 — skipping seed/backfill keeps cold starts lean.
     # Turso mode also skips init: the hosted DB is already seeded/migrated.
-    if os.environ.get("BUSINESSNEWS_SKIP_INIT") != "1" and not os.environ.get("BUSINESSNEWS_DB", "").strip().lower() == "turso":
+    db_is_turso = os.environ.get("BUSINESSNEWS_DB", "").strip().lower() == "turso"
+    vercel_env = os.environ.get("VERCEL_ENV", "")
+    if vercel_env == "preview":
+        # Only the deployment-local SQLite copy is safe to migrate in preview.
+        # Never run DDL against a preview configured to share Turso.
+        if not db_is_turso:
+            ensure_story_pattern_columns()
+    elif os.environ.get("BUSINESSNEWS_SKIP_INIT") != "1" and not db_is_turso:
         init_app_db()
+    elif vercel_env == "production":
+        # Additive, idempotent migration runs only after production deployment.
+        ensure_story_pattern_columns()
     # Skip background poller on serverless (data is ephemeral per cold start;
     # the pre-populated DB is copied to /tmp on each start by api/index.py).
     stop_event = None

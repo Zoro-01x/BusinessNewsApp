@@ -35,6 +35,7 @@ let searchTimer = null;
 let fetchSeq = 0;
 let previewId = null;
 let pendingStoryId = null;
+let detailId = null;
 let facetsPromise = null;
 
 const el = { main: document.getElementById("main") };
@@ -42,7 +43,7 @@ const el = { main: document.getElementById("main") };
   "navToggle", "sidenav", "navBackdrop", "searchForm", "searchInput", "searchClear", "searchCancel", "feedFreshness", "topbar",
   "themeToggle", "topicList", "unreadToggle", "savedToggle", "notesToggle",
   "financialToggle", "opsToggle", "feedbackToggle", "feedHeading", "status", "filtersToggle",
-  "feed", "feedEnd", "loadMore", "feedFoot", "feedTools", "toolbarControls", "filters", "filtersBody", "filtersClear", "filterClose", "filterCount",
+  "feed", "storyDetailView", "feedEnd", "loadMore", "feedFoot", "feedTools", "toolbarControls", "filters", "filtersBody", "filtersClear", "filterClose", "filterCount",
   "industryList", "sourceList", "dateRangeList", "sortNewest", "sortOldest",
   "notesView", "notesHeading", "notesList",
   "previewDialog", "previewClose", "previewMeta", "previewTitle", "previewImage",
@@ -186,7 +187,7 @@ function pushViewUrl() {
   if (state.unreadOnly) p.set("unread", "1");
   if (state.savedOnly) p.set("saved", "1");
   const qs = p.toString(), next = qs ? "?" + qs : location.pathname;
-  if (location.search !== (qs ? "?" + qs : "")) history.pushState(null, "", next);
+  if (location.search !== (qs ? "?" + qs : "")) history.pushState({ detail: Boolean(pendingStoryId) }, "", next);
 }
 
 /* ---------- facets ---------- */
@@ -318,6 +319,9 @@ function updateFeedFreshness() {
 }
 function enterFeedView(scrollTop = false) {
   state.view = "feed";
+  detailId = null;
+  pendingStoryId = null;
+  el.storyDetailView.hidden = true;
   el.notesToggle.setAttribute("aria-pressed", "false");
   el.notesView.hidden = true;
   el.feed.hidden = false;
@@ -363,6 +367,16 @@ function render() {
 }
 function renderInner() {
   if (!state.facetsLoaded && !state.facetsError) loadFacets().catch(() => {});
+  if (detailId != null) {
+    el.storyDetailView.hidden = false;
+    const feedToolbar = el.feedHeading.closest(".toolbar"); if (feedToolbar) feedToolbar.hidden = true;
+    el.feed.hidden = true; el.notesView.hidden = true;
+    el.feedTools.hidden = true; el.toolbarControls.hidden = true;
+    el.chipStrip.hidden = true; el.feedEnd.hidden = true; el.loadMore.hidden = true; el.feedFoot.hidden = true;
+    return;
+  }
+  el.storyDetailView.hidden = true;
+  const feedToolbar = el.feedHeading.closest(".toolbar"); if (feedToolbar) feedToolbar.hidden = false;
   el.notesView.hidden = state.view !== "notes";
   if (state.view === "notes") {
     el.feedHeading.textContent = "My notes";
@@ -427,7 +441,7 @@ function storyPermalink(story) {
 function cardHTML(s) {
   const isRead = state.read.has(String(s.id));
   const isSaved = state.saved.has(String(s.id));
-  const title = esc(s.headline || "Untitled");
+  const title = esc(s.hook_headline || s.headline || "Untitled");
   const meta = [
     `<span class="card-source">${esc(s.source_name || "Unknown source")}</span>`,
     `<span>${esc(relativeTime(s.published_at || s.created_at))}</span>`,
@@ -440,17 +454,14 @@ function cardHTML(s) {
     : "";
   const actions = `
         <div class="card-actions">
-          <button class="card-action" type="button" data-action="preview">Read</button>
-          <button class="card-action save-action ${isSaved ? "is-saved" : ""}" type="button" data-action="save" aria-pressed="${isSaved ? "true" : "false"}">${isSaved ? '<span aria-hidden="true">✓</span> Saved to list' : '<span aria-hidden="true">＋</span> Save'}</button>
-          <button class="card-action" type="button" data-action="share">Share</button>
-          <a class="card-action" href="${esc(s.source_url || "#")}" target="_blank" rel="noopener noreferrer">Original</a>
+          <button class="card-action save-action ${isSaved ? "is-saved" : ""}" type="button" data-action="save" aria-pressed="${isSaved ? "true" : "false"}" aria-label="${isSaved ? "Remove saved story" : "Save story"}">${isSaved ? '<span aria-hidden="true">✓</span> Saved' : '<span aria-hidden="true">＋</span> Save'}</button>
         </div>`;
   return `
-    <article class="card" data-id="${esc(s.id)}" data-read="${isRead ? "true" : "false"}" tabindex="0" aria-label="Open summary: ${title}">
+    <article class="card" data-id="${esc(s.id)}" data-read="${isRead ? "true" : "false"}" tabindex="0" aria-label="Open story: ${title}">
       <div class="card-body">
         <div class="card-meta">${meta}</div>
-        <h3 class="card-headline"><a href="#story-${esc(s.id)}" data-action="preview">${title}</a></h3>
-        ${s.summary_60 ? `<p class="card-excerpt">${esc(summaryUnderLimit(s.summary_60))}</p>` : ""}
+        <h3 class="card-headline"><a href="#story-${esc(s.id)}" data-action="detail">${title}</a></h3>
+        <p class="card-excerpt">${esc(summaryUnderLimit(s.summary_60 || "The source feed did not include enough text for a reliable summary yet."))}</p>
         ${actions}
       </div>
       ${image}
@@ -507,6 +518,7 @@ function renderNotes() {
 
 async function shareStories(list, inPreview = false) {
   if (!list.length) return;
+  trackEvent("share_click", { story_id: list[0].id });
   const text = "Wordds — " + list.map((s) => s.headline).join("\n");
   const url = storyPermalink(list[0]);
   if (navigator.share) {
@@ -543,6 +555,104 @@ function showPreviewFeedback(message) {
 /* ---------- preview ---------- */
 
 function findStory(id) { return state.stories.find((s) => String(s.id) === String(id)); }
+
+function trackEvent(eventName, details = {}) {
+  try {
+    console.info("[wordds.event]", JSON.stringify({ event: eventName, ...details, at: new Date().toISOString() }));
+  } catch { /* Local console telemetry must never affect reading. */ }
+}
+
+function detailField(label, value) {
+  return `<section class="story-detail-section"><h3>${esc(label)}</h3><p>${esc(value)}</p></section>`;
+}
+
+function renderStoryDetail(story, restoreScroll = null) {
+  const hook = story.hook_headline || story.headline || "Untitled";
+  const categorySlug = story.category_slug || story.rss_category_slug || "";
+  const category = story.category_name || ({ "business-economy": "Business & Economy", "markets-finance": "Markets", "technology-startups": "Technology & Startups", "india-national": "India", "world-international": "World" }[categorySlug] || categorySlug.replace(/-/g, " "));
+  const meta = [category, relativeTime(story.published_at || story.created_at), story.source_name].filter(Boolean).map(esc).join("<span>·</span>");
+  const image = story.image_url
+    ? `<img class="story-detail-image" src="${esc(story.image_url)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`
+    : "";
+  const related = story.relevant_news || {};
+  const relatedItem = (item, group, index) => {
+    const category = item.category_name || ({ "business-economy": "Business & Economy", "markets-finance": "Markets", "technology-startups": "Technology & Startups", "india-national": "India", "world-international": "World" }[item.category_slug] || (item.category_slug || "").replace(/-/g, " "));
+    return `
+    <a class="relevant-item" href="?story=${encodeURIComponent(item.id)}" data-detail-story-id="${esc(item.id)}" data-group="${group}" data-position="${index + 1}">
+      <span class="relevant-item-title">${esc(item.hook_headline || item.headline)}</span>
+      <span class="relevant-item-type">${item.link_type === "causal" ? "Causal link" : "Topic link"}</span><span class="relevant-item-reason">${esc(item.curiosity_reason || "")}</span>
+      <span class="relevant-item-meta">${esc(relativeTime(item.published_at))}${category ? `<span>${esc(category)}</span>` : ""}</span>
+    </a>`;
+  };
+  const upstream = (related.upstream || []).slice(0, 3).map((item, i) => relatedItem(item, "A", i)).join("");
+  const downstream = (related.downstream || []).slice(0, 3).map((item, i) => relatedItem(item, "B", i)).join("");
+  const saved = state.saved.has(String(story.id));
+  el.storyDetailView.innerHTML = `
+    <button class="story-detail-back" type="button" data-detail-back>← Back to feed</button>
+    <p class="story-detail-meta">${meta}</p>
+    <h1 class="story-detail-title" id="storyDetailTitle">${esc(hook)}</h1>
+    <p class="story-detail-original">${esc(story.headline || "")}</p>
+    ${image}
+    <p class="story-detail-summary">${esc(summaryUnderLimit(story.summary_60 || "The source feed did not include enough text for a reliable summary yet.", 65))}</p>
+    ${story.what ? detailField("What", story.what) : ""}
+    ${(story.why || story.why_it_matters) ? detailField("Why", story.why || story.why_it_matters) : ""}
+    ${story.gains ? detailField("Who gains", story.gains) : ""}
+    ${story.loses ? detailField("Who loses", story.loses) : ""}
+    ${story.what_next ? detailField("What happens next", story.what_next) : ""}
+    <a class="story-detail-source" href="${esc(story.source_url || "#")}" target="_blank" rel="noopener noreferrer">Original source · ${esc(story.source_name || "Publisher")} ↗</a>
+    <div class="story-detail-actions">
+      <button type="button" data-detail-save aria-pressed="${saved ? "true" : "false"}" class="${saved ? "is-saved" : ""}">${saved ? "✓ Saved" : "＋ Save"}</button>
+      <button type="button" data-detail-share>Share</button>
+    </div>
+    <section class="relevant-news" id="relevantNews"><h2>Relevant News</h2><div class="relevant-group">${upstream}</div><div class="relevant-group">${downstream}</div></section>`;
+  el.storyDetailView.hidden = false;
+  if (restoreScroll != null) requestAnimationFrame(() => window.scrollTo(0, Math.max(0, Number(restoreScroll) || 0)));
+  const relevantNode = el.storyDetailView.querySelector("#relevantNews");
+  if (relevantNode) {
+    let completed = false;
+    const checkReadComplete = () => {
+      if (!completed && relevantNode.getBoundingClientRect().top < window.innerHeight) {
+        completed = true;
+        trackEvent("read_complete", { story_id: story.id, proxy: "relevant_section_visible" });
+        window.removeEventListener("scroll", checkReadComplete);
+      }
+    };
+    window.addEventListener("scroll", checkReadComplete, { passive: true });
+    checkReadComplete();
+  }
+}
+
+async function openStoryDetail(id, { push = true, restoreScroll = null } = {}) {
+  const existing = findStory(id);
+  let story = existing;
+  try {
+    story = await api("/stories/" + encodeURIComponent(id), 25000);
+    if (!story || String(story.id) !== String(id)) throw new Error("Story not found");
+    const index = state.stories.findIndex((item) => String(item.id) === String(story.id));
+    if (index >= 0) state.stories[index] = story; else state.stories.push(story);
+  } catch {
+    if (!existing) {
+      toast("Could not load this story. It may have been removed or is no longer available.");
+      return;
+    }
+  }
+  if (push) {
+    const savedPosition = detailId != null ? { detailScrollY: window.scrollY } : { feedScrollY: window.scrollY };
+    history.replaceState({ ...(history.state || {}), ...savedPosition }, "", location.href);
+    pendingStoryId = String(story.id);
+    pushViewUrl();
+  } else {
+    pendingStoryId = String(story.id);
+  }
+  detailId = story.id;
+  state.view = "feed";
+  state.read.add(String(story.id));
+  saveSet("bn.read", state.read);
+  trackEvent("detail_open", { story_id: story.id });
+  renderStoryDetail(story, restoreScroll);
+  render();
+  markRead(story.id);
+}
 
 async function openPreview(id) {
   let s = findStory(id);
@@ -592,6 +702,8 @@ function toggleSave(id) {
   el.previewSave.setAttribute("aria-pressed", saved ? "true" : "false");
   el.previewSave.classList.toggle("is-saved", saved);
   el.previewSave.textContent = saved ? "✓ Saved to reading list" : "＋ Save to reading list";
+  const detailSave = el.storyDetailView.querySelector("[data-detail-save]");
+  if (detailSave) { detailSave.setAttribute("aria-pressed", String(saved)); detailSave.classList.toggle("is-saved", saved); detailSave.textContent = saved ? "✓ Saved" : "＋ Save"; }
   toast(saved ? "Added to your reading list." : "Removed from your reading list.");
 }
 
@@ -934,7 +1046,8 @@ el.feed.addEventListener("keydown", (e) => {
   const card = e.target.closest(".card");
   if (!card || e.target !== card || (e.key !== "Enter" && e.key !== " ")) return;
   e.preventDefault();
-  openPreview(card.dataset.id);
+  trackEvent("card_click", { story_id: card.dataset.id });
+  openStoryDetail(card.dataset.id);
 });
 el.feed.addEventListener("click", (e) => {
   if (e.target.closest('[data-action="retry-more"]')) { fetchStories(false); return; }
@@ -944,11 +1057,10 @@ el.feed.addEventListener("click", (e) => {
   if (!card) return;
   const id = card.dataset.id;
   const action = e.target.closest("[data-action]");
-  if (!action) { if (e.target.closest("a,button")) return; openPreview(id); return; }
+  if (!action) { if (e.target.closest("a,button")) return; trackEvent("card_click", { story_id: id }); openStoryDetail(id); return; }
   const act = action.dataset.action;
-  if (act === "preview") { e.preventDefault(); openPreview(id); }
+  if (act === "detail") { e.preventDefault(); trackEvent("card_click", { story_id: id }); openStoryDetail(id); }
   else if (act === "save") toggleSave(id);
-  else if (act === "share") { const s = findStory(id); if (s) shareStories([s]); }
 });
 
 el.topicList.addEventListener("click", (event) => {
@@ -982,7 +1094,7 @@ el.notesList.addEventListener("click", (e) => {
   if (!a) return;
   e.preventDefault();
   state.view = "feed"; el.notesToggle.setAttribute("aria-pressed", "false");
-  render(); openPreview(a.dataset.id);
+  render(); openStoryDetail(a.dataset.id);
 });
 
 el.loadMore.addEventListener("click", () => fetchStories(false));
@@ -995,13 +1107,37 @@ el.previewCopy.addEventListener("click", async () => {
   showPreviewFeedback(await copyText(storyPermalink(s)) ? "Link copied to clipboard." : "Could not copy link. Check clipboard permissions.");
 });
 el.previewDialog.addEventListener("close", () => render());
+el.storyDetailView.addEventListener("click", (event) => {
+  if (event.target.closest("[data-detail-back]")) {
+    if (history.state && history.state.detail) history.back();
+    else {
+      pendingStoryId = null; detailId = null;
+      const params = new URLSearchParams(location.search); params.delete("story");
+      const query = params.toString(); history.replaceState(null, "", query ? "?" + query : location.pathname);
+      render(); fetchStories(true);
+    }
+    return;
+  }
+  if (event.target.closest("[data-detail-save]")) { if (detailId != null) toggleSave(detailId); return; }
+  if (event.target.closest("[data-detail-share]")) { const story = findStory(detailId); if (story) shareStories([story]); return; }
+  const link = event.target.closest("[data-detail-story-id]");
+  if (!link) return;
+  event.preventDefault();
+  history.replaceState({ ...(history.state || {}), detailScrollY: window.scrollY }, "", location.href);
+  const group = link.dataset.group, position = Number(link.dataset.position || 0), nextId = link.dataset.detailStoryId;
+  trackEvent("relevant_click", { story_id: detailId, group, position });
+  trackEvent("next_card_click", { story_id: nextId, from_story_id: detailId, group, position });
+  openStoryDetail(nextId);
+});
 [el.previewDialog, el.financialDialog, el.opsDialog, el.feedbackDialog, el.installDialog]
   .filter(Boolean).forEach((dialog) => dialog.addEventListener("click", (event) => {
     if (event.target === dialog && dialog.open) dialog.close();
   }));
-window.addEventListener("popstate", () => {
+window.addEventListener("popstate", (event) => {
   readUrl();
-  state.view = "feed"; el.notesToggle.setAttribute("aria-pressed", "false");
+  if (pendingStoryId) { openStoryDetail(pendingStoryId, { push: false, restoreScroll: event.state?.detailScrollY }); return; }
+  detailId = null;
+  state.view = "feed"; el.storyDetailView.hidden = true; el.notesToggle.setAttribute("aria-pressed", "false");
   el.feedHeading.textContent = state.topic
     ? (el.topicList.querySelector('[data-topic="' + CSS.escape(state.topic) + '"] span')?.textContent || state.topic)
     : "Latest stories";
@@ -1015,7 +1151,7 @@ window.addEventListener("popstate", () => {
   el.sortNewest.setAttribute("aria-pressed", String(state.sort === "newest"));
   el.sortOldest.setAttribute("aria-pressed", String(state.sort === "oldest"));
   updateFilterCount(); syncBottomTabs();
-  fetchStories(true);
+  fetchStories(true).then(() => window.scrollTo(0, Math.max(0, Number(event.state?.feedScrollY) || 0)));
 });
 el.noteForm.addEventListener("submit", (e) => {
   e.preventDefault();
@@ -1310,7 +1446,7 @@ document.addEventListener("keydown", (e) => {
     else if (e.key === "s") { state.savedOnly = true; el.savedToggle.setAttribute("aria-pressed", "true"); writeUrl(); render(); }
   } else if (e.key === "j") { e.preventDefault(); moveCursor(1); }
   else if (e.key === "k") { e.preventDefault(); moveCursor(-1); }
-  else if (e.key === "Enter") { const c = focusCard(); if (c) openPreview(c.dataset.id); }
+  else if (e.key === "Enter") { const c = focusCard(); if (c) openStoryDetail(c.dataset.id); }
   else if (e.key === "o") { const c = focusCard(); const story = c && findStory(c.dataset.id); if (story && story.source_url) window.open(story.source_url, "_blank", "noopener"); }
   else if (e.key === "s") { const c = focusCard(); if (c) toggleSave(c.dataset.id); }
   else if (e.key === "u") { el.unreadToggle.click(); }
@@ -1319,6 +1455,7 @@ document.addEventListener("keydown", (e) => {
 
 /* ---------- boot ---------- */
 
+if ("scrollRestoration" in history) history.scrollRestoration = "manual";
 applyTheme(localStorage.getItem("bn.theme") ||
   (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
 readUrl();
@@ -1331,5 +1468,5 @@ el.unreadToggle.setAttribute("aria-pressed", String(state.unreadOnly));
 el.savedToggle.setAttribute("aria-pressed", String(state.savedOnly));
 setActiveSurface(null);
 fetchStories(true).then(() => {
-  if (pendingStoryId) { const id = pendingStoryId; pendingStoryId = null; openPreview(id); }
+  if (pendingStoryId) openStoryDetail(pendingStoryId, { push: false });
 });

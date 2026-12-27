@@ -1,0 +1,33 @@
+name: PR57 preview screenshots and story-chain coverage
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preview-evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install Playwright
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Capture real preview screenshots and query the 20 existing story records
+        env:
+          PREVIEW_URL: https://business-news-app-git-feat-reel-psychology-story-chain-aariv2.vercel.app
+        run: node scripts/capture_reel_preview.mjs
+      - name: Upload preview evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr57-preview-screenshots-and-chain-coverage
+          path: artifacts/reel-preview/
+          if-no-files-found: warn
+          retention-days: 14

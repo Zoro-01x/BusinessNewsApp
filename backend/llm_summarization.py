@@ -19,11 +19,13 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 
 import requests
 
-MIN_WORDS = 55
+from reel_patterns import parse_pattern_output, plain_pattern_metadata
+
+MIN_WORDS = 40
 MAX_WORDS = 65
 MAX_INPUT_WORDS = 300
 # Free Groq currently advertises 8K TPM / 10 RPM for GPT-OSS 20B.
-# 300 words are roughly 450 input tokens; keep enough room for the 55-65 word output.
+# 300 words are roughly 450 input tokens; keep enough room for the 40-65 word output.
 DEFAULT_PROVIDER_MIN_INTERVAL_SECONDS = 6.0
 GROQ_MIN_INTERVAL_SECONDS = 18.0
 MAX_LLM_SUMMARIES_PER_RUN = 15
@@ -42,12 +44,14 @@ ARTICLE_FETCH_TIMEOUT_SECONDS = 6
 # The task instruction is deliberately explicit; the title is a separate
 # context field and never included in the counted output.
 SYSTEM_PROMPT = (
-    "Write one neutral, factual news summary of exactly 60 words in exactly "
-    "four complete sentences. Explain what happened, who is affected, and why "
-    "it matters. Use only facts stated in the source; never invent figures, "
-    "causes, forecasts, or details. Do not repeat or include the title. Count "
-    "the words in your draft before responding and revise until it is exactly "
-    "60 words. Output only the summary, with no heading or word count."
+    "You are Wordds' factual news editor. Use only facts in the supplied source article. Never invent numbers, causes, forecasts, winners, losers or affected groups. "
+    "Return one JSON object only with keys pattern, hook_headline, summary_60, what, why, gains, loses, what_next, source_sides_present. "
+    "Choose at most one pattern: your_money (personal consequence), gain_vs_lose (explicit winners and losers), hidden_reason (visible action and its stated reason), big_vs_small (clear scale contrast), number_shock (material number with context), what_next (pending decision or milestone), mistake_fall (failure and verified consequence), secret_winner (source-identified beneficiary), or plain_update. Use plain_update when no pattern is supported. "
+    "Hook rules: 5–16 words, spoken language, no jargon or clickbait. Use an abstract structure only: [affected actor or named entity] + [source-backed tension or consequence] + [open decision when one exists]. The hook must add a distinct reason to click, not copy or lightly rewrite the title. Do not invent a personal stake, conflict, outcome or question. If no supported hook exists, use plain_update and leave hook_headline empty. Never copy a hook from another story. Prefer plain-language terms in hooks: say 'gold-loan lenders' rather than specialist lender acronyms, and 'economic growth' rather than 'GDP'. Avoid unexplained abbreviations. "
+    "summary_60 rules: 40–65 words; target exactly 60 words. Use four complete sentences. Sentence 1 states the event and affected actor. Sentence 2 explains only a source-stated mechanism or reason. Sentence 3 gives the strongest concrete fact or comparison, preserving the source's exact number and meaning. Sentence 4 ends with a supported consequence or next step. Do not repeat the title or add defensive caveats as a substitute for payoff. "
+    "Every number must preserve its amount, unit, metric and reporting period. Compare like with like: additions or flows are not totals or stocks, and period-specific figures are not cumulative figures. Keep uncertainty exact: could, may and might must remain conditional, not asserted outcomes. Do not turn correlation or timing into causation. State a cause only when the source explicitly states it. "
+    "what, why, gains, loses and what_next must each be concise, source-backed phrases of at most 12 words; use null when unsupported. gains and loses must both be null unless the source explicitly identifies both sides. source_sides_present is true only when both sides are supported. "
+    "No fake shock or generic filler. The hook promise must match the summary payoff; otherwise use plain_update."
 )
 
 PROVIDERS = (
@@ -219,14 +223,26 @@ def _is_quote_led_summary(text):
     ))
 
 
+def _sentence_count(text):
+    value = re.sub(
+        r"\b(?:U\.S|U\.K|E\.U|Mr|Mrs|Dr|Inc|Ltd|e\.g|i\.e)\.",
+        lambda match: match.group(0).replace(".", ""),
+        str(text or ""),
+        flags=re.I,
+    )
+    return len([part for part in re.split(r"(?<=[.!?])\s+", value.strip()) if part.strip()])
+
+
 def validate_llm_summary(summary, title=""):
-    """Return a valid summary or empty string; never repair invalid model output."""
+    """Return a valid 4-sentence summary or empty string; never repair model output."""
     if not isinstance(summary, str):
         return ""
     text = clean_summary_text(summary).strip('"“”')
     if _is_quote_led_summary(text):
         return ""
-    if not text or _word_count(text) < max(40, MIN_WORDS) or _word_count(text) > MAX_WORDS:
+    if not text or _word_count(text) < MIN_WORDS or _word_count(text) > MAX_WORDS:
+        return ""
+    if _sentence_count(text) != 4:
         return ""
     if not re.search(r"[.!?][\"'”’)]?$", text):
         return ""
@@ -344,7 +360,12 @@ def _headline_hash(title):
 def _provider_user_prompt(title, article, correction):
     marker = "RETRY_ONLY:"
     if (correction or "").startswith(marker):
-        return correction[len(marker):].strip() + "\nReturn only the corrected summary."
+        return (
+            f"Title (context only; never repeat): {title}\n\n"
+            f"Source article (facts only):\n{article}\n\n"
+            + correction[len(marker):].strip()
+            + "\nReturn only the corrected JSON object."
+        )
     return (
         f"Title (context only; never repeat): {title}\n\n"
         f"Source article (facts only):\n{article}\n\n"
@@ -363,7 +384,7 @@ def _openai_call(provider, key, title, article, correction, timeout):
                 {"role": "user", "content": prompt},
             ],
             "temperature": 0.1,
-            "max_tokens": 180,
+            "max_tokens": 500,
             "stream": False,
         },
         timeout=timeout,
@@ -383,7 +404,7 @@ def _cloudflare_call(provider, key, title, article, correction, timeout):
                 {"role": "system", "content": SYSTEM_PROMPT},
                 {"role": "user", "content": prompt},
             ],
-            "max_tokens": 800,
+            "max_tokens": 500,
             "temperature": 0.1,
             # GLM-4.7-Flash supports these Workers AI chat-completion inputs.
             # Disable hidden reasoning so the output budget is used for the summary.
@@ -602,11 +623,14 @@ class SummaryRunBudget:
         self.provider_errors = {}
         self.llm_empty_content_with_reasoning = 0
         self.provider_error_log_lines = 0
+        self.last_raw_output = None
+        self.last_raw_provider = None
+        self.last_raw_model = None
         self.llm_input_words_total = 0
         self.llm_input_words_calls = 0
         self.retry_input_words = 0
         self.summary_validation_failures = 0
-        self.summary_word_count_distribution = {"under_55": 0, "55_to_65": 0, "over_65": 0}
+        self.summary_word_count_distribution = {"under_40": 0, "40_to_65": 0, "over_65": 0}
         self.summary_word_count_total = 0
         self.summary_word_count_min = None
         self.summary_word_count_max = None
@@ -664,6 +688,7 @@ class SummaryRunBudget:
             "model_name": self.extractive.model_name,
             "model_version": self.extractive.model_version,
             "provider": "extractive",
+            **plain_pattern_metadata(),
         }
 
     def _cluster_match(self, title):
@@ -729,7 +754,14 @@ class SummaryRunBudget:
                 timeout = min(timeout_cap, max(0.1, remaining))
                 correction, call_title, call_article = "", title, compressed_article
                 if attempt:
-                    previous_count = _word_count(previous_output)
+                    previous_candidate = previous_output
+                    try:
+                        previous_cleaned = str(previous_output or "").strip()
+                        previous_cleaned = re.sub(r"^\s*```(?:json)?\s*|\s*```$", "", previous_cleaned, flags=re.I)
+                        previous_candidate = json.loads(previous_cleaned).get("summary_60", previous_output)
+                    except (ValueError, TypeError, AttributeError):
+                        pass
+                    previous_count = _word_count(previous_candidate)
                     if previous_count < 60:
                         adjustment = f"add exactly {60 - previous_count} words"
                     elif previous_count > 60:
@@ -738,15 +770,17 @@ class SummaryRunBudget:
                         adjustment = "keep exactly 60 words"
                     correction = (
                         "RETRY_ONLY: The previous summary was "
-                        f"{previous_count} words. To reach exactly 60 words, {adjustment}. "
-                        f"Failed summary: {previous_output}\n"
-                        "Write exactly four complete sentences. Count the words before output "
-                        "and revise until the count is exactly 60. Preserve the facts and "
-                        "meaning. Output only the corrected summary."
+                        f"{previous_count} words. To target exactly 60 words, {adjustment}. "
+                        "Write exactly four complete sentences in the accepted 40–65 word range; do not pad with filler. "
+                        f"Previous summary for factual continuity: {previous_candidate}\n"
+                        "Return the complete required JSON object again. Keep the hook consequence-first "
+                        "and distinct from the title. Sentence 3 must pay off the hook. Sentence 4 must "
+                        "end with a concrete consequence or supported next step, never a defensive caveat. "
+                        "Use only facts in the supplied source context and preserve exact numbers, comparison meaning and stated causality."
                     )
-                    call_title, call_article = "", ""
+                    call_title, call_article = title, compressed_article
                     self.llm_retry += 1
-                    self.retry_input_words += _word_count(correction)
+                    self.retry_input_words += _word_count(correction) + _word_count(call_title) + _word_count(call_article)
                 call_started = self.clock()
                 self.provider_last_call[provider["name"]] = call_started
                 try:
@@ -755,6 +789,9 @@ class SummaryRunBudget:
                         account_id = _clean_api_key(self.env.get(provider["account_env"]))
                         call_config = {**provider, "url": f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{provider['model']}"}
                     output = self.call_provider(call_config, key, call_title, call_article, correction, timeout)
+                    self.last_raw_output = output
+                    self.last_raw_provider = provider["name"]
+                    self.last_raw_model = provider["model"]
                 except Exception as exc:
                     if isinstance(exc, CloudflareEmptyContentWithReasoningError):
                         self.llm_empty_content_with_reasoning += 1
@@ -772,21 +809,30 @@ class SummaryRunBudget:
                     break
                 finally:
                     self.provider_elapsed_ms += int((self.clock() - call_started) * 1000)
-                valid = validate_llm_summary(output, title)
-                if valid:
+                parsed = parse_pattern_output(output, title, validate_llm_summary, source_text=compressed_article, source_url=article_url)
+                if parsed:
+                    valid, pattern_metadata = parsed
                     self.llm_ok += 1
                     self.provider_ok[provider["name"]] = self.provider_ok.get(provider["name"], 0) + 1
-                    metadata = {"model_name": provider["model"], "model_version": provider["name"], "provider": provider["name"]}
+                    metadata = {"model_name": provider["model"], "model_version": provider["name"],
+                                "provider": provider["name"], **pattern_metadata,
+                                "source_text_excerpt": compressed_article}
                     self._remember_cluster(title, valid, metadata)
                     return valid, metadata
                 failed_output = output if isinstance(output, str) else str(output or "")
-                failed_word_count = _word_count(failed_output)
+                failed_candidate = failed_output
+                try:
+                    failed_cleaned = re.sub(r"^\s*```(?:json)?\s*|```$", "", failed_output.strip(), flags=re.I)
+                    failed_candidate = json.loads(failed_cleaned).get("summary_60", failed_output)
+                except (ValueError, TypeError, AttributeError):
+                    pass
+                failed_word_count = _word_count(failed_candidate)
                 if failed_word_count < MIN_WORDS:
-                    word_count_bucket = "under_55"
+                    word_count_bucket = "under_40"
                 elif failed_word_count > MAX_WORDS:
                     word_count_bucket = "over_65"
                 else:
-                    word_count_bucket = "55_to_65"
+                    word_count_bucket = "40_to_65"
                 self.summary_validation_failures += 1
                 self.summary_word_count_distribution[word_count_bucket] += 1
                 self.summary_word_count_total += failed_word_count
@@ -807,6 +853,7 @@ class SummaryRunBudget:
                     continue
                 break
         result = self._fallback(title, article, source_name)
+        result[1]["source_text_excerpt"] = compressed_article
         self._remember_cluster(title, result[0], result[1])
         return result
 

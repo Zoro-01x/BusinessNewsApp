@@ -18,11 +18,10 @@ from llm_summarization import (
 )
 
 VALID_60 = (
-    "Company leaders announced a regional manufacturing expansion after customer demand strengthened. "
-    "The plan adds production capacity and is expected to support new orders from industrial buyers. "
-    "Management said suppliers and local contractors will take part in the project. "
-    "Workers in the affected facilities may see additional hiring as construction progresses. "
-    "The company will publish detailed milestones after its board approves the final budget."
+    "Company leaders announced a regional manufacturing expansion after customer demand strengthened across its core markets. "
+    "The plan adds production capacity and supports new orders from industrial buyers. "
+    "Management says suppliers and local contractors will take part, creating additional work for nearby businesses around the facilities. "
+    "Construction starts after board approval, with detailed milestones due before the next production phase begins."
 )
 SHORT = "The company reported higher quarterly revenue after customer demand improved."
 LONG = " ".join(["reported"] * 66) + "."
@@ -46,6 +45,20 @@ class LlmSummaryTests(unittest.TestCase):
         )
         return budget, calls
 
+    def test_success_metadata_carries_exact_bounded_source_excerpt_used_for_prompt(self):
+        from llm_summarization import compress_article_input
+        source = " ".join(
+            f"Sentence {index} describes the regional manufacturing market and its supplier network."
+            for index in range(1, 31)
+        )
+        expected_excerpt, _ = compress_article_input(source, "Regional expansion")
+        payload = json.dumps({"pattern": "plain_update", "hook_headline": "", "summary_60": VALID_60})
+        budget, _calls = self.budget([payload])
+        summary, metadata = budget.summarize("Regional expansion", source, "Fixture")
+        self.assertEqual(summary, VALID_60)
+        self.assertEqual(metadata["source_text_excerpt"], expected_excerpt)
+        self.assertLessEqual(len(metadata["source_text_excerpt"].split()), 300)
+
     def test_business_standard_metadata_fixture_is_cleaned_and_rejected_when_short(self):
         fixture = (
             "(Image: Magnific) Sweta Kumari New Delhi 7 min read "
@@ -64,6 +77,25 @@ class LlmSummaryTests(unittest.TestCase):
             + VALID_60
         )
         self.assertEqual(validate_llm_summary(fixture), VALID_60)
+
+    def test_45_word_four_sentence_summary_is_accepted(self):
+        summary = (
+            "Company reported stronger orders across its main markets this quarter. "
+            "New production lines will add capacity for industrial customers. "
+            "Suppliers and contractors will support the expansion during construction. "
+            "Work begins after board approval, with milestones expected later this year regionally for customers across the region."
+        )
+        self.assertEqual(len(summary.split()), 45)
+        self.assertEqual(validate_llm_summary(summary), summary)
+
+    def test_summaries_must_have_exactly_four_sentences(self):
+        three_sentences = (
+            "Company leaders announced a regional manufacturing expansion after customer demand strengthened across its core markets. "
+            "The plan adds production capacity and supports new orders from industrial buyers. "
+            "Management says suppliers and local contractors will take part, creating new work for local businesses; construction starts after board approval, with detailed milestones due before the next production phase begins across the region."
+        )
+        self.assertEqual(validate_llm_summary(three_sentences), "")
+        self.assertEqual(validate_llm_summary(VALID_60), VALID_60)
 
     def test_quote_led_summaries_are_rejected(self):
         from llm_summarization import validate_llm_summary
@@ -112,7 +144,7 @@ class LlmSummaryTests(unittest.TestCase):
             with self.assertRaises(CloudflareEmptyContentWithReasoningError):
                 _cloudflare_call(provider, "fixture-token", "Title", VALID_60, "", 5)
         payload = post.call_args.kwargs["json"]
-        self.assertEqual(payload["max_tokens"], 800)
+        self.assertEqual(payload["max_tokens"], 500)
         self.assertIsNone(payload["reasoning_effort"])
         self.assertEqual(payload["chat_template_kwargs"], {"enable_thinking": False})
         log_text = "\\n".join(captured.output)
@@ -159,7 +191,7 @@ class LlmSummaryTests(unittest.TestCase):
         ):
             output = _cloudflare_call(provider, "fixture-token", "Title", VALID_60, "", 5)
         self.assertEqual(output, VALID_60)
-        self.assertEqual(post.call_args.kwargs["json"]["max_tokens"], 800)
+        self.assertEqual(post.call_args.kwargs["json"]["max_tokens"], 500)
         log_text = "\\n".join(captured.output)
         self.assertIn("content_length=", log_text)
         self.assertNotIn(VALID_60, log_text)
@@ -456,7 +488,7 @@ class LlmSummaryTests(unittest.TestCase):
             summary, meta = budget.summarize(title, VALID_60)
             self.assertEqual(meta["provider"], "groq")
             counts.append(len(summary.split()))
-        self.assertEqual(counts, [63, 63, 63])
+        self.assertEqual(counts, [60, 60, 60])
         print("LLM_FIXTURE_WORD_COUNTS=" + ",".join(map(str, counts)))
 
 
@@ -532,7 +564,7 @@ class LlmSummaryTests(unittest.TestCase):
         self.assertIn("18 percent", compressed)
         self.assertIn("Jane Doe", compressed)
 
-    def test_validation_retry_omits_article_and_title(self):
+    def test_validation_retry_retains_compressed_source_context(self):
         captured = []
         def provider(cfg, key, title, article, correction, timeout):
             captured.append((title, article, correction))
@@ -541,8 +573,8 @@ class LlmSummaryTests(unittest.TestCase):
                                   article_fetcher=lambda _url: "", sleeper=lambda _seconds: None)
         summary, meta = budget.summarize("Title", VALID_60)
         self.assertEqual(meta["provider"], "groq")
-        self.assertEqual(captured[1][0], "")
-        self.assertEqual(captured[1][1], "")
+        self.assertEqual(captured[1][0], "Title")
+        self.assertEqual(captured[1][1], VALID_60)
         self.assertIn(SHORT, captured[1][2])
         self.assertIn("The previous summary was 10 words.", captured[1][2])
         self.assertIn("add exactly 50 words", captured[1][2])
@@ -551,12 +583,20 @@ class LlmSummaryTests(unittest.TestCase):
         self.assertGreater(budget.metrics()["retry_input_words"], 0)
 
 
-    def test_summary_prompt_requires_exactly_60_words_and_four_sentences(self):
+    def test_summary_prompt_requires_structured_patterns_and_exactly_60_words(self):
         from llm_summarization import SYSTEM_PROMPT
         self.assertIn("exactly 60 words", SYSTEM_PROMPT)
-        self.assertIn("exactly four", SYSTEM_PROMPT)
-        self.assertIn("Count the words in your draft before responding", SYSTEM_PROMPT)
-        self.assertIn("Output only the summary", SYSTEM_PROMPT)
+        self.assertIn("four complete sentences", SYSTEM_PROMPT)
+        self.assertIn("Return one JSON object only", SYSTEM_PROMPT)
+        self.assertIn("your_money", SYSTEM_PROMPT)
+        self.assertIn("gain_vs_lose", SYSTEM_PROMPT)
+        self.assertIn("plain_update", SYSTEM_PROMPT)
+        self.assertIn("40–65 words", SYSTEM_PROMPT)
+        self.assertIn("[affected actor or named entity]", SYSTEM_PROMPT)
+        self.assertIn("Every number must preserve its amount, unit, metric and reporting period", SYSTEM_PROMPT)
+        self.assertIn("source_sides_present", SYSTEM_PROMPT)
+        self.assertIn("No fake shock", SYSTEM_PROMPT)
+        self.assertNotIn("Your mortgage payment could jump", SYSTEM_PROMPT)
 
     def test_failed_summary_word_count_metrics_and_logs_are_content_free(self):
         responses = []
@@ -574,16 +614,16 @@ class LlmSummaryTests(unittest.TestCase):
                 summary, metadata = budget.summarize(f"Story {index}", VALID_60)
                 self.assertEqual(metadata["provider"], "groq")
         log_text = "\\n".join(captured.output)
-        self.assertIn("summary_validation_failed provider=groq attempt=1 word_count=10 bucket=under_55", log_text)
+        self.assertIn("summary_validation_failed provider=groq attempt=1 word_count=10 bucket=under_40", log_text)
         self.assertIn("summary_validation_failed provider=groq attempt=1 word_count=70 bucket=over_65", log_text)
-        self.assertIn("summary_validation_failed provider=groq attempt=1 word_count=60 bucket=55_to_65", log_text)
+        self.assertIn("summary_validation_failed provider=groq attempt=1 word_count=60 bucket=40_to_65", log_text)
         self.assertNotIn(SHORT, log_text)
         self.assertNotIn("excess excess", log_text)
         self.assertNotIn("plain plain", log_text)
         metrics = budget.metrics()
         self.assertEqual(metrics["summary_validation_failures"], 3)
         self.assertEqual(metrics["summary_word_count_distribution"],
-                         {"under_55": 1, "55_to_65": 1, "over_65": 1})
+                         {"under_40": 1, "40_to_65": 1, "over_65": 1})
         self.assertEqual(metrics["summary_word_count_min"], 10)
         self.assertEqual(metrics["summary_word_count_max"], 70)
         self.assertEqual(metrics["summary_word_count_avg"], 46.67)

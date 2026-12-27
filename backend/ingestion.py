@@ -19,7 +19,8 @@ import requests
 sys.path.insert(0, os.path.dirname(__file__))
 
 from config import get_section
-from database import db_connection, get_connection
+from database import db_connection, get_connection, has_story_pattern_columns
+from editorial_quality import classify_business_feed
 from rss_taxonomy import TAXONOMY_VERSION, classify_rss
 from summarization import get_configured_summarizer, validate_summary_word_count
 
@@ -771,6 +772,9 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, fee
                         continue
 
                     classification = classify_rss(title, description)
+                    feed_quality = classify_business_feed(title, description, link, classification.get("category_slug"), classification.get("subcategory_slug"))
+                    # Advertorial, advice, lifestyle and sports items are stored but bypass pattern prompting.
+                    llm_classification = classification if feed_quality["eligible"] else {**classification, "category_slug": "uncategorized"}
                     image_url, image_source, image_fetched_at = resolve_story_image(entry, link, fetch_fallback=False)
 
                     summary_started = time.perf_counter()
@@ -779,7 +783,7 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, fee
                         if summary_budget is not None:
                             summary_text, summary_meta = summary_budget.summarize(
                                 title, description, source_name, link,
-                                classification=classification,
+                                classification=llm_classification,
                             )
                         else:
                             summary_text = (
@@ -793,20 +797,38 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, fee
                     # keeps the story eligible for the poller's later
                     # summary backfill (WHERE summary_60 IS NULL OR '').
 
-                    cursor.execute(
-                        """INSERT INTO stories
-                           (headline, summary_60, why_it_matters, source_url, source_name, author,
-                            published_at, content, image_url, image_source, image_fetched_at,
-                            moderation_status, is_breaking, rss_category_slug, rss_subcategory_slug,
-                            rss_taxonomy_version)
-                           VALUES (?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?) RETURNING id""",
-                        (
-                            title, summary_text, link, source_name, author, published,
-                            description, image_url, image_source, image_fetched_at, moderation_status,
-                            classification["category_slug"], classification["subcategory_slug"],
-                            TAXONOMY_VERSION,
-                        ),
-                    )
+                    pattern_meta = summary_meta or {}
+                    if has_story_pattern_columns(conn):
+                        cursor.execute(
+                            """INSERT INTO stories
+                               (headline, summary_60, why_it_matters, source_url, source_name, author,
+                                published_at, content, image_url, image_source, image_fetched_at,
+                                moderation_status, is_breaking, rss_category_slug, rss_subcategory_slug,
+                                rss_taxonomy_version, pattern, hook_headline, what, why, gains, loses,
+                                what_next, source_sides_present, source_text_excerpt)
+                               VALUES (?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id""",
+                            (title, summary_text, link, source_name, author, published,
+                             description, image_url, image_source, image_fetched_at, moderation_status,
+                             classification["category_slug"], classification["subcategory_slug"],
+                             TAXONOMY_VERSION, pattern_meta.get("pattern", "plain_update"),
+                             pattern_meta.get("hook_headline") or None, pattern_meta.get("what"),
+                             pattern_meta.get("why"), pattern_meta.get("gains"), pattern_meta.get("loses"),
+                             pattern_meta.get("what_next"), int(bool(pattern_meta.get("source_sides_present"))),
+                             pattern_meta.get("source_text_excerpt")),
+                        )
+                    else:
+                        cursor.execute(
+                            """INSERT INTO stories
+                               (headline, summary_60, why_it_matters, source_url, source_name, author,
+                                published_at, content, image_url, image_source, image_fetched_at,
+                                moderation_status, is_breaking, rss_category_slug, rss_subcategory_slug,
+                                rss_taxonomy_version, source_text_excerpt)
+                               VALUES (?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?) RETURNING id""",
+                            (title, summary_text, link, source_name, author, published,
+                             description, image_url, image_source, image_fetched_at, moderation_status,
+                             classification["category_slug"], classification["subcategory_slug"], TAXONOMY_VERSION,
+                             (summary_meta or {}).get("source_text_excerpt")),
+                        )
                     story_row = cursor.fetchone()
                     story_id = story_row[0] if story_row is not None else None
                     if summary_text and summary_meta and story_id is not None:
