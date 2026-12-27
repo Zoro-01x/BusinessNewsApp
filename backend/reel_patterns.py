@@ -61,10 +61,6 @@ def validate_factual_claims(text, source_text):
     """Reject unsupported numbers, comparison scope/direction, and causal upgrades."""
     claim = str(text or "")
     source = str(source_text or "")
-    source_numbers = _normalized_numbers(source)
-    missing_numbers = sorted(_normalized_numbers(claim) - source_numbers)
-    if missing_numbers:
-        return False, "unsupported_number:" + ",".join(missing_numbers)
 
     comparison = re.compile(
         r"\b(?:more than|less than|higher than|lower than|compared with|compared to|"
@@ -73,8 +69,6 @@ def validate_factual_claims(text, source_text):
         re.I,
     )
     if comparison.search(claim):
-        if not comparison.search(source):
-            return False, "unsupported_comparison"
         if (re.search(r"\b(?:surpass|surpassed|own more|owns more|more homes|more homeowners|"
                       r"homeownership)\b", claim, re.I)
                 and re.search(r"\badded\b.{0,80}\bhomeowners\b", source, re.I)
@@ -84,6 +78,13 @@ def validate_factual_claims(text, source_text):
             r"\b(?:record|highest|largest|most ever|all.time high)\b", source, re.I
         ):
             return False, "unsupported_comparison:record_not_in_source"
+        if not comparison.search(source):
+            return False, "unsupported_comparison"
+
+    source_numbers = _normalized_numbers(source)
+    missing_numbers = sorted(_normalized_numbers(claim) - source_numbers)
+    if missing_numbers:
+        return False, "unsupported_number:" + ",".join(missing_numbers)
 
     strong_cause = re.compile(
         r"\b(?:directly leads? to|causes?|caused|result(?:s|ed) in|led to|"
@@ -105,6 +106,7 @@ def validate_factual_claims(text, source_text):
         if not source_has_explicit_cause or (source_only_modal and assertive_claim):
             return False, "causal_claim_not_stated_at_that_strength"
     return True, "supported"
+
 
 
 PROMPT_EXAMPLE_HOOKS = ()
