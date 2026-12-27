@@ -1,3 +1,4 @@
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -93,6 +94,21 @@ class ReelPatternTests(unittest.TestCase):
         self.assertIsNone(parse_pattern_output({"pattern":"number_shock","hook_headline":"A big number","summary_60":"too short"}, "Title", validate_summary))
         generic = " ".join(["investors", "will", "watch", "closely"] + ["word"] * 56)
         self.assertIsNone(parse_pattern_output({"pattern":"number_shock","hook_headline":"A real number changes the story","summary_60":generic}, "Title", validate_summary))
+
+    def test_production_20_story_snapshot_measures_three_link_coverage(self):
+        fixture_path = Path(__file__).parent / "fixtures" / "reel_production_20_story_direction_snapshot.json"
+        snapshot = json.loads(fixture_path.read_text(encoding="utf-8"))
+        stories = snapshot["stories"]
+        self.assertEqual(len(stories), 20)
+        link_counts = [
+            len(item["upstream"]) + len(item["downstream"])
+            for item in stories
+        ]
+        with_three = sum(count >= 3 for count in link_counts)
+        coverage = with_three / len(stories) * 100
+        self.assertEqual(sum(count > 0 for count in link_counts), 2)
+        self.assertEqual(with_three, 0)
+        self.assertEqual(coverage, 0.0)
 
     def test_gold_price_story_is_upstream_context_for_later_rbi_relief_story(self):
         relief_story = {
@@ -253,7 +269,7 @@ class ReelPatternTests(unittest.TestCase):
             "Deposits contracted by ₹2.86 trillion during the fortnight.",
         )
         self.assertFalse(ok)
-        self.assertEqual(reason, "unsupported_number:2")
+        self.assertEqual(reason, "contradicted_number:deposits:2!=2.86")
 
     def test_factual_guard_rejects_additions_misreported_as_total_homeownership(self):
         from reel_patterns import validate_factual_claims
