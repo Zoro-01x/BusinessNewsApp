@@ -140,6 +140,9 @@ def validate_hook(hook, title, source_text, prompt_examples=PROMPT_EXAMPLE_HOOKS
     if jargon:
         return False, "jargon:" + jargon.group(0)
     evidence = " ".join(part for part in (str(title or ""), str(source_text or "")) if part)
+    facts_ok, fact_reason = validate_factual_claims(value, evidence)
+    if not facts_ok:
+        return False, fact_reason
     missing_numbers = sorted(_normalized_numbers(value) - _normalized_numbers(evidence))
     if missing_numbers:
         return False, "unsupported_number:" + ",".join(missing_numbers)
@@ -154,9 +157,6 @@ def validate_hook(hook, title, source_text, prompt_examples=PROMPT_EXAMPLE_HOOKS
         return False, "headline_copy"
     if any(hook_normalized == normalized(example) for example in prompt_examples):
         return False, "prompt_example_copy"
-    facts_ok, fact_reason = validate_factual_claims(value, evidence)
-    if not facts_ok:
-        return False, fact_reason
     return True, "accepted"
 
 
