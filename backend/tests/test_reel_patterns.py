@@ -291,7 +291,7 @@ class ReelPatternTests(unittest.TestCase):
             "Economists say this payment choice could make grocery prices rise for everyone.",
         )
         self.assertFalse(ok)
-        self.assertEqual(reason, "causal_claim_not_stated_at_that_strength")
+        self.assertEqual(reason, "causal_claim_exceeds_source_modality")
 
     def test_factual_guard_rejects_unsupported_record_borrowing_claim(self):
         from reel_patterns import validate_factual_claims
