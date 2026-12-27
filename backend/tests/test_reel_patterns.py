@@ -178,6 +178,39 @@ class ReelPatternTests(unittest.TestCase):
         self.assertIsNone(score_relevant_link(current, candidate))
 
 
+    def test_fenced_json_model_response_is_parsed_as_structured_output(self):
+        payload = {
+            "pattern": "your_money",
+            "hook_headline": "Your mortgage payment could jump by $1,066",
+            "summary_60": VALID_PAYOFF_60,
+            "source_sides_present": False,
+        }
+        raw = "```json\\n" + __import__("json").dumps(payload) + "\\n```"
+        summary, metadata = parse_pattern_output(
+            raw, "Adjustable-rate mortgages return", validate_summary,
+            source_text="Borrowers could see a $1,066 jump in monthly mortgage payments.",
+        )
+        self.assertEqual(summary, VALID_PAYOFF_60)
+        self.assertEqual(metadata["pattern"], "your_money")
+        self.assertEqual(metadata["hook_headline"], payload["hook_headline"])
+
+    def test_hook_requires_more_than_a_shortened_headline(self):
+        self.assertFalse(_is_clickworthy_hook(
+            "MacKenzie Scott gave away $1 billion in a single gift",
+            "MacKenzie Scott gave away $1 billion in a single gift",
+            "MacKenzie Scott donated $1 billion to food banks.",
+        ))
+        self.assertTrue(_is_clickworthy_hook(
+            "Your grocery bill could rise as stores pass BNPL fees along",
+            "30% of Americans use BNPL loans to pay for groceries",
+            "Consumers could pay more when stores pass buy-now-pay-later fees into grocery prices.",
+        ))
+        self.assertTrue(_is_clickworthy_hook(
+            "India's IT jobs could face a new US policy test",
+            "Can a US offshoring review affect India's IT jobs?",
+            "Workers in India's IT sector could face policy uncertainty.",
+        ))
+
     def test_hook_bar_rejects_plain_restating_and_generic_heres_why(self):
         self.assertFalse(_is_clickworthy_hook(
             "Housing sales fell 8% across nine cities",
