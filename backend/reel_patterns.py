@@ -98,17 +98,17 @@ def _is_clickworthy_hook(hook, title, summary):
     personal_cue = re.search(
         r"\b(?:your|you|borrowers?|customers?|workers?|employees?|households?|farmers?|"
         r"taxpayers?|savers?|buyers?|users?|founders?|retirees?|investors?|lenders?|"
-        r"banks?|homeowners?|job seekers?|small businesses|business owners?|tech workers?)\b",
+        r"banks?|homeowners?|waitresses?|renters?|tenants?|shoppers?|consumers?|millennials?|jobs?|nbfcs?|job seekers?|small businesses|business owners?|tech workers?)\b",
         hook, re.I,
     )
     tension = re.search(
         r"\b(?:jump|rise|rose|fall|fell|drop|dropped|decline|declined|squeeze|pressure|"
         r"risk|stall|lose|loses|cost|pay|cut|freeze|ban|block|delay|tighten|force|"
-        r"versus|vs\.?|while|but|despite|miss|shortage|surge|slump|rebound|faces?)\b",
+        r"versus|vs\.?|while|but|despite|miss|shortage|surge|slump|rebound|faces?|hikes?|change|changed|boost|slip|slips|ditched|eviction|evict|crash|plunge|plunges|raise|raised|higher|lower|turned?)\b",
         hook, re.I,
     )
     open_loop = re.search(
-        r"\b(?:could|may|might|if|unless|whether|when|before|after|pending|next|"
+        r"\b(?:could|may|might|if|unless|whether|when|before|after|pending|next|why|how|"
         r"decision|review|awaits?|still|yet|set to|what happens|how much|who pays|who wins)\b",
         hook, re.I,
     )
@@ -118,7 +118,7 @@ def _is_clickworthy_hook(hook, title, summary):
     personal_stakes = re.search(
         r"\b(?:borrowers?|customers?|workers?|employees?|households?|farmers?|"
         r"taxpayers?|savers?|buyers?|users?|founders?|retirees?|investors?|lenders?|"
-        r"homeowners?|job seekers?|business owners?|tech workers?)\b",
+        r"homeowners?|waitresses?|waitressing|renters?|tenants?|shoppers?|consumers?|millennials?|jobs?|nbfcs?|job seekers?|business owners?|tech workers?)\b",
         summary, re.I,
     )
     hook_leads_with_person = re.match(
