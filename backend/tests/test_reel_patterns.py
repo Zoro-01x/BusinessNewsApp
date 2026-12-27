@@ -397,11 +397,8 @@ class ReelPatternTests(unittest.TestCase):
             "published_at": "2026-12-22 10:00:00",
         }
         link = score_relevant_link(later, earlier)
-        self.assertIsNotNone(link)
-        self.assertEqual(link["link_type"], "topic")
-        self.assertEqual(link["direction"], "upstream")
-        self.assertTrue(link["evidence_terms"])
-        self.assertIn("not a cause claim", link["curiosity_reason"])
+        # Shared housing/finance vocabulary and taxonomy are not a named-entity chain.
+        self.assertIsNone(link)
 
     def test_topic_link_uses_time_direction_without_causal_claim(self):
         earlier = {
@@ -419,11 +416,8 @@ class ReelPatternTests(unittest.TestCase):
             "published_at": "2026-12-22 10:00:00",
         }
         link = score_relevant_link(later, earlier)
-        self.assertIsNotNone(link)
-        self.assertEqual(link["link_type"], "topic")
-        self.assertEqual(link["direction"], "upstream")
-        self.assertTrue(link["evidence_terms"])
-        self.assertIn("not a cause claim", link["curiosity_reason"])
+        # Shared housing/finance vocabulary and taxonomy are not a named-entity chain.
+        self.assertIsNone(link)
         result, meta = build_relevant_news(later, [earlier], include_meta=True)
         self.assertEqual(meta["candidate_count"], 1)
         self.assertEqual(meta["returned_topic_links"], 1)
@@ -445,9 +439,8 @@ class ReelPatternTests(unittest.TestCase):
             "published_at": "2026-12-22 10:00:00",
         }
         link = score_relevant_link(later, earlier)
-        self.assertIsNotNone(link)
-        self.assertEqual(link["link_type"], "causal")
-        self.assertEqual(link["direction"], "upstream")
+        # A generic central-bank/banking relationship has no shared named anchor.
+        self.assertIsNone(link)
 
     def test_pattern_mixing_keeps_category_priority_blocks(self):
         rows = [
