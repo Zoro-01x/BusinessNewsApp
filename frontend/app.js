@@ -16,13 +16,13 @@ const toast=m=>{toastEl.textContent=m;toastEl.hidden=false;clearTimeout(toast.ti
 async function api(path){const r=await fetch(API+path,{headers:{Accept:"application/json"},cache:"no-store"});if(!r.ok)throw new Error("Request failed ("+r.status+")");return r.json()}
 function save(){writeStore(state.store)}
 function findStory(id){return state.stories.find(s=>String(s.id)===String(id))}
-async function ensureSearchCorpus(){if(state.searchLoaded)return;if(state.searchLoadPromise)return state.searchLoadPromise;state.searchLoading=true;state.searchLoadPromise=(async()=>{let offset=state.stories.length;while(true){const data=await api("/stories?limit=500&offset="+offset);const rows=Array.isArray(data)?data:(data.stories||[]);if(!rows.length)break;const known=new Set(state.stories.map(s=>String(s.id)));state.stories.push(...rows.filter(s=>!known.has(String(s.id))));offset+=rows.length;if(rows.length<500)break;}state.searchLoaded=true;})().finally(()=>{state.searchLoading=false;state.searchLoadPromise=null});return state.searchLoadPromise}
+async function ensureSearchCorpus(){if(state.searchLoaded)return;if(state.searchLoadPromise)return state.searchLoadPromise;state.searchLoading=true;state.searchLoadPromise=(async()=>{let offset=state.stories.length;const snapshot=Math.max(0,...state.stories.map(s=>Number(s.id)||0));while(true){const data=await api("/stories?limit=500&offset="+offset+"&snapshot_max_id="+snapshot);const rows=Array.isArray(data)?data:(data.stories||[]);if(!rows.length)break;const known=new Set(state.stories.map(s=>String(s.id)));state.stories.push(...rows.filter(s=>!known.has(String(s.id))));offset+=rows.length;if(rows.length<500)break;}state.searchLoaded=true;})().finally(()=>{state.searchLoading=false;state.searchLoadPromise=null});return state.searchLoadPromise}
 
 async function loadStory(id){let s=findStory(id);if(s)return s;s=await api("/stories/"+encodeURIComponent(id));state.stories.push(s);return s}
 async function boot(){
  try{
   const migration=migrateLegacy();state.store=migration.store;state.migration=migration.counts;
-  const [stories,cats,srcs]=await Promise.all([api("/stories?limit=500&offset=0"),api("/categories"),api("/sources")]);
+  const [stories,cats,srcs]=await Promise.all([api("/stories?limit=100&offset=0"),api("/categories"),api("/sources")]);
   state.stories=Array.isArray(stories)?stories:(stories.stories||[]);
   state.categories=(cats||[]).filter(c=>c.slug!=="uncategorized"&&c.name!=="Uncategorized");const categoryOrder=["Business & Economy","Markets & Finance","Technology","India / National","World / International","Politics & Governance","Science","Health","Education & Career","Sports","Entertainment","Lifestyle","Environment & Weather","Crime & Law"];state.categories.sort((a,b)=>categoryOrder.indexOf(a.name)-categoryOrder.indexOf(b.name));
   state.sources=srcs||[];
