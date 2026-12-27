@@ -130,9 +130,9 @@ def validate_hook(hook, title, source_text, prompt_examples=PROMPT_EXAMPLE_HOOKS
         return False, "unsupported_name:" + ",".join(missing_names)
     normalized = lambda text: " ".join(re.findall(r"[a-z0-9]+", str(text or "").casefold()))
     hook_normalized, title_normalized = normalized(value), normalized(title)
-    if hook_normalized == title_normalized or difflib.SequenceMatcher(
-        None, hook_normalized, title_normalized
-    ).ratio() >= 0.88:
+    hook_terms, title_terms = set(hook_normalized.split()), set(title_normalized.split())
+    title_overlap = len(hook_terms & title_terms) / max(1, len(hook_terms))
+    if hook_normalized == title_normalized or title_overlap >= 0.82:
         return False, "headline_copy"
     if any(hook_normalized == normalized(example) for example in prompt_examples):
         return False, "prompt_example_copy"
@@ -173,7 +173,8 @@ def parse_pattern_output(raw, title, summary_validator, source_text="", source_u
     hook = _clean_optional(payload.get("hook_headline"), 180) or ""
     hook_valid, hook_reason = validate_hook(hook, title, source_text)
     if pattern not in PATTERN_IDS or pattern == "plain_update":
-        return summary, plain_pattern_metadata("", "plain_update_pattern" if hook else "empty_hook")
+        reason = hook_reason if not hook_valid else ("plain_update_pattern" if hook else "empty_hook")
+        return summary, plain_pattern_metadata("", reason)
     if not hook_valid:
         return summary, plain_pattern_metadata("", hook_reason)
 
