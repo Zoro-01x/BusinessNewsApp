@@ -378,11 +378,6 @@ def _named_entities(story):
                 found.add(word)
         if len(words) > 1:
             found.add(normalized)
-    for raw in _list_values(story, "tags"):
-        normalized = re.sub(r"[^a-z0-9]+", " ", raw.casefold()).strip()
-        words = normalized.split()
-        if words and not all(word in _ENTITY_STOP for word in words) and len(" ".join(words)) >= 3:
-            found.add(normalized)
     return found
 
 
