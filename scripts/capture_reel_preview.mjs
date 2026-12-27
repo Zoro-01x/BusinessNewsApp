@@ -23,16 +23,13 @@ async function openWithRetry(url) {
 }
 
 await openWithRetry(base);
-await page.screenshot({ path: path.join(out, "00-preview-entry.png"), fullPage: true });
 const entryDiagnostics = {
-  url: page.url(), title: await page.title(),
+  url: page.url(),
+  title: await page.title(),
   bodyText: (await page.locator("body").innerText()).slice(0, 3000),
   feedApiStatus: (await page.request.get(new URL("/stories?limit=3", base).toString())).status(),
 };
-fs.writeFileSync(path.join(out, "preview-entry-diagnostics.json"), JSON.stringify(entryDiagnostics, null, 2));
 console.log("PREVIEW_ENTRY " + JSON.stringify(entryDiagnostics));
-await page.locator(".card").first().waitFor({ state: "visible", timeout: 60000 });
-await page.screenshot({ path: path.join(out, "01-feed.png"), fullPage: true });
 
 const ids = [24195,24189,24149,24150,24152,24174,24107,24083,23970,23975,23966,23932,23919,23905,23888,23891,23894,23871,23873,23836];
 const coverage = [];
@@ -59,22 +56,42 @@ for (const id of ids) {
 }
 fs.writeFileSync(path.join(out, "20-story-chain-coverage.json"), JSON.stringify(coverage, null, 2));
 
-const detailUrl = new URL("/?story=23905", base).toString();
-await openWithRetry(detailUrl);
-await page.locator("#storyDetailView").waitFor({ state: "visible", timeout: 60000 });
-await page.screenshot({ path: path.join(out, "02-detail.png"), fullPage: true });
-const relevant = page.locator("#relevantNews");
-await relevant.waitFor({ state: "visible", timeout: 30000 });
-await relevant.screenshot({ path: path.join(out, "03-relevant-news.png") });
-
 const withChain = coverage.filter(item => item.total > 0).length;
 const atLeastThree = coverage.filter(item => item.total >= 3).length;
+const isVercelProtectionPage = /(^|\\.)vercel\\.com$/i.test(new URL(page.url()).hostname)
+  && /\\/(?:login|sso-api)(?:[/?#]|$)/i.test(new URL(page.url()).pathname);
 const report = {
-  preview_url: base, detail_story_id: 23905, stories_checked: coverage.length,
-  stories_with_chain: withChain, chain_coverage_percent: Math.round(withChain / coverage.length * 100),
+  preview_url: base,
+  detail_story_id: 23905,
+  stories_checked: coverage.length,
+  stories_with_chain: withChain,
+  chain_coverage_percent: Math.round(withChain / coverage.length * 100),
   stories_with_at_least_three_links: atLeastThree,
   below_three: coverage.filter(item => item.total < 3),
+  screenshot_status: isVercelProtectionPage ? "blocked_by_vercel_auth" : "pending",
+  entry_url: page.url(),
+  entry_title: entryDiagnostics.title,
+  feed_api_status: entryDiagnostics.feedApiStatus,
 };
 fs.writeFileSync(path.join(out, "20-story-chain-coverage-summary.json"), JSON.stringify(report, null, 2));
-console.log(JSON.stringify(report, null, 2));
-await browser.close();
+console.log("CHAIN_COVERAGE " + JSON.stringify(report, null, 2));
+
+if (isVercelProtectionPage) {
+  await browser.close();
+  console.error("SCREENSHOTS_BLOCKED: Vercel redirected the preview UI to its login/SSO page. API coverage was still collected; no feed/detail/relevant screenshots are claimed.");
+  process.exitCode = 1;
+} else {
+  await page.locator(".card").first().waitFor({ state: "visible", timeout: 60000 });
+  await page.screenshot({ path: path.join(out, "01-feed.png"), fullPage: true });
+
+  const detailUrl = new URL("/?story=23905", base).toString();
+  await openWithRetry(detailUrl);
+  await page.locator("#storyDetailView").waitFor({ state: "visible", timeout: 60000 });
+  await page.screenshot({ path: path.join(out, "02-detail.png"), fullPage: true });
+  const relevant = page.locator("#relevantNews");
+  await relevant.waitFor({ state: "visible", timeout: 30000 });
+  await relevant.screenshot({ path: path.join(out, "03-relevant-news.png") });
+  report.screenshot_status = "captured";
+  fs.writeFileSync(path.join(out, "20-story-chain-coverage-summary.json"), JSON.stringify(report, null, 2));
+  await browser.close();
+}
