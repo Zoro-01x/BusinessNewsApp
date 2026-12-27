@@ -169,7 +169,7 @@ def _hook_supported_by_summary(hook, summary):
         return normalized
 
     shared_terms = terms(hook) & terms(summary)
-    hook_numbers = set(re.findall(r"\\d[\\d,]*(?:\\.\\d+)?", str(hook or "")))
+    hook_numbers = set(re.findall(r"\d[\d,]*(?:\.\d+)?", str(hook or "")))
     summary_numbers = set(re.findall(r"\\d[\\d,]*(?:\\.\\d+)?", str(summary or "")))
     return len(shared_terms) + len(hook_numbers & summary_numbers) >= 2
 
