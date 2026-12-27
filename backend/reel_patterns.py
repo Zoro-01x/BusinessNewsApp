@@ -340,6 +340,18 @@ _ENTITY_STOP = {
 _ENTITY_STOP.update(STOPWORDS)
 
 
+def _tokens(value):
+    """Normalize searchable metadata tokens; never reads article content."""
+    clean = html.unescape(re.sub(r"<[^>]+>", " ", str(value or "")))
+    clean = re.sub(r"https?://\S+", " ", clean)
+    raw = re.findall(r"[a-z][a-z0-9]{2,}", clean.casefold())
+    normalized = {
+        token[:-1] if token.endswith("s") and len(token) > 4 and not token.endswith("ss") else token
+        for token in raw
+    }
+    return {token for token in normalized if token not in STOPWORDS}
+
+
 def _metadata_text(story):
     """Only fields that are available on the public story list are used."""
     return " ".join(
