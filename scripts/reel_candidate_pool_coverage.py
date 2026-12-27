@@ -51,11 +51,13 @@ def main():
         current = by_id[story_id]
         current_time = parse_time(current.get("published_at") or current.get("created_at"))
         links = []
+        candidate_count = 0
         if current_time:
             for candidate in candidates:
                 candidate_time = parse_time(candidate.get("published_at") or candidate.get("created_at"))
                 if not candidate_time or abs((candidate_time - current_time).total_seconds()) > 30 * 86400:
                     continue
+                candidate_count += 1
                 if relevant_link_rejection_reason(current, candidate) is not None:
                     continue
                 link = score_relevant_link(current, candidate)
@@ -69,7 +71,7 @@ def main():
                     })
         report.append({
             "story_id": story_id,
-            "candidate_pool_size": len(candidates),
+            "candidate_pool_size": candidate_count,
             "upstream": [link for link in links if link["direction"] == "upstream"],
             "downstream": [link for link in links if link["direction"] == "downstream"],
             "link_count": len(links),
