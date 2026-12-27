@@ -360,6 +360,12 @@ def _metadata_text(story):
     )
 
 
+_KNOWN_ENTITY_ANCHORS = (
+    "natural gas", "gold", "silver", "oil", "crude", "copper", "wheat",
+    "rbi", "sebi", "nse", "bse", "cdsl", "nsdl", "epfo", "gst",
+)
+
+
 def _named_entities(story):
     """Extract conservative proper-name phrases from headline and summary only."""
     text = " ".join((_text(story, "headline"), _text(story, "summary_60")))
@@ -377,6 +383,10 @@ def _named_entities(story):
                 found.add(word)
         if len(words) > 1:
             found.add(normalized)
+    folded = text.casefold()
+    for anchor in _KNOWN_ENTITY_ANCHORS:
+        if re.search(r"(?<![a-z0-9])" + re.escape(anchor) + r"(?![a-z0-9])", folded):
+            found.add(anchor)
     return found
 
 
