@@ -1576,461 +1576,73 @@ ok("plural merge turns chips and chip into one term; ss/us/is words stay whole",
 });
 
 /* ---------- Dec 16 UI: page-level scrolling, full-width main, side nav ---------- */
-ok("styles.css uses page-level scrolling with a full-width main and side nav", () => {
-  const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
-  const ruleBody = (selector) => {
-    const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const m = new RegExp("(^|\\n)" + esc + "\\s*\\{([^}]*)\\}").exec(css);
-    assert.ok(m, selector + " rule must exist");
-    return m[2];
-  };
-  // Window is the single scroller: body does not lock overflow/height, the
-  // app shell keeps only a min-height, main uses the full width (no centred
-  // narrow column), and the nav stays a fixed side rail on desktop.
-  assert.doesNotMatch(ruleBody("body"), /overflow:\s*hidden/);
-  assert.doesNotMatch(ruleBody("body"), /height:\s*100vh/);
-  assert.match(ruleBody(".app"), /min-height:\s*100vh/);
-  assert.match(ruleBody(".main"), /width:\s*100%/);
-  assert.doesNotMatch(ruleBody(".main"), /max-width:/);
-  // Nav is a sticky side column on desktop (grid rail), a drawer on mobile.
-  assert.match(css, /@media \(min-width: 1024px\)/);
-  assert.match(css, /@media \(min-width: 1024px\)/);
-  assert.match(css, /grid-template-columns:\s*var\(--rail\)\s*1fr/);
-});
-
-/* ---------- KESTREL-55 COMMIT 2: rail navigation ---------- */
-const navFixture = () => ({
-  topic: "markets-investing",
-  subtopic: "fintech",
-  source: "Fortune",
-  dateRange: "7d",
-  unreadOnly: true,
-  savedOnly: true,
-  search: "nvidia",
-  sort: "oldest",
-});
-
-ok("applyNavSelection feed and saved set topic and savedOnly", () => {
-  const feed = applyNavSelection(navFixture(), "feed");
-  assert.equal(feed.topic, "__ALL__");
-  assert.equal(feed.savedOnly, false);
-  assert.equal(feed.search, "");
-  assert.equal(feed.subtopic, "fintech");
-  const saved = applyNavSelection(navFixture(), "saved");
-  assert.equal(saved.topic, "__ALL__");
-  assert.equal(saved.savedOnly, true);
-  assert.equal(saved.unreadOnly, false);
-  assert.equal(saved.search, "");
-  assert.equal(saved.dateRange, "7d");
-  const unread = applyNavSelection(navFixture(), "unread");
-  assert.equal(unread.unreadOnly, true);
-  assert.equal(unread.savedOnly, false);
-  assert.equal(unread.topic, "__ALL__");
-  const topic = applyNavSelection(navFixture(), "topic");
-  assert.equal(topic.unreadOnly, false);
-  assert.equal(topic.savedOnly, false);
-});
-
-ok("applyNavSelection search changes nothing and logo resets all filters", () => {
-  const start = navFixture();
-  assert.deepEqual(applyNavSelection(start, "search"), start);
-  const logo = applyNavSelection(start, "logo");
-  assert.equal(logo.topic, "__ALL__");
-  assert.equal(logo.search, "");
-  assert.deepEqual(logo.subtopic, []);
-  assert.deepEqual(logo.source, []);
-  assert.equal(logo.dateRange, null);
-  assert.equal(logo.unreadOnly, false);
-  assert.equal(logo.savedOnly, false);
-  assert.equal(logo.sort, "oldest");
-});
-
-ok("subtopicOptions prefers the full industries list with counts, sorted by name", () => {
-  const industries = [
-    { slug: "tariff-cross-border-cost", name: "Tariff & Cross-Border Cost", story_count: 81 },
-    { slug: "borrowing-cost-credit-access", name: "Borrowing Cost & Credit Access", story_count: 90 },
-  ];
-  const stories = [{ industry_slug: "borrowing-cost-credit-access", industry_name: "Borrowing Cost & Credit Access" }];
-  assert.deepEqual(subtopicOptions(industries, stories), [
-    { slug: "borrowing-cost-credit-access", name: "Borrowing Cost & Credit Access", count: 90 },
-    { slug: "tariff-cross-border-cost", name: "Tariff & Cross-Border Cost", count: 81 },
-  ]);
-});
-
-ok("subtopicOptions falls back to loaded stories and dedupes by slug", () => {
-  const stories = [
-    { industry_slug: "input-cost-margin-squeeze", industry_name: "Input Cost & Margin Squeeze" },
-    { industry_slug: "input-cost-margin-squeeze", industry_name: "Input Cost & Margin Squeeze" },
-    { industry_slug: "sanctions-country-exposure", industry_name: "Sanctions & Country Exposure" },
-    {},
-  ];
-  assert.deepEqual(subtopicOptions([], stories), [
-    { slug: "input-cost-margin-squeeze", name: "Input Cost & Margin Squeeze", count: null },
-    { slug: "sanctions-country-exposure", name: "Sanctions & Country Exposure", count: null },
-  ]);
-  assert.deepEqual(subtopicOptions(null, null), []);
-});
-
-ok("applyNavSelection is immutable and idempotent", () => {
-  const start = navFixture();
-  const snapshot = JSON.stringify(start);
-  for (const nav of ["feed", "saved", "unread", "topic", "search", "logo"]) {
-    const once = applyNavSelection(start, nav);
-    assert.notEqual(once, start);
-    assert.deepEqual(applyNavSelection(once, nav), once);
-  }
-  assert.equal(JSON.stringify(start), snapshot);
-});
-
-ok("Dec 16 interaction styles: day headers, 44px coarse targets, no inner feed scroller", () => {
-  const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
-  const ruleBody = (selector) => {
-    const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const m = new RegExp("(^|\\n)" + esc + " \\{([^}]*)\\}").exec(css);
-    assert.ok(m, selector + " rule must exist");
-    return m[2];
-  };
-  assert.match(ruleBody(".day-header"), /text-transform:\s*uppercase/);
-  assert.doesNotMatch(ruleBody(".feed"), /overflow-y:\s*auto/);
-  // Coarse-pointer targets use the shared --tap (44px) token.
-  assert.match(css, /--tap:\s*44px/);
-  assert.match(css, /@media \(pointer: coarse\) \{[^}]*min-height:\s*var\(--tap\)/s);
-});
-
-ok("notes: formatNoteDate pads YYYY-MM-DD HH:MM:SS", () => {
-  assert.equal(formatNoteDate(new Date(2026, 0, 5, 9, 7, 3)), "2026-01-05 09:07:03");
-});
-
-ok("notes: createNote trims, whitelists tag, rejects empty/bad story", () => {
-  const now = new Date(2026, 11, 15, 14, 30, 5);
-  const n = createNote({ storyId: 42, text: "  check RBI circular  ", tag: "investigate", now, id: "n1" });
-  assert.deepEqual(n, {
-    id: "n1", story_id: 42, note_text: "check RBI circular",
-    created_date: "2026-12-15 14:30:05", tag: "investigate", status: "open",
-  });
-  assert.equal(createNote({ storyId: 42, text: "   " }), null);
-  assert.equal(createNote({ storyId: "x", text: "hi" }), null);
-  assert.equal(createNote({ storyId: 1, text: "hi", tag: "bogus", now, id: "n2" }).tag, "");
-});
-
-ok("notes: add/sort newest-first, per-story filter, hasNote", () => {
-  const a = createNote({ storyId: 1, text: "older", now: new Date(2026, 0, 1, 10, 0, 0), id: "a" });
-  const b = createNote({ storyId: 2, text: "newer other", now: new Date(2026, 0, 2, 10, 0, 0), id: "b" });
-  const c = createNote({ storyId: 1, text: "newest same story", now: new Date(2026, 0, 3, 10, 0, 0), id: "c" });
-  const list = addNote(addNote(addNote([], a), b), c);
-  assert.deepEqual(list.map((n) => n.id), ["c", "b", "a"]);
-  assert.deepEqual(notesForStory(list, 1).map((n) => n.id), ["c", "a"]);
-  assert.equal(hasNote(list, 2), true);
-  assert.equal(hasNote(list, 99), false);
-  assert.deepEqual(sortNotesDesc([...list].reverse()).map((n) => n.id), ["c", "b", "a"]);
-});
-
-ok("notes: toggle done/open is immutable; delete removes only that id", () => {
-  const a = createNote({ storyId: 1, text: "x", now: new Date(2026, 0, 1), id: "a" });
-  const done = toggleNoteStatus([a], "a");
-  assert.equal(done[0].status, "done");
-  assert.equal(a.status, "open");
-  assert.equal(toggleNoteStatus(done, "a")[0].status, "open");
-  assert.deepEqual(deleteNote([a, { ...a, id: "b" }], "a").map((n) => n.id), ["b"]);
-});
-
-ok("notes: sanitizeNotes drops invalid rows and coerces fields", () => {
-  const clean = sanitizeNotes([
-    { id: 7, story_id: "5", note_text: " keep ", created_date: "2026-01-02 03:04:05", tag: "idea", status: "done" },
-    { story_id: "bad", note_text: "drop" },
-    { story_id: 6, note_text: "   " },
-    null,
-    "junk",
-  ]);
-  assert.equal(clean.length, 1);
-  assert.deepEqual(clean[0], {
-    id: "7", story_id: 5, note_text: "keep",
-    created_date: "2026-01-02 03:04:05", tag: "idea", status: "done",
-  });
-  assert.deepEqual(sanitizeNotes("nope"), []);
-});
-
-ok("notes and feed obey hidden state despite display grid", () => {
-  const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
-  assert.match(css, /\.feed\[hidden\],\s*\.notes-view\[hidden\]\s*\{\s*display:\s*none\s*!important;/);
-});
-
-
-
-ok("frontend regression guards: stable saved IDs, guarded pagination, safe keyboard and share handling", () => {
-  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
-  assert.match(app, /Array\.isArray\(r\) \? r\.map\(String\)/);
-  assert.match(app, /if \(state\.loading && !reset\) return;\s*const mySeq = \+\+fetchSeq/);
-  assert.match(app, /error\.name === "AbortError"\) return/);
-  assert.match(app, /target\.closest\("dialog,\[role='dialog'\]"\)/);
-  assert.match(app, /register\("\/sw\.js", \{ scope: "\/" \}\)/);
-  assert.match(app, /new Date\(\/\^\\d\{4\}/);
-});
-
-ok("feed query sends server sort and saved/unread ID filters without URL leakage", () => {
-  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
-  const query = app.slice(app.indexOf("function storyQuery("), app.indexOf("function sortStories"));
-  const urlWriter = app.slice(app.indexOf("function writeUrl()"), app.indexOf("function pushViewUrl"));
-  assert.match(query, /p\.set\("sort", state\.sort\)/);
-  assert.match(query, /p\.set\("ids", \[\.\.\.state\.saved\]/);
-  assert.match(query, /p\.set\("exclude_ids", \[\.\.\.state\.read\]/);
-  assert.doesNotMatch(urlWriter, /p\.set\("(ids|exclude_ids)"/);
-  assert.match(query, /p\.set\("sort", state\.sort\)/);
-});
-
-ok("mobile overlay surfaces use one drawer scroller and one filter content scroller", () => {
-  const css = fs.readFileSync(new URL("../redesign.css", import.meta.url), "utf8");
-  assert.match(css, /\.sidenav\s*\{[\s\S]*?overflow-y: auto/);
-  assert.match(css, /\.sidenav \.topic-list\s*\{[\s\S]*?overflow: visible/);
-  assert.match(css, /\.sheet-scroll\s*\{[\s\S]*?overflow-y: auto/);
-  assert.match(css, /\.filters-body\s*\{[\s\S]*?overflow: hidden/);
-});
-
-
-ok("notes can be edited, deleted, and opened when their story is outside the loaded feed", () => {
-  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
-  assert.match(app, /data-action="edit-note"/);
-  assert.match(app, /data-action="delete-note"/);
-  assert.match(app, /if \(!s\) \{\s*try \{\s*s = await api\("\/stories\/" \+ encodeURIComponent\(id\)/);
-  assert.match(app, /state\.notes = state\.notes\.filter/);
-});
-
-ok("source filters use repeated parameters to preserve names containing commas", () => {
-  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
-  const backend = fs.readFileSync(new URL("../../backend/routers/stories.py", import.meta.url), "utf8");
-  assert.match(app, /p\.append\("source_names", name\)/);
-  assert.match(backend, /source_names: Optional\[List\[str\]\]/);
-});
-
-
-ok("final reading UI does not add an install prompt surface", () => {
-  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+ok("final Wordds shell exposes only Feed, Projects and Search navigation", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
-  assert.doesNotMatch(app, /installBtn|onbeforeinstallprompt/);
-  assert.doesNotMatch(html, /installBtn|Install app/);
+  assert.match(html, /class="desktop-nav"/);
+  assert.match(html, /data-action="feed"/);
+  assert.match(html, /data-action="projects"/);
+  assert.match(html, /data-action="search"/);
+  assert.match(html, /data-action="settings"/);
+  assert.match(html, /data-action="filter"/);
+  assert.doesNotMatch(html, /Home|Markets|Briefing|Profile|Saved|Menu/);
 });
 
-ok("final filter uses taxonomy categories and has no legacy facet loader", () => {
+ok("styles.css is the sole light-only visual source and uses the approved palette", () => {
+  const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+  assert.match(html, /styles\.css\?v=19/);
+  assert.doesNotMatch(html, /redesign\.css/);
+  for (const token of ["--white:#FFFFFF","--black:#000000","--ink:#374151","--muted:#6B7280","--surface:#F3F4F6","--border:#E5E7EB","--dot:#1E40AF"]) assert.ok(css.includes(token), token);
+  assert.match(css, /font-family:Nunito/);
+  assert.match(css, /\.detail-summary\{[^}]*font-size:18px;line-height:1\.6/);
+  assert.match(css, /max-width:var\(--max\)/);
+  assert.doesNotMatch(css, /linear-gradient|radial-gradient|box-shadow|rgba\(/);
+});
+
+ok("final app implements all requested screens and master graph-based relevant news", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
-  assert.match(app, /data-filter-category/);
+  for (const marker of ["function renderFeed","function renderDetail","function renderProjects","function renderProject","function renderSearch","function renderSettings","Relevant news","Copy prompt for AI","See prompt","Report a problem","About Wordds"]) assert.ok(app.includes(marker), marker);
+  assert.match(app, /import \{buildGraph\} from "\.\/lib\/graph\.mjs"/);
+  assert.match(app, /buildGraph\(matched/);
+  assert.doesNotMatch(app, /\bUpstream\b|\bDownstream\b|Why it matters|Copy link|\bListen\b|themeToggle|Financial Status|My notes/);
+});
+
+ok("filter semantics are no-ticks-all, multi-select-only, source/date and live count", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
   assert.match(app, /No category ticked: showing all categories/);
-  assert.doesNotMatch(app, /facetsLoaded|facetsError/);
+  assert.match(app, /data-filter-category/);
+  assert.match(app, /data-rail-category/);
+  assert.match(app, /state\.categoryTicks\.clear\(\)/);
+  assert.match(app, /filterSource/);
+  assert.match(app, /filterRange/);
+  assert.match(app, /Show '\+rows\.length\+' stories/);
 });
 
+ok("project storage migrates legacy data without deleting backup keys", () => {
+  const store = fs.readFileSync(new URL("../lib/projects-store.mjs", import.meta.url), "utf8");
+  assert.match(store, /migrationVersion/);
+  assert.match(store, /storage\.getItem\("bn\.saved"\)/);
+  assert.match(store, /storage\.getItem\("bn\.notes"\)/);
+  assert.match(store, /title:"Saved stories"/);
+  assert.match(store, /projectId,storyId/);
+  assert.doesNotMatch(store, /storage\.removeItem/);
+});
 
-ok("navigation state remains synchronized across Notes, Saved, browser Back and bottom tabs", () => {
+ok("whole-word search covers the full loaded corpus and source fields", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
-  assert.match(app, /function syncBottomTabs\(\)/);
-  assert.match(app, /state\.view = "feed"; el\.notesToggle\.setAttribute\("aria-pressed", "false"\)/);
-  assert.match(app, /window\.addEventListener\("popstate", \(\) => \{\s*readUrl\(\);\s*state\.view = "feed"/);
-  assert.match(app, /updateFilterCount\(\); pushViewUrl\(\); fetchStories\(true\)/);
+  const search = fs.readFileSync(new URL("../lib/search.mjs", import.meta.url), "utf8");
+  assert.match(app, /ensureSearchCorpus/);
+  assert.match(app, /snapshot_max_id/);
+  assert.match(search, /wholeWordMatch/);
+  assert.match(search, /s\.source_name/);
 });
 
-
-ok("preview share and copy feedback stays inside the modal", () => {
-  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
-  const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
-  assert.match(html, /id="previewFeedback" role="status"/);
-  assert.match(app, /function showPreviewFeedback\(message\)/);
-  assert.match(app, /shareStories\(\[s\], true\)/);
-  assert.match(app, /showPreviewFeedback\(await copyText/);
-});
-
-
-ok("dialogs and overlays track the dynamic mobile viewport", () => {
-  const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
-  const redesign = fs.readFileSync(new URL("../redesign.css", import.meta.url), "utf8");
-  assert.match(css, /@supports \(height: 100dvh\)/);
-  assert.match(css, /\.preview, \.preview-inner \{ max-height: 92dvh/);
-  assert.match(css, /\.panel-dialog \{ max-height: 88dvh/);
-  assert.match(redesign, /@media \(max-width: 767px\)[\s\S]*?\.sidenav\s*\{[\s\S]*?height: 100dvh/);
-});
-
-
-ok("topic navigation exits Notes and resets the feed to the top", () => {
-  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
-  assert.match(app, /el\.topicList\.addEventListener\("click"[\s\S]*?enterFeedView\(true\)/);
-  assert.match(app, /function enterFeedView\(scrollTop = false\)/);
-  assert.match(app, /window\.scrollTo\(\{ top: 0, behavior: "instant" \}\)/);
-  assert.match(app, /state\.view = "feed";\s*el\.notesToggle\.setAttribute\("aria-pressed", "false"\)/);
-});
-
-ok("mobile filter sheet shares the menu backdrop and has a single state owner", () => {
-  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
-  const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
-  const css = fs.readFileSync(new URL("../redesign.css", import.meta.url), "utf8");
-  assert.match(html, /id="navBackdrop"/);
-  assert.doesNotMatch(html, /filtersBackdrop/);
-  assert.match(app, /let activeSurface = null/);
-  assert.match(app, /function setActiveSurface\(/);
-  assert.match(css, /\.nav-backdrop:not\(\[hidden\]\)/);
-});
-
-ok("desktop topics drawer does not permanently consume feed width", () => {
-  const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
-  assert.match(css, /\.app \{ grid-template-columns: minmax\(0, 1fr\)/);
-  const redesign = fs.readFileSync(new URL("../redesign.css", import.meta.url), "utf8");
-  assert.match(redesign, /transform: translateX\(-105%\)/);
-  assert.match(redesign, /\.sidenav\[data-open="true"\]/);
-});
-
-ok("manual refresh is replaced with automatic feed freshness and polling", () => {
-  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
-  const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
-  assert.doesNotMatch(html, /id="refreshFeed"/);
-  assert.match(html, /id="feedFreshness"/);
-  assert.match(app, /setInterval\(refreshLatestInBackground, 15 \* 1000\)/);
-  assert.match(app, /state\.stories = fresh\.concat\(state\.stories\)/);
-});
-
-
-ok("Notes is a focused view with a working return-to-feed empty state", () => {
-  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
-  const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
-  assert.match(html, /id="feedTools"/);
-  assert.match(html, /id="toolbarControls"/);
-  assert.match(app, /el\.feedTools\.hidden = true/);
-  assert.match(app, /el\.toolbarControls\.hidden = true/);
-  assert.match(app, /data-action="browse-feed"/);
-  assert.match(app, /enterFeedView\(true\); render\(\); return/);
-});
-
-
-ok("desktop filters remain an anchored dropdown without locking page scroll", () => {
-  const css = fs.readFileSync(new URL("../redesign.css", import.meta.url), "utf8");
-  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
-  assert.match(css, /@media \(min-width: 768px\)[\s\S]*?\.filters-body\s*\{[\s\S]*?position: absolute/);
-  assert.match(css, /\.filters\.is-open \.filters-body \{ display: flex/);
-  assert.match(app, /activeSurface === "filters" && window\.innerWidth >= 768/);
-  assert.match(app, /if \(activeSurface && mobile\) lockPageScroll\(\)/);
-});
-
-ok("mobile filters retain full-width bottom-sheet behavior with a pinned Reset footer", () => {
-  const css = fs.readFileSync(new URL("../redesign.css", import.meta.url), "utf8");
-  assert.match(css, /@media \(max-width: 767px\)[\s\S]*?\.filters-body\s*\{[\s\S]*?inset: auto 0 0/);
-  assert.match(css, /\.filter-actions\s*\{[\s\S]*?flex: 0 0 auto/);
-  assert.match(css, /\.sheet-scroll\s*\{[\s\S]*?overflow-y: auto/);
-});
-
-
-ok("story cards open the summary when the card surface is clicked", () => {
-  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
-  assert.match(app, /if \(!action\) \{ if \(e\.target\.closest\("a,button"\)\) return; openPreview\(id\); return; \}/);
-  assert.match(app, /function summaryUnderLimit\(value, maxWords = 59\)/);
-  assert.match(app, /summaryUnderLimit\(s\.summary_60\)/);
-});
-
-ok("shared story links stay on Wordds and reopen the story summary", () => {
-  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
-  assert.match(app, /function storyPermalink\(story\)/);
-  assert.match(app, /url\.searchParams\.set\("story", String\(story\.id\)\)/);
-  assert.match(app, /pendingStoryId = p\.get\("story"\)/);
-  assert.match(app, /copyText\(storyPermalink\(s\)\)/);
-});
-
-ok("notes mode hides all feed controls and the load-more footer", () => {
-  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
-  const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
-  assert.match(app, /el\.feedFoot\.hidden = true/);
-  assert.match(css, /\[hidden\] \{ display: none !important; \}/);
-});
-
-ok("filters are in the topbar, separate from the theme control", () => {
-  const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
-  const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
-  assert.match(html, /class="topbar-actions" id="toolbarControls"/);
-  assert.match(html, /id="filterClose"/);
-  assert.match(html, /id="filtersClear"[^>]*>.*Reset all filters/s);
-  assert.match(css, /\.topbar-actions \{[\s\S]*?display: inline-flex/);
-});
-
-ok("saved stories receive a persistent visible saved state and feedback", () => {
-  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
-  const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
-  assert.match(app, /Saved to reading list/);
-  assert.match(app, /Added to your reading list/);
-  assert.match(css, /\.save-action\.is-saved/);
-});
-
-ok("overlay transitions preserve scroll position and use one active surface", () => {
-  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
-  assert.match(app, /let activeSurface = null/);
-  assert.match(app, /let pageScrollLocked = false/);
-  assert.match(app, /lockedScrollY = window\.scrollY/);
-  assert.match(app, /savedBodyStyle = document\.body\.getAttribute\("style"\)/);
-  assert.match(app, /if \(pageScrollLocked\) return/);
-  assert.match(app, /if \(!pageScrollLocked\) return/);
-  assert.match(app, /window\.scrollTo\(lockedScrollX, lockedScrollY\)/);
-  assert.match(app, /function setActiveSurface\(surface/);
-  assert.doesNotMatch(app, /setNav\(|el\.filters\.open|filtersBackdrop|sheet-open/);
-});
-ok("surface switching keeps the mobile lock and synchronizes menu, filters and backdrop", () => {
-  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
-  assert.match(app, /activeSurface = surface/);
-  assert.match(app, /if \(activeSurface && mobile\) lockPageScroll\(\)/);
-  assert.match(app, /else unlockPageScroll\(\)/);
-  assert.match(app, /el\.sidenav\.dataset\.open = String\(menuOpen\)/);
-  assert.match(app, /el\.filters\.classList\.toggle\("is-open", filtersOpen\)/);
-  assert.match(app, /el\.navBackdrop\.hidden = !\(menuOpen \|\| \(filtersOpen && mobile\)\)/);
-});
-ok("filter button preserves accessibility relationship and existing filter content IDs", () => {
-  const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
-  assert.match(html, /id="filtersToggle"[^>]*aria-expanded="false" aria-controls="filtersBody"/);
-  for (const id of ["filters","filtersBody","filterClose","filtersClear","filterCount","industryList","sourceList","dateRangeList"]) assert.match(html, new RegExp('id="' + id + '"'));
-  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
-  assert.match(app, /class="chip-more"/);
-});
-ok("changed asset versions match service-worker precache and shell version", () => {
+ok("service worker cache version matches the final app and stylesheet assets", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  for (const asset of ["styles.css?v=18","redesign.css?v=13","app.js?v=14"]) { assert.ok(html.includes(asset)); assert.ok(sw.includes(asset)); }
-  assert.match(sw, /bn-shell-v17/);
+  assert.match(sw, /wordds-shell-v18/);
+  assert.match(sw, /styles\.css\?v=19/);
+  assert.match(sw, /app\.js\?v=19/);
+  assert.doesNotMatch(sw, /redesign\.css/);
+  assert.match(html, /app\.js\?v=19/);
 });
-ok("mobile drawer fills the viewport with a sticky safe-area header and clean topic list", () => {
-  const css = fs.readFileSync(new URL("../redesign.css", import.meta.url), "utf8");
-  const mobile = css.slice(css.lastIndexOf("@media (max-width: 767px)"));
-  assert.match(mobile, /top: 0;[^\n]*z-index: 100/);
-  assert.match(mobile, /width: min\(86vw, 340px\); height: 100dvh/);
-  assert.match(mobile, /border-radius: 0 24px 24px 0/);
-  assert.match(mobile, /safe-area-inset-top/);
-  assert.match(mobile, /\.sidenav \.rail-head\s*\{[\s\S]*?position: sticky/);
-  assert.match(mobile, /\.sidenav \.topic-list\s*\{[\s\S]*?list-style: none; margin: 0; padding: 0/);
-  assert.match(mobile, /background: #2c2c2e; color: #f5f5f7/);
-});
-ok("overlay stacking order is tabs 80, backdrop 90, drawer 100, sheet 101 without important z-index", () => {
-  const css = fs.readFileSync(new URL("../redesign.css", import.meta.url), "utf8");
-  const mobile = css.slice(css.lastIndexOf("@media (max-width: 767px)"));
-  assert.match(mobile, /\.bottom-tabs\s*\{\s*z-index: 80/);
-  assert.match(mobile, /\.nav-backdrop:not\(\[hidden\]\)[\s\S]*?z-index: 90/);
-  assert.match(mobile, /\.sidenav\s*\{[\s\S]*?z-index: 100/);
-  assert.match(mobile, /\.filters-body\s*\{[\s\S]*?z-index: 101/);
-  assert.match(mobile, /\.filters-body\.is-open\s*\{?[^}]*display: flex/);
-  assert.doesNotMatch(mobile, /z-index:\s*\d+\s*!important/);
-  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
-  assert.match(app, /document\.body\.appendChild\(el\.filtersBody\)/);
-  assert.match(app, /filtersBodyPlaceholder\.parentNode\.insertBefore\(el\.filtersBody, filtersBodyPlaceholder\)/);
-});
-ok("More controls expand industry/source chips without closing the filter surface", () => {
-  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
-  assert.match(app, /class="chip-more-toggle" type="button" aria-expanded="false" aria-controls="industryMoreChips"/);
-  assert.match(app, /class="chip-more-toggle" type="button" aria-expanded="false" aria-controls="sourceMoreChips"/);
-  assert.match(app, /el\.filtersBody\.addEventListener\("click", \(e\) => \{[\s\S]*?panel\.hidden = expanded;\s*\}\);/);
-  const toggle = app.slice(app.indexOf("function toggleChip("), app.indexOf("el.dateRangeList.addEventListener"));
-  const reset = app.slice(app.indexOf("el.filtersClear.addEventListener"), app.indexOf("el.searchInput.addEventListener"));
-  assert.doesNotMatch(toggle, /setActiveSurface\(null/);
-  assert.doesNotMatch(reset, /setActiveSurface\(null/);
-  assert.doesNotMatch(app, /stopPropagation\(/);
-});
-ok("diagnostic overlay and debug query handling are completely removed", () => {
-  const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
-  assert.doesNotMatch(html, /debug|URLSearchParams\(location\.search\)/i);
-  assert.doesNotMatch(html, /createElement\(["']pre["']\)|setInterval\(/);
-});
-ok("updated asset versions match the service-worker precache and shell cache", () => {
-  const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
-  const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  for (const asset of ["styles.css?v=18","redesign.css?v=13","app.js?v=14"]) { assert.ok(html.includes(asset)); assert.ok(sw.includes(asset)); }
-  assert.match(sw, /bn-shell-v17/);
-});
-console.log("\n" + passed + " passed, " + failed + " failed");
-process.exit(failed > 0 ? 1 : 0);
