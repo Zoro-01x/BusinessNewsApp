@@ -62,10 +62,24 @@ def validate_factual_claims(text, source_text):
     claim = str(text or "")
     source = str(source_text or "")
 
+    metric_patterns = (
+        ("deposits", r"\bdeposits?\s+(?:contracted|fell|rose|increased|grew|declined)\s+by\s+(?:[$₹€£]\s*)?(\d[\d,]*(?:\.\d+)?)"),
+        ("credit", r"\bcredit\s+(?:expanded|grew|rose|fell|declined|slowed)\s+(?:by\s+)?(?:[$₹€£]\s*)?(\d[\d,]*(?:\.\d+)?)"),
+    )
+    for metric, pattern in metric_patterns:
+        claim_match = re.search(pattern, claim, re.I)
+        source_match = re.search(pattern, source, re.I)
+        if claim_match and source_match:
+            claim_number = claim_match.group(1).replace(",", "")
+            source_number = source_match.group(1).replace(",", "")
+            if claim_number != source_number:
+                return False, f"contradicted_number:{metric}:{claim_number}!={source_number}"
+
     comparison = re.compile(
         r"\b(?:more than|less than|higher than|lower than|compared with|compared to|"
         r"surpass(?:ed|es)?|outpaced|record|largest|smallest|highest|lowest|"
-        r"first time|twice|three times|four times|times as many|weakest|slowest|strongest|fastest|versus|vs\.?)\b",
+        r"first time|twice|three times|four times|times as many|weakest|slowest|"
+        r"strongest|fastest|versus|vs\.?)\b",
         re.I,
     )
     if comparison.search(claim):
@@ -81,19 +95,6 @@ def validate_factual_claims(text, source_text):
         if not comparison.search(source):
             return False, "unsupported_comparison"
 
-    metric_patterns = (
-        ("deposits", r"\bdeposits?\s+(?:contracted|fell|rose|increased|grew|declined)\s+by\s+(?:[$₹€£]\s*)?(\d[\d,]*(?:\.\d+)?)"),
-        ("credit", r"\bcredit\s+(?:expanded|grew|rose|fell|declined|slowed)\s+(?:by\s+)?(?:[$₹€£]\s*)?(\d[\d,]*(?:\.\d+)?)"),
-    )
-    for metric, pattern in metric_patterns:
-        claim_match = re.search(pattern, claim, re.I)
-        source_match = re.search(pattern, source, re.I)
-        if claim_match and source_match:
-            claim_number = claim_match.group(1).replace(",", "")
-            source_number = source_match.group(1).replace(",", "")
-            if claim_number != source_number:
-                return False, f"contradicted_number:{metric}:{claim_number}!={source_number}"
-
     source_numbers = _normalized_numbers(source)
     missing_numbers = sorted(_normalized_numbers(claim) - source_numbers)
     if missing_numbers:
@@ -101,14 +102,16 @@ def validate_factual_claims(text, source_text):
 
     strong_cause = re.compile(
         r"\b(?:directly leads? to|causes?|caused|result(?:s|ed) in|led to|"
-        r"forces?|forced|drives?|drove|driving|because of|due to|as a result of)\b",
+        r"forces?|forced|drives?|drove|driving|because of|due to|as a result of|"
+        r"stem(?:s|med) from|attributed to|resulted from)\b",
         re.I,
     )
     if strong_cause.search(claim):
         source_has_explicit_cause = bool(re.search(
             r"\b(?:because|due to|driven by|prompted by|caused by|as a result|"
             r"led to|resulted in|triggered by|forced .{0,45} to|push(?:es|ed|ing)? .{0,45} "
-            r"(?:toward|to|up|higher)|rais(?:es|ed|ing) .{0,45} (?:risk|cost|pressure))\b",
+            r"(?:toward|to|up|higher)|rais(?:es|ed|ing) .{0,45} (?:risk|cost|pressure)|"
+            r"stem(?:s|med) from|attributed to|resulted from)\b",
             source, re.I,
         ))
         source_only_modal = bool(re.search(
