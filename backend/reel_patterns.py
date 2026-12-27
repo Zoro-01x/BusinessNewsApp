@@ -65,7 +65,7 @@ def parse_pattern_output(raw, title, summary_validator, source_text="", source_u
     summary_has_decline = re.search(r"\b(?:fall|fell|drop|dropped|decline|declined|lower)\b", summary, re.I)
     upward_claim = re.search(r"\b(?:jump|rise|rose|increase|increased|higher)\b", hook, re.I)
     summary_has_increase = re.search(r"\b(?:jump|rise|rose|increase|increased|higher)\b", summary, re.I)
-    hook_valid = bool(hook) and len(hook.split()) <= 16 and not BANNED_HEADLINE_TERMS.search(hook) and not BANNED_HOOKS.search(hook) and hook_numbers.issubset(summary_numbers) and not (directional_claim and not summary_has_decline) and not (upward_claim and not summary_has_increase) and _is_clickworthy_hook(hook, title, summary)
+    hook_valid = bool(hook) and len(hook.split()) <= 16 and not BANNED_HEADLINE_TERMS.search(hook) and not BANNED_HOOKS.search(hook) and hook_numbers.issubset(summary_numbers) and not (directional_claim and not summary_has_decline) and not (upward_claim and not summary_has_increase) and _is_clickworthy_hook(hook, title, summary) and _hook_supported_by_summary(hook, summary)
     if pattern == "plain_update":
         return summary, plain_pattern_metadata()
     if not hook_valid:
@@ -136,6 +136,42 @@ def _is_clickworthy_hook(hook, title, summary):
     if overlap >= 0.72 and not (personal_cue and open_loop):
         return False
     return True
+
+
+def _hook_supported_by_summary(hook, summary):
+    """Reject a hook whose concrete subject is unrelated to its own payoff."""
+    stop = {
+        "your", "you", "could", "may", "might", "when", "after", "before", "from",
+        "with", "into", "over", "under", "this", "that", "the", "and", "for",
+        "are", "is", "as", "to", "a", "an", "of", "in", "on", "by", "who",
+        "what", "why", "how", "new", "next", "first", "more", "less", "much",
+        "many", "one", "two", "three", "will", "would", "should", "must",
+        "not", "if", "while", "but", "still", "yet", "just", "now", "their",
+        "they", "its", "here", "there", "along",
+    }
+
+    def terms(value):
+        raw = re.findall(r"[a-z][a-z0-9]{2,}", str(value or "").casefold())
+        normalized = set()
+        for token in raw:
+            if token.endswith("ies") and len(token) > 5:
+                token = token[:-3] + "y"
+            elif token.endswith("s") and len(token) > 4 and not token.endswith("ss"):
+                token = token[:-1]
+            token = {
+                "dropped": "drop", "fell": "fall", "declined": "decline",
+                "rose": "rise", "raised": "raise", "rising": "rise",
+                "falling": "fall", "jumped": "jump", "increased": "increase",
+                "faces": "face", "facing": "face",
+            }.get(token, token)
+            if token not in stop:
+                normalized.add(token)
+        return normalized
+
+    shared_terms = terms(hook) & terms(summary)
+    hook_numbers = set(re.findall(r"\\d[\\d,]*(?:\\.\\d+)?", str(hook or "")))
+    summary_numbers = set(re.findall(r"\\d[\\d,]*(?:\\.\\d+)?", str(summary or "")))
+    return len(shared_terms) + len(hook_numbers & summary_numbers) >= 2
 
 
 def _text(story, key):
