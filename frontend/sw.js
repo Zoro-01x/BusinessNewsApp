@@ -1,6 +1,6 @@
 /* Wordds service worker — versioned shell with network-first story data. */
 const SHELL="wordds-shell-v20";
-const SHELL_ASSETS=["/","/assets/styles.css?v=20","/assets/app.js?v=20","/assets/lib/projects-store.mjs","/assets/lib/search.mjs","/assets/lib/entity.mjs","/assets/lib/graph.mjs","/assets/lib/date.mjs","/assets/manifest.webmanifest","/assets/icon.svg"];
+const SHELL_ASSETS=["/app","/assets/styles.css?v=20","/assets/app.js?v=20","/assets/lib/projects-store.mjs","/assets/lib/search.mjs","/assets/lib/entity.mjs","/assets/lib/graph.mjs","/assets/lib/date.mjs","/assets/manifest.webmanifest","/assets/icon.svg"];
 self.addEventListener("install",event=>event.waitUntil(caches.open(SHELL).then(cache=>cache.addAll(SHELL_ASSETS)).then(()=>self.skipWaiting())));
 self.addEventListener("activate",event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==SHELL).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 self.addEventListener("fetch",event=>{
