@@ -1648,6 +1648,8 @@ ok("service worker cache version matches the final app and stylesheet assets", (
   assert.match(sw, /app\.js\?v=20/);
   assert.doesNotMatch(sw, /redesign\.css/);
   assert.match(html, /app\.js\?v=20/);
+  assert.match(html, /serviceWorker\.register\("\/sw\.js"\)/);
+  assert.match(sw, /SHELL_ASSETS=\["\/app"/);
 });
 
 
