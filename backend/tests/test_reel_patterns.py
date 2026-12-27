@@ -8,7 +8,7 @@ from reel_patterns import (
     diversify_pattern_order,
     parse_pattern_output,
     score_relevant_link,
-    _is_clickworthy_hook,
+    validate_hook,
 )
 
 
@@ -33,7 +33,7 @@ class ReelPatternTests(unittest.TestCase):
             "what_next": "The lender will issue the revised payment schedule.",
             "source_sides_present": True,
         }
-        summary, metadata = parse_pattern_output(payload, "Mortgage reset", validate_summary, source_text="Borrowers whose mortgage payments reset higher will pay more when the fixed-rate period ends.")
+        summary, metadata = parse_pattern_output(payload, "Mortgage reset", validate_summary, source_text="Borrowers could see a $1,066 jump in monthly mortgage payments when the fixed-rate period ends.")
         self.assertEqual(summary, VALID_PAYOFF_60)
         self.assertEqual(metadata["pattern"], "your_money")
         self.assertEqual(metadata["hook_headline"], payload["hook_headline"])
@@ -198,7 +198,7 @@ class ReelPatternTests(unittest.TestCase):
         payload = {
             "pattern": "number_shock",
             "hook_headline": "Your grocery bill could rise as stores pass BNPL fees along",
-            "summary_60": VALID_PAYOFF_60,
+            "summary_60": VALID_60,
             "source_sides_present": False,
         }
         summary, metadata = parse_pattern_output(
@@ -209,50 +209,84 @@ class ReelPatternTests(unittest.TestCase):
         self.assertEqual(metadata["pattern"], "plain_update")
         self.assertEqual(metadata["hook_headline"], "")
 
-    def test_hook_requires_more_than_a_shortened_headline(self):
-        self.assertFalse(_is_clickworthy_hook(
-            "MacKenzie Scott gave away $1 billion in a single gift",
-            "MacKenzie Scott gave away $1 billion in a single gift",
-            "MacKenzie Scott donated $1 billion to food banks.",
-        ))
-        self.assertTrue(_is_clickworthy_hook(
-            "Your grocery bill could rise as stores pass BNPL fees along",
-            "30% of Americans use BNPL loans to pay for groceries",
-            "Consumers could pay more when stores pass buy-now-pay-later fees into grocery prices.",
-        ))
-        self.assertTrue(_is_clickworthy_hook(
-            "India's IT jobs could face a new US policy test",
-            "Can a US offshoring review affect India's IT jobs?",
-            "Workers in India's IT sector could face policy uncertainty.",
-        ))
-
-        self.assertTrue(_is_clickworthy_hook(
+    def test_hook_validator_has_no_personal_cue_requirement(self):
+        ok, reason = validate_hook(
             "Why did your job history change on the EPFO portal?",
-            "EPFO clarifies job history rules for members",
-            "Members may need to correct job history dates in the EPFO portal.",
-        ))
-        self.assertTrue(_is_clickworthy_hook(
-            "Homeowners face a $1,066 monthly payment hike in 2027 as adjustable-rate mortgages reset",
-            "Adjustable-rate mortgages return as payments may jump",
-            "Borrowers could see a $1,066 jump in monthly mortgage payments when adjustable-rate loans reset.",
-        ))
+            "EPFO members flag job record anomalies",
+            "EPFO members reported changed job history after a central database migration.",
+        )
+        self.assertTrue(ok)
+        self.assertEqual(reason, "accepted")
 
-    def test_hook_bar_rejects_plain_restating_and_generic_heres_why(self):
-        self.assertFalse(_is_clickworthy_hook(
-            "Housing sales fell 8% across nine cities",
-            "Housing sales fall 8% to 103,000 units across 9 cities",
-            "Housing sales fell 8% as supply changed.",
-        ))
-        self.assertFalse(_is_clickworthy_hook(
-            "Glean hiring plans — here's why",
-            "Glean now plans hiring one month at a time",
-            "Glean changed its hiring plan.",
-        ))
-        self.assertTrue(_is_clickworthy_hook(
-            "Your mortgage payment could jump by $1,066",
-            "Adjustable-rate mortgages return as payments may jump",
-            "Borrowers could see a $1,066 jump in monthly mortgage payments.",
-        ))
+        ok, reason = validate_hook(
+            "Homeowners face a $1,066 monthly payment hike in 2027",
+            "Adjustable-rate mortgages return",
+            "Homeowners could see a $1,066 monthly payment increase in 2027.",
+        )
+        self.assertTrue(ok)
+        self.assertEqual(reason, "accepted")
+
+    def test_hook_validator_reports_exact_rejection_reason(self):
+        cases = [
+            ("MPC changes your loan rate for borrowers", "RBI loan rates", "MPC changes loan rates.", "jargon:MPC"),
+            ("Banks borrow ₹88,229 crore this month", "Banks borrow funds", "Banks borrowed ₹22,000 crore.", "unsupported_number:88229"),
+            ("Housing sales fall 8% across nine cities", "Housing sales fall 8% across 9 cities", "Housing sales fell 8% across nine cities.", "headline_copy"),
+        ]
+        for hook, title, source, expected in cases:
+            with self.subTest(hook=hook):
+                ok, reason = validate_hook(hook, title, source)
+                self.assertFalse(ok)
+                self.assertEqual(reason, expected)
+
+    def test_factual_guard_rejects_bank_deposit_number_error(self):
+        from reel_patterns import validate_factual_claims
+        ok, reason = validate_factual_claims(
+            "Deposits contracted by ₹2 crore during the fortnight.",
+            "Deposits contracted by ₹2.86 trillion during the fortnight.",
+        )
+        self.assertFalse(ok)
+        self.assertEqual(reason, "unsupported_number:2")
+
+    def test_factual_guard_rejects_additions_misreported_as_total_homeownership(self):
+        from reel_patterns import validate_factual_claims
+        source = (
+            "Millennials added 921,666 homeowners, compared with 214,458 for Gen X. "
+            "The comparison tracks additions, not total homeowners."
+        )
+        ok, reason = validate_factual_claims(
+            "Millennials surpassed Gen X in total homeownership, 921,666 to 214,458.",
+            source,
+        )
+        self.assertFalse(ok)
+        self.assertEqual(reason, "comparison_scope_mismatch:additions_not_totals")
+
+    def test_factual_guard_rejects_bnpl_causal_upgrade(self):
+        from reel_patterns import validate_factual_claims
+        ok, reason = validate_factual_claims(
+            "BNPL use directly leads to higher grocery prices for everyone.",
+            "Economists say this payment choice could make grocery prices rise for everyone.",
+        )
+        self.assertFalse(ok)
+        self.assertEqual(reason, "causal_claim_not_stated_at_that_strength")
+
+    def test_factual_guard_rejects_unsupported_record_borrowing_claim(self):
+        from reel_patterns import validate_factual_claims
+        ok, reason = validate_factual_claims(
+            "Banks raised record funds through infrastructure bonds.",
+            "Banks raised ₹22,000 crore through infrastructure bonds after an eight-month pause.",
+        )
+        self.assertFalse(ok)
+        self.assertEqual(reason, "unsupported_comparison:record_not_in_source")
+
+
+    def test_hook_validator_rejects_a_copy_of_the_original_headline(self):
+        ok, reason = validate_hook(
+            "Housing sales fall 8% to 103,000 units across nine cities",
+            "Housing sales fall 8% to 103,000 units across nine cities",
+            "Housing sales fell 8% to 103,000 units across nine cities.",
+        )
+        self.assertFalse(ok)
+        self.assertEqual(reason, "headline_copy")
 
     def test_topic_link_uses_time_direction_without_causal_claim(self):
         earlier = {
