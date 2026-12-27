@@ -14,7 +14,7 @@ from reel_patterns import validate_factual_claims, validate_hook
 CONFIRMED_FACT_REASONS = (
     "contradicted_number:",
     "comparison_scope_mismatch:",
-    "causal_claim_not_stated_at_that_strength",
+    "causal_claim_exceeds_source_modality",
 )
 
 
