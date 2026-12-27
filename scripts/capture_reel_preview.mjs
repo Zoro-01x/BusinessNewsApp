@@ -58,8 +58,8 @@ fs.writeFileSync(path.join(out, "20-story-chain-coverage.json"), JSON.stringify(
 
 const withChain = coverage.filter(item => item.total > 0).length;
 const atLeastThree = coverage.filter(item => item.total >= 3).length;
-const isVercelProtectionPage = /(^|\\.)vercel\\.com$/i.test(new URL(page.url()).hostname)
-  && /\\/(?:login|sso-api)(?:[/?#]|$)/i.test(new URL(page.url()).pathname);
+const isVercelProtectionPage = /(^|\.)vercel\.com$/i.test(new URL(page.url()).hostname)
+  && /\/(?:login|sso-api)(?:[/?#]|$)/i.test(new URL(page.url()).pathname);
 const report = {
   preview_url: base,
   detail_story_id: 23905,
