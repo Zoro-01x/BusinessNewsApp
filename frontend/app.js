@@ -65,11 +65,12 @@ function openAddProject(storyId){const ps=state.store.projects;openSheet('<h2>Ad
 function openAddNews(projectId){openSheet('<h2>Add news</h2><input id="addNewsSearch" class="sheet-input" placeholder="Search stories"><div id="addNewsRows">'+state.stories.slice(0,30).map(s=>'<div class="sheet-row" data-action="add-news-story" data-story="'+esc(s.id)+'" data-project="'+esc(projectId)+'"><label>'+esc(title(s))+'</label><span>+</span></div>').join("")+'</div>')}
 function addToProject(projectId,storyId){state.store=addStory(state.store,projectId,storyId);save();closeSheet();toast("Added to "+(state.store.projects.find(p=>p.id===projectId)?.title||"project"))}
 document.addEventListener("click",async e=>{
- const action=e.target.closest("[data-action]")?.dataset.action;
+ const actionEl=e.target.closest("[data-action]");const action=actionEl?.dataset.action;
  const story=e.target.closest("[data-story]")?.dataset.story;
  const category=e.target.closest("[data-category]");
  if(category){state.activeCategory=category.dataset.category||null;state.categoryTicks.clear();renderFeed();return}
- if(story){state.returnView=state.view;state.view="detail";state.storyId=story;await render();window.scrollTo(0,0);return}
+ if(story&&!["add-to-project","add-existing","add-news-story"].includes(action)){state.returnView=state.view;state.view="detail";state.storyId=story;await render();window.scrollTo(0,0);return}
+ const projectRow=e.target.closest(".project-row[data-project]");if(projectRow&&!action){state.projectId=projectRow.dataset.project;state.view="project";render();window.scrollTo(0,0);return}
  if(!action)return;
  if(action==="feed"||action==="projects"||action==="search"||action==="settings"){navigate(action);return}
  if(action==="back"){navigate(state.view==="detail"?state.returnView:state.view==="project"?"projects":"feed");return}
@@ -77,11 +78,11 @@ document.addEventListener("click",async e=>{
  if(action==="close-sheet"){if(e.target.classList.contains("sheet-backdrop"))closeSheet();return}
  if(action==="apply-filter"){state.categoryTicks=new Set([...sheetRoot.querySelectorAll("[data-filter-category]:checked")].map(x=>x.dataset.filterCategory));state.source=$("#filterSource")?.value||"";state.range=$("#filterRange")?.value||"";closeSheet();state.activeCategory=null;renderFeed();return}
  if(action==="add-to-project"){openAddProject(e.target.closest("[data-story]")?.dataset.story||state.storyId);return}
- if(action==="add-existing"){addToProject(e.target.dataset.project,e.target.dataset.story);return}
- if(action==="add-news"){openAddNews(e.target.dataset.project);return}
- if(action==="add-news-story"){addToProject(e.target.dataset.project,e.target.dataset.story);return}
+ if(action==="add-existing"){addToProject(actionEl.dataset.project,actionEl.dataset.story);return}
+ if(action==="add-news"){openAddNews(actionEl.dataset.project);return}
+ if(action==="add-news-story"){addToProject(actionEl.dataset.project,actionEl.dataset.story);return}
  if(action==="toggle-prompt"){const p=$("#promptPreview");p.hidden=!p.hidden;e.target.textContent=p.hidden?"See prompt ›":"Hide prompt";return}
- if(action==="copy-prompt"){const p=state.store.projects.find(x=>x.id===e.target.dataset.project);const links=projectStories(state.store,p.id);const s=links.map(x=>findStory(x.storyId)).filter(Boolean);const text=projectPrompt(p,s,projectNotes(state.store,p.id));await navigator.clipboard.writeText(text);e.target.textContent="Copied, paste in any AI";return}
+ if(action==="copy-prompt"){const p=state.store.projects.find(x=>x.id===actionEl.dataset.project);const links=projectStories(state.store,p.id);const s=links.map(x=>findStory(x.storyId)).filter(Boolean);const text=projectPrompt(p,s,projectNotes(state.store,p.id));await navigator.clipboard.writeText(text);e.target.textContent="Copied, paste in any AI";return}
  if(action==="clear-search"){e.preventDefault();state.query="";renderSearch();return}
  if(action==="report"){openSheet('<h2>Report a problem</h2><p class="sheet-help">Describe the issue and copy the report to send it.</p><textarea class="sheet-input" id="reportText" rows="4" placeholder="What went wrong?"></textarea><button class="black-button sheet-primary" data-action="copy-report">Copy report</button>');return}
  if(action==="copy-report"){await navigator.clipboard.writeText("Wordds report\n"+$("#reportText").value+"\n"+location.href);closeSheet();toast("Report copied");return}
