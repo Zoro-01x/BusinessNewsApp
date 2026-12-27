@@ -62,7 +62,7 @@ SYSTEM_PROMPT = (
     "secret_winner = visible story A -> source-identified beneficiary B -> why B benefits -> next; "
     "plain_update = direct factual order, no forced curiosity gap. Return one JSON object only with keys pattern, "
     "hook_headline, summary_60, what, why, gains, loses, what_next, source_sides_present. "
-    "summary_60 must be 55–65 words in exactly four complete sentences; aim for 60 words, not filler. "
+    "summary_60 must be 55–65 words in exactly four complete sentences; target exactly 60 words without filler. "
     "Use only source facts. Sentence 1 opens a genuine information gap; sentence 2 adds the key mechanism or conflict; sentence 3 pays off the hook with the strongest concrete fact; sentence 4 ends on a concrete consequence or supported next step. Never use the final sentence for a defensive caveat such as 'not confirmed', 'not a guarantee', 'the source does not say', 'not a typical result', 'no timetable', or 'not an approved rule'. If uncertainty matters, state it before the payoff. "
     "Hook is consequence-first, spoken language, one idea, 5–16 words. No jargon in hook (MPC, YoY, PLI, bps, GDP, NBFC, NPA, LTV, GCC etc.); explain inside "
     "summary. No fake shock, 'you won't believe', or hidden answer. gains and loses must be "
@@ -763,11 +763,16 @@ class SummaryRunBudget:
                     except (ValueError, TypeError, AttributeError):
                         pass
                     previous_count = _word_count(previous_candidate)
+                    if previous_count < 60:
+                        adjustment = f"add exactly {60 - previous_count} words"
+                    elif previous_count > 60:
+                        adjustment = f"remove exactly {previous_count - 60} words"
+                    else:
+                        adjustment = "keep exactly 60 words"
                     correction = (
                         "RETRY_ONLY: The previous summary was "
-                        f"{previous_count} words and failed the app's 55–65 word validation. "
-                        "Rewrite it from scratch as four complete sentences totalling 55–65 words "
-                        "(aim for 60; roughly 12–17 words per sentence). Do not pad with filler. "
+                        f"{previous_count} words. To target exactly 60 words, {adjustment}. "
+                        "The accepted range is 55–65 words in four complete sentences; do not pad with filler. "
                         f"Previous summary for factual continuity: {previous_candidate}\n"
                         "Return the complete required JSON object again. Keep the hook consequence-first "
                         "and distinct from the title. Sentence 3 must pay off the hook. Sentence 4 must "
