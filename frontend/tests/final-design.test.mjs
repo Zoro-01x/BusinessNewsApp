@@ -6,7 +6,7 @@ function memory(initial={}){const m=new Map(Object.entries(initial));return {get
 test("search matches complete words, not prefixes or substrings",()=>{
  assert.equal(wholeWordMatch("bank deposits rose","bank"),true);
  assert.equal(wholeWordMatch("banking deposits rose","bank"),false);
- assert.equal(wholeWordMatch("central bank deposits","bank deposit"),true);
+ assert.equal(wholeWordMatch("central bank deposit","bank deposit"),true);
  assert.equal(wholeWordMatch("bankruptcy filing","bank"),false);
 });
 test("search scans headline, summary and source",()=>{
