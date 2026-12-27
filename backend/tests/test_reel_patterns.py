@@ -280,6 +280,16 @@ class ReelPatternTests(unittest.TestCase):
         self.assertFalse(ok)
         self.assertEqual(reason, "causal_claim_exceeds_source_modality")
 
+    def test_hook_validator_normalizes_possessive_place_names(self):
+        from reel_patterns import validate_hook
+        ok, reason = validate_hook(
+            "West Bengal's ₹1,610 crore farm aid splits payments by land size",
+            "West Bengal launches Atal Krishak scheme with ₹1,610 crore farmer aid",
+            "West Bengal announced ₹1,610 crore in transfers. Larger landholders receive ₹6,000 and smaller holders ₹4,000.",
+        )
+        self.assertTrue(ok, reason)
+        self.assertEqual(reason, "accepted")
+
     def test_plain_language_hooks_avoid_finance_acronyms(self):
         from reel_patterns import validate_hook
         ok, reason = validate_hook(

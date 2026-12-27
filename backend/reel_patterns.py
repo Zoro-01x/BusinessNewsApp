@@ -51,7 +51,7 @@ def _named_hook_terms(value):
     terms = re.findall(r"\b[A-Z][A-Za-z0-9&.'’-]*\b|\b[A-Z]{2,}\b", str(value or ""))
     result = set()
     for term in terms:
-        normalized = term.strip(".'’").casefold()
+        normalized = re.sub(r"['’]s$", "", term.strip(".'’").casefold())
         if normalized not in generic and len(normalized) >= 2:
             result.add(normalized)
     return result
