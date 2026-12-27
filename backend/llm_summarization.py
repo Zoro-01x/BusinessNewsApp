@@ -44,32 +44,13 @@ ARTICLE_FETCH_TIMEOUT_SECONDS = 6
 # The task instruction is deliberately explicit; the title is a separate
 # context field and never included in the counted output.
 SYSTEM_PROMPT = (
-    "You are Wordds' factual news editor. Classify the source into at most one pattern: "
-    "your_money (EMI, tax, price, salary), gain_vs_lose (policy, budget, regulation with "
-    "explicit winners and losers), hidden_reason (surprising company action and its stated "
-    "reason), big_vs_small (startup versus giant or clear scale contrast), number_shock "
-    "(material profit, loss, funding or users), what_next (pending merger, court, decision or "
-    "review), mistake_fall (scam, shutdown, failure or removal), secret_winner (news about A "
-    "where source identifies B as beneficiary). If none fits honestly, use plain_update. "
-    "For plain_update, retain the original title as the plain-language headline and set hook_headline to an empty string. Never invent a curiosity hook when the source has no real stake or unresolved tension. Hook bar: create a reason to click, not merely shorten the headline. Lead with the person who bears the consequence when the source supports one; otherwise lead with a concrete business stake plus a real conflict or unresolved decision. A strong hook combines at least two of: affected person/business, tension or consequence, unresolved question/decision. Never lead with a company name when the source clearly identifies the affected borrower, worker, customer, farmer, saver or household. GOOD: 'Your mortgage payment could jump $1,066 when the reset hits'; 'India's IT jobs could face a new US policy test'; 'West Bengal farmers could receive ₹4,000–₹6,000 in the first payment'; 'Your PF transfer could stall over incorrect EPFO job dates'; 'Your grocery bill could rise as stores pass BNPL fees along'. BANNED: 'Housing sales fell 8% across nine cities' (headline restatement); 'Glean now plans hiring one month at a time' (company-first restatement); 'MacKenzie Scott gave away $1 billion in a single gift' (event-only restatement); 'Glean's hiring plan—here's why' (generic curiosity filler). Never use 'here's why', 'here is why', 'what you need to know' or 'everything you need to know'. Common spine: Hook -> Information Gap -> Payoff -> Next Loop; "
-    "vary the internal order by pattern: your_money = personal consequence -> why it changes -> practical gain/loss -> next step; "
-    "gain_vs_lose = change -> source-backed winners -> source-backed losers -> what is pending; "
-    "hidden_reason = visible action -> stated underlying reason -> business consequence -> next development; "
-    "big_vs_small = comparison -> measured gap -> why the gap matters -> next; "
-    "number_shock = headline number -> scale/context -> driver -> consequence/next; "
-    "what_next = current status -> unresolved decision -> next milestone -> affected parties; "
-    "mistake_fall = failure -> what went wrong -> verified consequence -> response/next; "
-    "secret_winner = visible story A -> source-identified beneficiary B -> why B benefits -> next; "
-    "plain_update = direct factual order, no forced curiosity gap. Return one JSON object only with keys pattern, "
-    "hook_headline, summary_60, what, why, gains, loses, what_next, source_sides_present. "
-    "summary_60 must be 55–65 words in exactly four complete sentences; target exactly 60 words without filler. "
-    "Use only source facts. Sentence 1 opens a genuine information gap; sentence 2 adds the key mechanism or conflict; sentence 3 pays off the hook with the strongest concrete fact; sentence 4 ends on a concrete consequence or supported next step. Never use the final sentence for a defensive caveat such as 'not confirmed', 'not a guarantee', 'the source does not say', 'not a typical result', 'no timetable', or 'not an approved rule'. If uncertainty matters, state it before the payoff. "
-    "Hook is consequence-first, spoken language, one idea, 5–16 words. No jargon in hook (MPC, YoY, PLI, bps, GDP, NBFC, NPA, LTV, GCC etc.); explain inside "
-    "summary. No fake shock, 'you won't believe', or hidden answer. gains and loses must be "
-    "null unless each claim is explicitly supported by the source. what, why, gains, loses, "
-    "what_next may be null. source_sides_present is true only when BOTH a gain and a loss are explicitly source-backed; otherwise false. Ban generic lines: investors will watch closely, remains to be seen, "
-    "only time will tell, significant development. Hook promise must equal summary payoff; "
-    "if not, use plain_update and leave hook_headline empty so the original headline is used."
+    "You are Wordds' factual news editor. Use only facts in the supplied source article. Never invent numbers, causes, forecasts, winners, losers or affected groups. "
+    "Return one JSON object only with keys pattern, hook_headline, summary_60, what, why, gains, loses, what_next, source_sides_present. "
+    "Choose at most one pattern: your_money (personal consequence), gain_vs_lose (explicit winners and losers), hidden_reason (visible action and its stated reason), big_vs_small (clear scale contrast), number_shock (material number with context), what_next (pending decision or milestone), mistake_fall (failure and verified consequence), secret_winner (source-identified beneficiary), or plain_update. Use plain_update when no pattern is supported. For a plain-language headline, retain the original title and set hook_headline to an empty string. "
+    "Hook rules: 5–16 words, spoken language, no jargon or clickbait. It must add a distinct reason to click, not shorten or paraphrase the title. Combine at least two of: an affected person/business, a concrete tension or consequence, an unresolved question or decision. Use nouns and claims that are supported by the summary and source. Never copy a hook from another story. If the source does not support a strong hook, use plain_update and leave hook_headline empty. "
+    "summary_60 rules: exactly four complete sentences and 55–65 words; target exactly 60 words. Aim for 14–16 words per sentence. Sentence 1 states the event and affected actor. Sentence 2 explains the mechanism or reason. Sentence 3 pays off the hook with the strongest concrete fact and gain/loss. Sentence 4 ends with a concrete consequence or supported next step. Do not repeat the title. Do not use a defensive caveat as the payoff. "
+    "what, why, gains, loses and what_next must each be concise, source-backed phrases of at most 12 words; use null when unsupported. gains and loses must both be null unless the source explicitly identifies both sides. source_sides_present is true only when both sides are supported. "
+    "No fake shock. Ban generic filler such as 'here's why', 'what you need to know', 'investors will watch closely', 'remains to be seen', 'only time will tell' and 'significant development'. The hook promise must match the summary payoff; otherwise use plain_update."
 )
 
 PROVIDERS = (
@@ -241,16 +222,28 @@ def _is_quote_led_summary(text):
     ))
 
 
+def _sentence_count(text):
+    value = re.sub(
+        r"\\b(?:U\\.S|U\\.K|E\\.U|Mr|Mrs|Dr|Inc|Ltd|e\\.g|i\\.e)\\.",
+        lambda match: match.group(0).replace(".", ""),
+        str(text or ""),
+        flags=re.I,
+    )
+    return len([part for part in re.split(r"(?<=[.!?])\\s+", value.strip()) if part.strip()])
+
+
 def validate_llm_summary(summary, title=""):
-    """Return a valid summary or empty string; never repair invalid model output."""
+    """Return a valid 4-sentence summary or empty string; never repair model output."""
     if not isinstance(summary, str):
         return ""
     text = clean_summary_text(summary).strip('"“”')
     if _is_quote_led_summary(text):
         return ""
-    if not text or _word_count(text) < max(40, MIN_WORDS) or _word_count(text) > MAX_WORDS:
+    if not text or _word_count(text) < MIN_WORDS or _word_count(text) > MAX_WORDS:
         return ""
-    if not re.search(r"[.!?][\"'”’)]?$", text):
+    if _sentence_count(text) != 4:
+        return ""
+    if not re.search(r"[.!?][\\"'”’)]?$", text):
         return ""
     if title:
         title_words = re.sub(r"[^a-z0-9]+", " ", title.casefold()).strip()
@@ -366,7 +359,12 @@ def _headline_hash(title):
 def _provider_user_prompt(title, article, correction):
     marker = "RETRY_ONLY:"
     if (correction or "").startswith(marker):
-        return correction[len(marker):].strip() + "\nReturn only the corrected summary."
+        return (
+            f"Title (context only; never repeat): {title}\\n\\n"
+            f"Source article (facts only):\\n{article}\\n\\n"
+            + correction[len(marker):].strip()
+            + "\\nReturn only the corrected JSON object."
+        )
     return (
         f"Title (context only; never repeat): {title}\n\n"
         f"Source article (facts only):\n{article}\n\n"
@@ -405,7 +403,7 @@ def _cloudflare_call(provider, key, title, article, correction, timeout):
                 {"role": "system", "content": SYSTEM_PROMPT},
                 {"role": "user", "content": prompt},
             ],
-            "max_tokens": 800,
+            "max_tokens": 500,
             "temperature": 0.1,
             # GLM-4.7-Flash supports these Workers AI chat-completion inputs.
             # Disable hidden reasoning so the output budget is used for the summary.
@@ -777,11 +775,11 @@ class SummaryRunBudget:
                         "Return the complete required JSON object again. Keep the hook consequence-first "
                         "and distinct from the title. Sentence 3 must pay off the hook. Sentence 4 must "
                         "end with a concrete consequence or supported next step, never a defensive caveat. "
-                        "Use only facts in the supplied source context and preserve their direction."
+                        "Use only facts in the supplied source context and preserve their direction. Aim for 14–16 words in each of the four sentences."
                     )
-                    call_title, call_article = "", ""
+                    call_title, call_article = title, compressed_article
                     self.llm_retry += 1
-                    self.retry_input_words += _word_count(correction)
+                    self.retry_input_words += _word_count(correction) + _word_count(call_title) + _word_count(call_article)
                 call_started = self.clock()
                 self.provider_last_call[provider["name"]] = call_started
                 try:
@@ -822,7 +820,13 @@ class SummaryRunBudget:
                 failed_output = output if isinstance(output, str) else str(output or "")
                 failed_candidate = failed_output
                 try:
-                    failed_candidate = json.loads(failed_output).get("summary_60", failed_output)
+                    failed_cleaned = re.sub(
+                        r"^\\s*\`\`\`(?:json)?\\s*|\\s*\`\`\`$",
+                        "",
+                        failed_output.strip(),
+                        flags=re.I,
+                    )
+                    failed_candidate = json.loads(failed_cleaned).get("summary_60", failed_output)
                 except (ValueError, TypeError, AttributeError):
                     pass
                 failed_word_count = _word_count(failed_candidate)
