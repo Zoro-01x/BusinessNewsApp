@@ -119,8 +119,10 @@ def validate_factual_claims(text, source_text):
             source, re.I,
         ))
         assertive_claim = not bool(re.search(r"\b(?:could|may|might)\b", claim, re.I))
-        if not source_has_explicit_cause or (source_only_modal and assertive_claim):
-            return False, "causal_claim_not_stated_at_that_strength"
+        if source_only_modal and assertive_claim:
+            return False, "causal_claim_exceeds_source_modality"
+        if not source_has_explicit_cause:
+            return False, "causal_claim_not_stated_in_source"
     return True, "supported"
 
 
