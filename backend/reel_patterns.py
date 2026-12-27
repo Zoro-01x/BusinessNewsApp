@@ -76,7 +76,7 @@ def validate_factual_claims(text, source_text):
                 return False, f"contradicted_number:{metric}:{claim_number}!={source_number}"
 
     comparison = re.compile(
-        r"\b(?:more than|less than|higher than|lower than|compared with|compared to|"
+        r"\b(?:more than|more homes|more homeowners|own more|owns more|homeownership|less than|higher than|lower than|compared with|compared to|"
         r"surpass(?:ed|es)?|outpaced|record|largest|smallest|highest|lowest|"
         r"first time|twice|three times|four times|times as many|weakest|slowest|"
         r"strongest|fastest|versus|vs\.?)\b",
