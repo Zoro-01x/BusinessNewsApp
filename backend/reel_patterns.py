@@ -260,123 +260,184 @@ def parse_pattern_output(raw, title, summary_validator, source_text="", source_u
 
 
 def _text(story, key):
+    """Read a field from dicts and sqlite rows without requiring article content."""
     try:
-        return str(story[key] or "")
+        value = story[key]
     except (KeyError, IndexError, TypeError):
         return ""
+    if value is None:
+        return ""
+    if isinstance(value, (list, tuple, set)):
+        return " ".join(str(item) for item in value if item is not None)
+    return str(value)
 
 
-def _tokens(value):
-    clean = html.unescape(re.sub(r"<[^>]+>", " ", str(value or "")))
-    clean = re.sub(r"https?://\S+", " ", clean)
-    raw = re.findall(r"[a-z][a-z0-9]{2,}", clean.casefold())
-    normalized = {token[:-1] if token.endswith("s") and len(token) > 4 and not token.endswith("ss") else token for token in raw}
-    return {token for token in normalized if token not in STOPWORDS}
-
-
-def _title_entities(value):
-    words = re.findall(r"\b[A-Z][A-Za-z0-9&.'’-]{1,}\b|\b[A-Z]{2,}\b", str(value or ""))
-    generic = {"gold", "bank", "banks", "nbfc", "nbfcs", "loan", "loans", "market", "markets", "company", "companies"}
-    return {w.casefold().strip(".'’-") for w in words
-            if w.casefold() not in STOPWORDS and w.casefold() not in generic and len(w) >= 3}
+def _list_values(story, key):
+    value = story.get(key) if isinstance(story, dict) else _text(story, key)
+    if isinstance(value, list):
+        return [str(item).strip() for item in value if str(item).strip()]
+    if isinstance(value, str):
+        try:
+            decoded = json.loads(value)
+            if isinstance(decoded, list):
+                return [str(item).strip() for item in decoded if str(item).strip()]
+        except (ValueError, TypeError):
+            pass
+        return [part.strip() for part in re.split(r"[,;|]", value) if part.strip()]
+    return []
 
 
 def _date_key(story):
     return _text(story, "published_at") or _text(story, "created_at")
 
 
-_EXPLICIT_CAUSAL_LANGUAGE = re.compile(
-    r"\b(?:because|due to|driven by|prompted by|caused by|as a result|led to|"
-    r"resulted in|triggered by|forced .{0,45} to|made .{0,45} more likely)\b",
-    re.I,
-)
+_ENTITY_STOP = {
+    "india", "indian", "world", "business", "economy", "market", "markets",
+    "bank", "banks", "lender", "lenders", "company", "companies", "sector",
+    "industry", "government", "centre", "state", "states", "people", "users",
+    "consumers", "investors", "customers", "borrowers", "gold", "silver",
+    "oil", "crude", "housing", "home", "loans", "loan", "prices", "price",
+    "rate", "rates", "credit", "deposits", "jobs", "hiring", "tax", "taxes",
+    "rbi", "us", "uk", "ai", "the", "this", "that", "after", "before",
+}
+_ENTITY_STOP.update(STOPWORDS)
 
 
-def _direction(current, candidate):
-    """Only label a link causal when the source text states an explicit causal relation."""
-    current_date, candidate_date = _date_key(current), _date_key(candidate)
-    if not current_date or not candidate_date or current_date == candidate_date:
-        return None
-    combined = " ".join(
-        _text(story, key)
-        for story in (current, candidate)
-        for key in ("headline", "summary_60", "content")
+def _metadata_text(story):
+    """Only fields that are available on the public story list are used."""
+    return " ".join(
+        [_text(story, "headline"), _text(story, "summary_60")]
+        + _list_values(story, "tags")
+        + _list_values(story, "impact_tags")
     )
-    if not _EXPLICIT_CAUSAL_LANGUAGE.search(combined):
-        return None
-    return "upstream" if candidate_date < current_date else "downstream"
+
+
+def _named_entities(story):
+    """Extract conservative proper-name phrases plus explicit tags/impact tags."""
+    text = " ".join((_text(story, "headline"), _text(story, "summary_60")))
+    found = set()
+    for match in re.findall(
+        r"\b(?:[A-Z][A-Za-z0-9&.'’()-]*)(?:\s+[A-Z][A-Za-z0-9&.'’()-]*){0,3}\b",
+        text,
+    ):
+        normalized = re.sub(r"[^a-z0-9]+", " ", match.casefold()).strip()
+        words = normalized.split()
+        if not words or all(word in _ENTITY_STOP for word in words):
+            continue
+        if len(words) == 1 and (len(words[0]) < 3 or words[0] in _ENTITY_STOP):
+            continue
+        found.add(normalized)
+    for raw in _list_values(story, "tags") + _list_values(story, "impact_tags"):
+        normalized = re.sub(r"[^a-z0-9]+", " ", raw.casefold()).strip()
+        words = normalized.split()
+        if words and not all(word in _ENTITY_STOP for word in words) and len(" ".join(words)) >= 3:
+            found.add(normalized)
+    return found
+
+
+def _entity_kind(entity, current, candidate):
+    """Describe a shared named anchor without treating generic finance words as entities."""
+    joined = " ".join((_metadata_text(current), _metadata_text(candidate))).casefold()
+    if any(word in entity.split() for word in ("rbi", "government", "ministry", "regulator", "policy", "scheme", "act")):
+        return "policy or regulator"
+    if any(word in entity.split() for word in ("gold", "silver", "oil", "crude", "copper", "wheat", "gas")):
+        return "commodity"
+    if re.search(r"\b(?:ltd|limited|inc|corp|corporation|bank|group|motors|industries)\b", entity):
+        return "company"
+    return "named entity"
+
+
+_UPSTREAM_SIGNALS = {
+    "announced", "announces", "approved", "approval", "banned", "ban", "changed",
+    "change", "cuts", "cut", "declined", "decline", "fell", "fall", "falls",
+    "hiked", "hike", "increased", "increase", "introduced", "introduces",
+    "launched", "launches", "raised", "raises", "reduced", "reduction", "rule",
+    "rules", "shortage", "surge", "tariff", "tariffs", "tax", "taxes", "policy",
+    "prices", "price", "demand", "supply", "production", "outage", "strike",
+}
+_DOWNSTREAM_SIGNALS = {
+    "affect", "affected", "impact", "impacts", "pressure", "pressures", "risk",
+    "risks", "response", "respond", "seeks", "sought", "requests", "requested",
+    "relief", "cost", "costs", "payments", "lending", "borrowing", "sales",
+    "profits", "margins", "hiring", "jobs", "investment", "investments",
+    "exposure", "loss", "losses", "gain", "gains", "warns", "warning",
+}
+
+
+def _relationship_evidence(current, candidate, shared_entity):
+    """Return a human-auditable relation, not a bag-of-keywords similarity score."""
+    current_text = _metadata_text(current)
+    candidate_text = _metadata_text(candidate)
+    current_tokens = _tokens(current_text)
+    candidate_tokens = _tokens(candidate_text)
+    current_signals = sorted(current_tokens & _UPSTREAM_SIGNALS)
+    candidate_signals = sorted(candidate_tokens & _DOWNSTREAM_SIGNALS)
+    reverse_current = sorted(current_tokens & _DOWNSTREAM_SIGNALS)
+    reverse_candidate = sorted(candidate_tokens & _UPSTREAM_SIGNALS)
+    entity_kind = _entity_kind(shared_entity, current, candidate)
+    if current_signals and candidate_signals:
+        relation = (
+            f"Shared {entity_kind} “{shared_entity}”: the earlier story reports "
+            f"{', '.join(current_signals[:3])}; the later story reports "
+            f"{', '.join(candidate_signals[:3])}."
+        )
+        return relation, "upstream"
+    if reverse_current and reverse_candidate:
+        relation = (
+            f"Shared {entity_kind} “{shared_entity}”: the earlier story reports "
+            f"{', '.join(reverse_candidate[:3])}; the later story reports "
+            f"{', '.join(reverse_current[:3])}."
+        )
+        return relation, "downstream"
+    return None, None
 
 
 def score_relevant_link(current, candidate):
-    """Return causal or topic-only links with an explicit chronological direction."""
-    current_text = " ".join(_text(current,k) for k in ("headline","summary_60","content"))
-    candidate_text = " ".join(_text(candidate,k) for k in ("headline","summary_60","content"))
-    shared_terms = _tokens(current_text) & _tokens(candidate_text)
-    shared_entities = _title_entities(_text(current,"headline")) & _title_entities(_text(candidate,"headline"))
-    current_body = " ".join(_text(current,k) for k in ("summary_60","content")).casefold()
-    candidate_body = " ".join(_text(candidate,k) for k in ("summary_60","content")).casefold()
-    explicit_entities = {entity for entity in shared_entities if entity in current_body and entity in candidate_body}
-    specific_terms = shared_terms - GENERIC_RELEVANCE_TERMS
-    current_sub = _text(current,"rss_subcategory_slug")
-    candidate_sub = _text(candidate,"rss_subcategory_slug")
-    current_cat = _text(current,"rss_category_slug")
-    candidate_cat = _text(candidate,"rss_category_slug")
-    same_subcategory = bool(current_sub and candidate_sub and current_sub == candidate_sub)
-    same_category = bool(current_cat and candidate_cat and current_cat == candidate_cat)
-
-    if explicit_entities:
-        score = 0.92
-        evidence = "shared named entity in both headlines and source text"
-        evidence_terms = sorted(explicit_entities)[:5]
-    elif same_subcategory and len(specific_terms) >= 2:
-        score = 0.76
-        evidence_terms = sorted(specific_terms)[:5]
-        evidence = "same subcategory plus distinctive shared source terms: " + ", ".join(evidence_terms)
-    elif same_category and len(specific_terms) >= 3:
-        score = 0.64
-        evidence_terms = sorted(specific_terms)[:5]
-        evidence = "same category plus at least three distinctive shared source terms: " + ", ".join(evidence_terms)
-    else:
+    """Score a metadata-only link with a named anchor, chronology and explicit rationale."""
+    current_time, candidate_time = _date_key(current), _date_key(candidate)
+    if not current_time or not candidate_time or current_time == candidate_time:
         return None
 
-    causal_direction = _direction(current, candidate)
-    current_date, candidate_date = _date_key(current), _date_key(candidate)
-    if causal_direction:
-        direction, link_type = causal_direction, "causal"
-    elif current_date and candidate_date and candidate_date != current_date:
-        direction = "upstream" if candidate_date < current_date else "downstream"
-        link_type = "topic"
-    else:
+    current_entities = _named_entities(current)
+    candidate_entities = _named_entities(candidate)
+    shared_entities = sorted(
+        current_entities & candidate_entities,
+        key=lambda value: (-len(value.split()), -len(value), value),
+    )
+    if not shared_entities:
         return None
 
-    topic_terms = [term for term in ("gold", "housing", "mortgage", "liquidity", "tax", "jobs", "hiring", "oil", "deposits", "credit", "farmer") if term in specific_terms]
-    if not topic_terms:
-        topic_terms = evidence_terms[:2]
-    topic = " and ".join(topic_terms[:2]) if topic_terms else "this topic"
+    # Generic keyword overlap, category equality and shared numbers never establish a link.
+    selected = None
+    direction = None
+    rationale = None
+    for entity in shared_entities:
+        rationale, direction = _relationship_evidence(current, candidate, entity)
+        if rationale:
+            selected = entity
+            break
+    if not selected:
+        return None
 
-    if link_type == "topic":
-        reason = (
-            f"Earlier reporting on {topic} adds context; this is a topic link, not a cause claim."
-            if direction == "upstream"
-            else f"Later reporting follows the same {topic} topic; this is not a cause claim."
-        )
-    elif "gold" in shared_terms and "loan" in shared_terms:
-        reason = (
-            "Earlier coverage describes falling gold prices pressuring gold-loan lenders."
-            if direction == "upstream"
-            else "Later coverage follows lenders seeking RBI relief on gold loans."
-        )
+    earlier = candidate if candidate_time < current_time else current
+    later = current if candidate_time < current_time else candidate
+    earlier_date = _date_key(earlier)
+    later_date = _date_key(later)
+    if direction == "upstream":
+        direction_label = "upstream"
+        explanation = f"Earlier ({earlier_date}) reporting describes a condition or change; later ({later_date}) reporting describes a response or business effect."
     else:
-        reason = (
-            f"Earlier reporting provides the context behind this {topic} update."
-            if direction == "upstream"
-            else f"Later reporting follows this {topic} development."
-        )
-
+        direction_label = "downstream"
+        explanation = f"Earlier ({earlier_date}) reporting describes a response or business effect; later ({later_date}) reporting describes the preceding condition or change."
     return {
-        "direction": direction, "link_type": link_type, "score": round(score, 2),
-        "evidence": evidence, "evidence_terms": evidence_terms,
-        "curiosity_reason": reason,
+        "direction": direction_label,
+        "link_type": "evidence_chain",
+        "score": 0.85,
+        "evidence": rationale,
+        "evidence_terms": [selected],
+        "shared_entity": selected,
+        "chronology": f"{earlier_date} → {later_date}",
+        "curiosity_reason": rationale + " " + explanation,
     }
 
 
