@@ -157,6 +157,16 @@ def validate_hook(hook, title, source_text, prompt_examples=PROMPT_EXAMPLE_HOOKS
     return True, "accepted"
 
 
+def _source_supports(field_value, source_text):
+    """Conservatively keep a gain/loss only when its key terms appear in source text."""
+    field_terms = _tokens(field_value)
+    source_terms = _tokens(source_text)
+    if len(field_terms) < 2:
+        return False
+    overlap = len(field_terms & source_terms)
+    return overlap >= 2 and overlap / len(field_terms) >= 0.5
+
+
 def parse_pattern_output(raw, title, summary_validator, source_text="", source_url=""):
     """Validate one structured LLM response; invalid pattern data degrades to a plain card."""
     payload = raw if isinstance(raw, dict) else None
