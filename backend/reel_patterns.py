@@ -65,7 +65,7 @@ def validate_factual_claims(text, source_text):
     comparison = re.compile(
         r"\b(?:more than|less than|higher than|lower than|compared with|compared to|"
         r"surpass(?:ed|es)?|outpaced|record|largest|smallest|highest|lowest|"
-        r"first time|twice|three times|four times|times as many|versus|vs\.?)\b",
+        r"first time|twice|three times|four times|times as many|weakest|slowest|strongest|fastest|versus|vs\.?)\b",
         re.I,
     )
     if comparison.search(claim):
