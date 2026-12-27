@@ -1,3 +1,5 @@
+import {readFileSync} from "node:fs";
+import {spawnSync} from "node:child_process";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {wholeWordMatch,searchStories} from "../lib/search.mjs";
@@ -24,4 +26,10 @@ test("project creation, add-story idempotency and chronological notes",()=>{
  let s={version:1,projects:[],projectStories:[],notes:[],migrationVersion:1};
  s=createProject(s,"Research");const p=s.projects[0];s=addStory(s,p.id,1);s=addStory(s,p.id,1);assert.equal(projectStories(s,p.id).length,1);
  s=addNote(s,p.id,"Later note");s=addNote(s,p.id,"Earlier note");assert.equal(projectNotes(s,p.id).length,2);
+});
+
+test("browser app module parses as JavaScript",()=>{
+ const source=readFileSync(new URL("../app.js",import.meta.url),"utf8");
+ const result=spawnSync(process.execPath,["--input-type=module","--check"],{input:source,encoding:"utf8"});
+ assert.equal(result.status,0,result.stderr||result.stdout);
 });
