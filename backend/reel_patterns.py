@@ -349,9 +349,11 @@ def _named_entities(story):
         words = normalized.split()
         if not words or all(word in _ENTITY_STOP for word in words):
             continue
-        if len(words) == 1 and (len(words[0]) < 3 or words[0] in _ENTITY_STOP):
-            continue
-        found.add(normalized)
+        for word in words:
+            if len(word) >= 3 and word not in _ENTITY_STOP:
+                found.add(word)
+        if len(words) > 1:
+            found.add(normalized)
     for raw in _list_values(story, "tags") + _list_values(story, "impact_tags"):
         normalized = re.sub(r"[^a-z0-9]+", " ", raw.casefold()).strip()
         words = normalized.split()
@@ -493,7 +495,7 @@ def relevant_link_rejection_reason(current, candidate):
 
 
 def build_relevant_news(current, candidates, limit=3, include_meta=False):
-    """Build causal and topic-only links; expose private QA diagnostics when requested."""
+    """Build metadata evidence chains; expose private QA diagnostics when requested."""
     result = {"upstream": [], "downstream": []}
     rejected = {}
     accepted = []
@@ -539,12 +541,13 @@ def build_relevant_news(current, candidates, limit=3, include_meta=False):
         "candidate_count": sum(1 for candidate in candidates if _text(candidate, "id") != current_id),
         "eligible_link_count_before_limit": len(accepted),
         "returned_link_count": len(returned),
-        "returned_topic_links": sum(1 for item in returned if item["link_type"] == "topic"),
-        "returned_causal_links": sum(1 for item in returned if item["link_type"] == "causal"),
+        "returned_topic_links": sum(1 for item in returned if item["link_type"] == "evidence_chain"),
+        "returned_causal_links": 0,
+        "returned_evidence_chains": sum(1 for item in returned if item["link_type"] == "evidence_chain"),
         "rejected_by_reason": rejected,
     }
     if not candidates:
-        meta["rejected_by_reason"]["no_candidates_in_30_day_window"] = 1
+        meta["rejected_by_reason"]["no_candidates_in_retention_window"] = 1
     return result, meta
 
 
