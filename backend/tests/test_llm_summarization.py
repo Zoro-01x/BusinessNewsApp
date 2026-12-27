@@ -69,9 +69,9 @@ class LlmSummaryTests(unittest.TestCase):
             "Company reported stronger orders across its main markets this quarter. "
             "New production lines will add capacity for industrial customers. "
             "Suppliers and contractors will support the expansion during construction. "
-            "Work begins after board approval, with milestones expected later this year regionally."
+            "Work begins after board approval, with milestones expected later this year regionally for customers across the region."
         )
-        self.assertEqual(len(summary.split()), 40)
+        self.assertEqual(len(summary.split()), 45)
         self.assertEqual(validate_llm_summary(summary), summary)
 
     def test_summaries_must_have_exactly_four_sentences(self):
