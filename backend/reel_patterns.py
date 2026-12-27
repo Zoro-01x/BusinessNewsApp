@@ -57,6 +57,28 @@ def _named_hook_terms(value):
     return result
 
 
+def _modality_preservation_reason(claim, source):
+    """Do not turn a conditional/possible source proposition into an assertion."""
+    claim_text = str(claim or "").casefold()
+    claim_terms = set(re.findall(r"[a-z]{4,}", claim_text))
+    source_modal_patterns = (
+        ("could", re.compile(r"\bcould\b", re.I), re.compile(r"\bcould\b", re.I)),
+        ("may", re.compile(r"\bmay\b", re.I), re.compile(r"\bmay\b", re.I)),
+        ("might", re.compile(r"\bmight\b", re.I), re.compile(r"\bmight\b", re.I)),
+        ("possibility", re.compile(r"\b(?:possible|possibility|potential(?:ly)?)\b", re.I),
+         re.compile(r"\b(?:could|may|might|possible|possibility|potential(?:ly)?)\b", re.I)),
+    )
+    for sentence in re.split(r"(?<=[.!?])\s+", str(source or "")):
+        sentence_terms = set(re.findall(r"[a-z]{4,}", sentence.casefold()))
+        shared = claim_terms & sentence_terms
+        if len(shared) < 2:
+            continue
+        for label, source_pattern, claim_pattern in source_modal_patterns:
+            if source_pattern.search(sentence) and not claim_pattern.search(claim_text):
+                return f"modality_downgrade_or_omission:{label}"
+    return None
+
+
 def validate_factual_claims(text, source_text):
     """Reject unsupported numbers, comparison scope/direction, and causal upgrades."""
     claim = str(text or "")
@@ -157,6 +179,9 @@ def validate_factual_claims(text, source_text):
             return False, "causal_claim_exceeds_source_modality"
         if not source_has_explicit_cause:
             return False, "causal_claim_not_stated_in_source"
+    modality_reason = _modality_preservation_reason(claim, source)
+    if modality_reason:
+        return False, modality_reason
     return True, "supported"
 
 
