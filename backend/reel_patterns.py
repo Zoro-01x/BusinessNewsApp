@@ -426,6 +426,14 @@ def _relationship_evidence(current, candidate, shared_entity):
 
 def score_relevant_link(current, candidate):
     """Score a metadata-only link with a named anchor, chronology and explicit rationale."""
+    for story in (current, candidate):
+        quality = classify_business_feed(
+            _text(story, "headline"), _text(story, "summary_60"),
+            _text(story, "source_url"), _text(story, "rss_category_slug"),
+            _text(story, "rss_subcategory_slug"),
+        )
+        if not quality["eligible"]:
+            return None
     current_time, candidate_time = _date_key(current), _date_key(candidate)
     if not current_time or not candidate_time or current_time == candidate_time:
         return None
