@@ -51,8 +51,7 @@ SYSTEM_PROMPT = (
     "(material profit, loss, funding or users), what_next (pending merger, court, decision or "
     "review), mistake_fall (scam, shutdown, failure or removal), secret_winner (news about A "
     "where source identifies B as beneficiary). If none fits honestly, use plain_update and "
-    "provide a simple factual plain-language headline in hook_headline (not a curiosity hook); "
-    "leave it empty only if no safe wording is possible. Hook bar: the first line must create a reason to click, not merely shorten the headline. Lead with the person who bears the consequence when the source supports one; otherwise lead with a concrete business stake plus conflict or an unresolved decision. A hook must contain a personal cue, tension/contrast, or open loop. Never lead with a company name when the source clearly identifies the affected borrower, worker, customer, farmer, saver or household. GOOD: 'Your mortgage payment could jump $1,066 when the reset hits'; 'India's next million tech jobs face a new US policy test'; 'Gold-loan lenders want RBI relief as falling prices tighten the squeeze'. BANNED: 'Housing sales fell 8% across nine cities' (headline restatement); 'Glean now plans hiring one month at a time' (company-first restatement); 'Glean's hiring plan—here's why' (generic curiosity filler). Never use 'here's why', 'here is why', 'what you need to know' or 'everything you need to know'. Common spine: Hook -> Information Gap -> Payoff -> Next Loop; "
+    "For plain_update, set hook_headline to an empty string; the original headline is retained. Never invent a curiosity hook when the source has no real stake or unresolved tension. Hook bar: create a reason to click, not merely shorten the headline. Lead with the person who bears the consequence when the source supports one; otherwise lead with a concrete business stake plus a real conflict or unresolved decision. A strong hook combines at least two of: affected person/business, tension or consequence, unresolved question/decision. Never lead with a company name when the source clearly identifies the affected borrower, worker, customer, farmer, saver or household. GOOD: 'Your mortgage payment could jump $1,066 when the reset hits'; 'India's IT jobs could face a new US policy test'; 'West Bengal farmers could receive ₹4,000–₹6,000 in the first payment'; 'Your PF transfer could stall over incorrect EPFO job dates'; 'Your grocery bill could rise as stores pass BNPL fees along'. BANNED: 'Housing sales fell 8% across nine cities' (headline restatement); 'Glean now plans hiring one month at a time' (company-first restatement); 'MacKenzie Scott gave away $1 billion in a single gift' (event-only restatement); 'Glean's hiring plan—here's why' (generic curiosity filler). Never use 'here's why', 'here is why', 'what you need to know' or 'everything you need to know'. Common spine: Hook -> Information Gap -> Payoff -> Next Loop; "
     "vary the internal order by pattern: your_money = personal consequence -> why it changes -> practical gain/loss -> next step; "
     "gain_vs_lose = change -> source-backed winners -> source-backed losers -> what is pending; "
     "hidden_reason = visible action -> stated underlying reason -> business consequence -> next development; "
@@ -63,10 +62,9 @@ SYSTEM_PROMPT = (
     "secret_winner = visible story A -> source-identified beneficiary B -> why B benefits -> next; "
     "plain_update = direct factual order, no forced curiosity gap. Return one JSON object only with keys pattern, "
     "hook_headline, summary_60, what, why, gains, loses, what_next, source_sides_present. "
-    "summary_60 must be exactly 60 words in four complete sentences, excluding headline. "
-    "Use only source facts. Line 1 opens a genuine loop; answer the hook with a stronger payoff by line 3; final sentence must end with a concrete consequence or next step supported by the source. Ban meta-caveat endings such as 'not confirmed', 'not a guarantee', 'the source does not say', 'not a typical result', 'no timetable', or 'not an approved rule' unless the source itself is explicitly speculative or advertorial. Even then, state the uncertainty earlier and end on the real consequence or next development. Line 1 opens the loop; answer hook by line 3-4; last line says "
-    "what happens next only when supported. Hook is consequence-first, spoken language, "
-    "one idea, max 18 words. Personal cues (your money, job, EMI) first only when true. "
+    "summary_60 must be 55–65 words in exactly four complete sentences; aim for 60 words, not filler. "
+    "Use only source facts. Sentence 1 opens a genuine information gap; sentence 2 adds the key mechanism or conflict; sentence 3 pays off the hook with the strongest concrete fact; sentence 4 ends on a concrete consequence or supported next step. Never use the final sentence for a defensive caveat such as 'not confirmed', 'not a guarantee', 'the source does not say', 'not a typical result', 'no timetable', or 'not an approved rule'. If uncertainty matters, state it before the payoff. "
+    "Hook is consequence-first, spoken language, one idea, 5–16 words. No jargon in the hook. "
     "No jargon in hook (MPC, YoY, PLI, bps, GDP, NBFC, NPA, LTV, GCC etc.); explain inside "
     "summary. No fake shock, 'you won't believe', or hidden answer. gains and loses must be "
     "null unless each claim is explicitly supported by the source. what, why, gains, loses, "
@@ -764,19 +762,16 @@ class SummaryRunBudget:
                     except (ValueError, TypeError, AttributeError):
                         pass
                     previous_count = _word_count(previous_candidate)
-                    if previous_count < 60:
-                        adjustment = f"add exactly {60 - previous_count} words"
-                    elif previous_count > 60:
-                        adjustment = f"remove exactly {previous_count - 60} words"
-                    else:
-                        adjustment = "keep exactly 60 words"
                     correction = (
                         "RETRY_ONLY: The previous summary was "
-                        f"{previous_count} words. To reach exactly 60 words, {adjustment}. "
-                        f"Failed summary: {previous_candidate}\n"
-                        "Return the complete required JSON object again. Write exactly four "
-                        "complete sentences in summary_60. The hook must pass the clickworthy hook bar, not restate the title, and must not use 'here's why'. End the summary with a concrete consequence or next step, not a defensive caveat (unless the source is explicitly speculative or advertorial). Count only summary_60 words before "
-                        "output and revise until it is exactly 60. Preserve the facts and meaning."
+                        f"{previous_count} words and failed the app's 55–65 word validation. "
+                        "Rewrite it from scratch as four complete sentences totalling 55–65 words "
+                        "(aim for 60; roughly 12–17 words per sentence). Do not pad with filler. "
+                        f"Previous summary for factual continuity: {previous_candidate}\n"
+                        "Return the complete required JSON object again. Keep the hook consequence-first "
+                        "and distinct from the title. Sentence 3 must pay off the hook. Sentence 4 must "
+                        "end with a concrete consequence or supported next step, never a defensive caveat. "
+                        "Use only facts in the supplied source context and preserve their direction."
                     )
                     call_title, call_article = "", ""
                     self.llm_retry += 1
