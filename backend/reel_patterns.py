@@ -471,10 +471,20 @@ def score_relevant_link(current, candidate):
     later_date = _date_key(later)
     if direction == "upstream":
         direction_label = "upstream"
-        explanation = f"Earlier ({earlier_date}) reporting describes a condition or change; later ({later_date}) reporting describes a response or business effect."
+        explanation = (
+            f"The candidate is upstream: it predates this story ({earlier_date}); "
+            f"the earlier report describes a condition/change and this later report "
+            f"describes a response or related business development ({later_date}). "
+            "This is a directional editorial link, not proof of causation."
+        )
     else:
         direction_label = "downstream"
-        explanation = f"Earlier ({earlier_date}) reporting describes a response or business effect; later ({later_date}) reporting describes the preceding condition or change."
+        explanation = (
+            f"The candidate is downstream: it follows this story ({later_date}); "
+            f"this earlier report describes a condition/change ({earlier_date}) and "
+            "the later candidate describes a response or related business development. "
+            "This is a directional editorial link, not proof of causation."
+        )
     shared_numbers = sorted(
         _normalized_numbers(_text(current, "headline") + " " + _text(current, "summary_60"))
         & _normalized_numbers(_text(candidate, "headline") + " " + _text(candidate, "summary_60"))
