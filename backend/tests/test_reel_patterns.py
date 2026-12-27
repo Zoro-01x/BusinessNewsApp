@@ -420,7 +420,7 @@ class ReelPatternTests(unittest.TestCase):
         self.assertIsNone(link)
         result, meta = build_relevant_news(later, [earlier], include_meta=True)
         self.assertEqual(meta["candidate_count"], 1)
-        self.assertEqual(meta["returned_topic_links"], 1)
+        self.assertEqual(meta["returned_topic_links"], 0)
 
 
     def test_causal_link_requires_explicit_causal_language(self):
