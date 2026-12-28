@@ -87,6 +87,7 @@ def main():
     for candidate in candidate_pool:
         candidate["entities"] = sorted(_named_entities(candidate))
     results = []
+    dedupe_stats = Counter()
     rejection_totals = Counter()
     link_distribution = Counter()
     direction_counts = Counter()
@@ -108,6 +109,9 @@ def main():
         direction_counts["downstream"] += len(downstream)
         causal_count += sum(1 for item in combined if item.get("link_type") == "causal")
         rejection_totals.update(meta.get("rejected_by_reason", {}))
+        dedupe_stats["eligible_before_dedupe"] += meta.get("eligible_link_count_before_dedupe", 0)
+        dedupe_stats["event_duplicates_removed"] += meta.get("event_duplicates_removed", 0)
+        dedupe_stats["deduped_before_limit"] += meta.get("deduped_link_count_before_limit", 0)
         results.append({"story_id": current.get("id"), "headline": current.get("headline"), "published_at": current.get("published_at") or current.get("created_at"),
                         "link_count": count, "upstream_count": len(upstream), "downstream_count": len(downstream), "causal_count": sum(1 for item in combined if item.get("link_type") == "causal"),
                         "latency_ms": round(latency_ms, 3), "rejected_by_reason": meta.get("rejected_by_reason", {}), "links": combined})
@@ -133,6 +137,31 @@ def main():
                                   "dominant_rejection_reason": reasons.most_common(1)[0][0] if reasons else "no_candidates_in_retention_window", "rejection_counts": dict(reasons)})
     count = len(sample)
     latencies = [row["latency_ms"] for row in results]
+    fixed_sample_present = [story_id for story_id in FIXED_SAMPLE_IDS if str(story_id) in by_id]
+    fixed_sample_missing = [story_id for story_id in FIXED_SAMPLE_IDS if str(story_id) not in by_id]
+
+    def regression_story(story_id, headline, summary, published_at, subcategory="rbi-banking"):
+        return {"id": story_id, "headline": headline, "summary_60": summary, "published_at": published_at,
+                "rss_category_slug": "markets-finance", "rss_subcategory_slug": subcategory,
+                "entities": sorted(_named_entities({"headline": headline, "summary_60": summary}))}
+
+    rbi_earlier = regression_story(24975, "When do banks pay Rs 100/day for failed transactions? RBI rules explained",
+        "Banks pay compensation for failed transactions under RBI rules.", "2026-12-28 07:45:57")
+    rbi_later = regression_story(25002, "RBI push to attract foreign funds may lower corporate borrowing costs",
+        "The RBI introduced a route for foreign portfolio investment in corporate debt.", "2026-12-28 08:39:08")
+    yes_earlier = regression_story(24923, "Japan's SMFG confirms plans under consideration to raise stake in Yes Bank",
+        "SMFG is considering acquiring additional shares in Yes Bank.", "2026-12-28 05:24:32")
+    yes_later = regression_story(25045, "SMFG says it is evaluating additional stake in Yes Bank amid takeover reports",
+        "SMFG is evaluating acquisition of additional shares in Yes Bank.", "2026-12-28 10:09:26")
+    wpi_earlier = regression_story(23735, "WPI inflation of non-coking coal, power, paper high but prices lag base yr",
+        "WPI inflation in non-coking coal was in the range of 8 to 9.7 per cent.", "2026-12-25 06:29:01", "economy-gdp")
+    wpi_later = regression_story(25051, "NHIBF urges MoRTH to revise WPI linking factor, flags highway project risks",
+        "NHIBF highlighted a discrepancy in the prescribed WPI linking factor.", "2026-12-28 10:01:01", "economy-gdp")
+    regression_checks = {
+        "rbi_rules_to_rbi_push_rejected": score_relevant_link(rbi_earlier, rbi_later) is None,
+        "yes_bank_stake_pair_accepted": score_relevant_link(yes_earlier, yes_later) is not None,
+        "wpi_same_subcategory_pair_accepted": score_relevant_link(wpi_earlier, wpi_later) is not None,
+    }
     observed_dates = [story_date(row) for row in raw if story_date(row)]
     oldest_date = min(observed_dates) if observed_dates else None
     newest_date = max(observed_dates) if observed_dates else None
@@ -142,13 +171,26 @@ def main():
     if len(upstream_examples) < 5: gate_failures.append(f"upstream_examples_below_5:{len(upstream_examples)}")
     if len(downstream_examples) < 5: gate_failures.append(f"downstream_examples_below_5:{len(downstream_examples)}")
     if len(zero_examples) < 5: gate_failures.append(f"zero_link_examples_below_5:{len(zero_examples)}")
+    for check, passed in regression_checks.items():
+        if not passed: gate_failures.append(f"regression_failed:{check}")
     report = {
         "endpoint": API_BASE, "http_status": statuses[-1] if statuses else None, "pages_fetched": len(page_counts), "page_counts": page_counts, "http_statuses": statuses, "fetched_at": fetched_at, "fetch_latency_ms": round((time.perf_counter() - started_fetch) * 1000, 3),
+        "raw_page_row_count": sum(item["rows"] for item in page_counts),
+        "unique_story_ids": len({str(row.get("id")) for row in all_rows if row.get("id") is not None}),
+        "duplicate_story_rows_across_pages": sum(item["rows"] for item in page_counts) - len({str(row.get("id")) for row in all_rows if row.get("id") is not None}),
         "raw_response_count": len(raw), "raw_sample_ids_dates": [{"id": x.get("id"), "published_at": x.get("published_at"), "created_at": x.get("created_at")} for x in raw],
         "window_days": RETENTION_DAYS, "cutoff_utc": cutoff.isoformat(), "oldest_fetched_story_date": oldest_date.isoformat() if oldest_date else None,
         "newest_fetched_story_date": newest_date.isoformat() if newest_date else None, "observed_span_days": observed_span_days, "full_15_day_corpus_verified": False,
         "fetched_corpus_is_full_15_day_window": False, "candidate_pool_size_before_cap": len([x for x in in_window if str(x.get("summary_60") or "").strip()]),
         "candidate_pool_size_used": len(candidate_pool), "candidate_cap": CANDIDATE_CAP, "sample_size": count, "eligible_stories_in_fetched_window": len(eligible_rows),
+        "fixed_sample_ids_requested": FIXED_SAMPLE_IDS, "fixed_sample_ids_present": fixed_sample_present,
+        "fixed_sample_ids_missing": fixed_sample_missing, "sample_story_ids_used": [row.get("id") for row in sample],
+        "event_deduplication": {"headline_jaccard_threshold": 0.30, "minimum_shared_headline_tokens": 3,
+            "same_named_anchor_required": True, "keep_rule": "latest publication timestamp per event cluster",
+            "eligible_links_before_dedupe": dedupe_stats["eligible_before_dedupe"],
+            "event_duplicates_removed": dedupe_stats["event_duplicates_removed"],
+            "deduped_links_before_display_limit": dedupe_stats["deduped_before_limit"]},
+        "regression_checks": regression_checks,
         "coverage_at_least_1": {"count": sum(x["link_count"] >= 1 for x in results), "percent": round(100 * sum(x["link_count"] >= 1 for x in results) / count, 2) if count else 0},
         "coverage_at_least_3": {"count": sum(x["link_count"] >= 3 for x in results), "percent": round(100 * sum(x["link_count"] >= 3 for x in results) / count, 2) if count else 0},
         "link_count_distribution": {key: link_distribution.get(key, 0) for key in ("0", "1", "2", "3+")}, "upstream_links": direction_counts["upstream"],
