@@ -68,7 +68,7 @@ try {
     const dc = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height }, deviceScaleFactor: 1 });
     await dc.addInitScript((api) => localStorage.setItem("bn.api", api), apiBase);
     const dp = await dc.newPage();
-    await dp.goto(baseUrl + "/app", { waitUntil: "networkidle", timeout: 60000 });
+    await dp.goto(baseUrl + "/app", { waitUntil: "domcontentloaded", timeout: 60000 });
     await dp.locator(".story-row").first().waitFor({ state: "visible" });
     const target = await dp.locator(".story-row").evaluateAll(rows => rows.map(row => ({ id: row.dataset.story, chars: row.querySelector(".story-excerpt")?.innerText.length || 0 })).sort((a,b) => b.chars-a.chars)[0]);
     await dp.locator('.story-row[data-story="' + target.id + '"]').click();
@@ -100,7 +100,7 @@ try {
       if (response.request().resourceType() === "image" && response.status() >= 400) results.imageHttpFailures.push({ viewport: viewport.name, url: response.url(), status: response.status() });
     });
 
-    await page.goto(baseUrl + "/app", { waitUntil: "networkidle", timeout: 60000 });
+    await page.goto(baseUrl + "/app", { waitUntil: "domcontentloaded", timeout: 60000 });
     await page.locator(".story-row").first().waitFor({ state: "visible", timeout: 30000 });
     const firstStory = await page.locator(".story-row").first().locator(".story-title").innerText();
     const searchTerm = firstStory.split(/\s+/).map((x) => x.replace(/[^\p{L}\p{N}]/gu, "")).find((x) => x.length >= 4);
@@ -262,7 +262,7 @@ try {
       results.desktopNavAudit = desktopNav;
       if (!desktopNav.topNavVisible || desktopNav.bottomNavDisplay !== "none") failures.push("Desktop top/bottom navigation visibility invalid at " + viewport.name);
     }
-    await page.reload({ waitUntil: "networkidle", timeout: 60000 });
+    await page.reload({ waitUntil: "domcontentloaded", timeout: 60000 });
     await page.locator(".story-row").first().waitFor({ state: "visible", timeout: 30000 });
     const reloadProof = await page.evaluate(async () => ({
       appHeader: !!document.querySelector(".site-header"),
