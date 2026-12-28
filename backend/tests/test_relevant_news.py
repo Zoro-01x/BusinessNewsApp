@@ -148,3 +148,31 @@ def test_near_duplicate_event_headlines_keep_latest_candidate():
     links = build_relevant_news(current, [older, latest], limit=3)
     returned = links["upstream"] + links["downstream"]
     assert [item["id"] for item in returned] == [102]
+
+
+
+def test_yes_bank_same_event_wording_variants_cluster_at_30_percent_jaccard():
+    current = story(
+        200,
+        "SMFG says it is evaluating additional stake in Yes Bank amid takeover reports",
+        "SMFG is evaluating acquisition of additional shares in Yes Bank.",
+        "2026-12-28 04:00:00",
+        rss_subcategory_slug="rbi-banking",
+    )
+    older = story(
+        201,
+        "Japan's SMFG confirms plans under consideration to raise stake in Yes Bank",
+        "SMFG is considering acquiring additional shares in Yes Bank.",
+        "2026-12-28 05:00:00",
+        rss_subcategory_slug="rbi-banking",
+    )
+    latest = story(
+        202,
+        "SMFG confirms it may raise its stake in Yes Bank",
+        "SMFG is considering additional shares in Yes Bank.",
+        "2026-12-28 06:00:00",
+        rss_subcategory_slug="rbi-banking",
+    )
+    links = build_relevant_news(current, [older, latest], limit=3)
+    returned = links["upstream"] + links["downstream"]
+    assert [item["id"] for item in returned] == [202]
