@@ -1603,12 +1603,13 @@ ok("styles.css is the sole light-only visual source and uses the approved palett
   assert.doesNotMatch(css, /linear-gradient|radial-gradient|box-shadow|rgba\(/);
 });
 
-ok("final app implements all requested screens and master graph-based relevant news", () => {
+ok("final app implements requested screens and API-backed relevant news", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
   for (const marker of ["function renderFeed","function renderDetail","function renderProjects","function renderProject","function renderSearch","function renderSettings","Relevant news","Copy prompt for AI","See prompt","Report a problem","About Wordds"]) assert.ok(app.includes(marker), marker);
-  assert.match(app, /import \{buildGraph\} from "\.\/lib\/graph\.mjs"/);
-  assert.match(app, /buildGraph\(matched/);
-  assert.doesNotMatch(app, /\bUpstream\b|\bDownstream\b|Why it matters|Copy link|\bListen\b|themeToggle|Financial Status|My notes/);
+  assert.match(app, /async function loadStory\\(id\\)\\{const s=await api\\("\\/stories\\/"/);
+  assert.match(app, /Array\\.isArray\\(s\\.relevant_news\\)/);
+  assert.doesNotMatch(app, /buildGraph\\(matched/);
+  assert.doesNotMatch(app, /\\bUpstream\\b|\\bDownstream\\b|Why it matters|Copy link|\\bListen\\b|themeToggle|Financial Status|My notes/);
 });
 
 ok("filter semantics are no-ticks-all, multi-select-only, source/date and live count", () => {
