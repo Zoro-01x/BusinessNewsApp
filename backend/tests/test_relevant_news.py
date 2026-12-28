@@ -57,3 +57,94 @@ def test_summary_only_entity_overlap_is_rejected():
     a = story(90, "Bank of India shares fall after cyber incident", "The bank reports a service outage.", "2026-12-01 08:00:00")
     b = story(91, "RBI push may lower corporate borrowing costs", "The Reserve Bank of India discusses lending conditions.", "2026-12-02 08:00:00")
     assert score_relevant_link(a, b) is None
+
+
+
+def test_rbi_rules_and_corporate_borrowing_pair_is_rejected_as_unrelated():
+    earlier = story(
+        24975,
+        "When do banks pay Rs 100/day for failed transactions? RBI rules explained",
+        "Banks pay compensation for failed transactions under RBI rules.",
+        "2026-12-28 07:45:57",
+        rss_category_slug="markets-finance",
+        rss_subcategory_slug="rbi-banking",
+    )
+    later = story(
+        25002,
+        "RBI push to attract foreign funds may lower corporate borrowing costs",
+        "The RBI introduced a route for foreign portfolio investment in corporate debt.",
+        "2026-12-28 08:39:08",
+        rss_category_slug="markets-finance",
+        rss_subcategory_slug="rbi-banking",
+    )
+    assert score_relevant_link(earlier, later) is None
+
+
+def test_yes_bank_stake_pair_is_accepted_with_shared_event_term():
+    earlier = story(
+        24923,
+        "Japan's SMFG confirms plans under consideration to raise stake in Yes Bank",
+        "SMFG is considering acquiring additional shares in Yes Bank.",
+        "2026-12-28 05:24:32",
+        rss_subcategory_slug="rbi-banking",
+    )
+    later = story(
+        25045,
+        "SMFG says it is evaluating additional stake in Yes Bank amid takeover reports",
+        "SMFG is evaluating acquisition of additional shares in Yes Bank.",
+        "2026-12-28 10:09:26",
+        rss_subcategory_slug="rbi-banking",
+    )
+    link = score_relevant_link(earlier, later)
+    assert link is not None
+    assert link["shared_entity"] == "yes bank"
+    assert "stake" in link["evidence_terms"]
+
+
+def test_wpi_pair_is_accepted_by_same_subcategory_exception():
+    earlier = story(
+        23735,
+        "WPI inflation of non-coking coal, power, paper high but prices lag base yr",
+        "WPI inflation in non-coking coal was in the range of 8 to 9.7 per cent.",
+        "2026-12-25 06:29:01",
+        rss_category_slug="india-national",
+        rss_subcategory_slug="economy-gdp",
+    )
+    later = story(
+        25051,
+        "NHIBF urges MoRTH to revise WPI linking factor, flags highway project risks",
+        "NHIBF highlighted a discrepancy in the prescribed WPI linking factor.",
+        "2026-12-28 10:01:01",
+        rss_category_slug="india-national",
+        rss_subcategory_slug="economy-gdp",
+    )
+    link = score_relevant_link(earlier, later)
+    assert link is not None
+    assert link["shared_entity"] == "wpi"
+
+
+def test_near_duplicate_event_headlines_keep_latest_candidate():
+    current = story(
+        100,
+        "SMFG confirms plans to raise stake in Yes Bank",
+        "SMFG is considering additional shares in Yes Bank.",
+        "2026-12-28 06:00:00",
+        rss_subcategory_slug="rbi-banking",
+    )
+    older = story(
+        101,
+        "Japan SMFG confirms plans to raise stake in Yes Bank",
+        "SMFG considers acquiring additional shares in Yes Bank.",
+        "2026-12-28 06:10:00",
+        rss_subcategory_slug="rbi-banking",
+    )
+    latest = story(
+        102,
+        "SMFG confirms plans to raise additional stake in Yes Bank",
+        "SMFG is considering additional shares in Yes Bank.",
+        "2026-12-28 06:20:00",
+        rss_subcategory_slug="rbi-banking",
+    )
+    links = build_relevant_news(current, [older, latest], limit=3)
+    returned = links["upstream"] + links["downstream"]
+    assert [item["id"] for item in returned] == [102]
