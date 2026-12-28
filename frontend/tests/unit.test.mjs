@@ -1606,9 +1606,9 @@ ok("styles.css is the sole light-only visual source and uses the approved palett
 ok("final app implements requested screens and API-backed relevant news", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
   for (const marker of ["function renderFeed","function renderDetail","function renderProjects","function renderProject","function renderSearch","function renderSettings","Relevant news","Copy prompt for AI","See prompt","Report a problem","About Wordds"]) assert.ok(app.includes(marker), marker);
-  assert.match(app, /async function loadStory\\(id\\)\\{const s=await api\\("\\/stories\\/"/);
-  assert.match(app, /Array\\.isArray\\(s\\.relevant_news\\)/);
-  assert.doesNotMatch(app, /buildGraph\\(matched/);
+  assert.ok(app.includes('async function loadStory(id){const s=await api("/stories/"+encodeURIComponent(id));'));
+  assert.ok(app.includes("Array.isArray(s.relevant_news)"));
+  assert.ok(!app.includes("buildGraph(matched"));
   assert.doesNotMatch(app, /\\bUpstream\\b|\\bDownstream\\b|Why it matters|Copy link|\\bListen\\b|themeToggle|Financial Status|My notes/);
 });
 
