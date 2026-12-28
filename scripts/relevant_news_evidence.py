@@ -125,8 +125,8 @@ def main():
     report = {
         "endpoint": API, "http_status": status, "fetched_at": fetched_at, "fetch_latency_ms": round((time.perf_counter() - started_fetch) * 1000, 3),
         "raw_response_count": len(raw), "raw_sample_ids_dates": [{"id": x.get("id"), "published_at": x.get("published_at"), "created_at": x.get("created_at")} for x in raw],
-        "window_days": RETENTION_DAYS, "cutoff_utc": cutoff.isoformat(), "oldest_fetched_story_date": min((story_date(x) for x in raw if story_date(x)), default=None).isoformat() if any(story_date(x) for x in raw) else None,
-        "newest_fetched_story_date": max((story_date(x) for x in raw if story_date(x)), default=None).isoformat() if any(story_date(x) for x in raw) else None,
+        "window_days": RETENTION_DAYS, "cutoff_utc": cutoff.isoformat(), "oldest_fetched_story_date": oldest_date.isoformat() if oldest_date else None,
+        "newest_fetched_story_date": newest_date.isoformat() if newest_date else None, "observed_span_days": observed_span_days, "full_15_day_corpus_verified": False,
         "fetched_corpus_is_full_15_day_window": False, "candidate_pool_size_before_cap": len([x for x in in_window if str(x.get("summary_60") or "").strip()]),
         "candidate_pool_size_used": len(candidate_pool), "candidate_cap": CANDIDATE_CAP, "sample_size": count, "eligible_stories_in_fetched_window": len(eligible_rows),
         "coverage_at_least_1": {"count": sum(x["link_count"] >= 1 for x in results), "percent": round(100 * sum(x["link_count"] >= 1 for x in results) / count, 2) if count else 0},
@@ -137,7 +137,9 @@ def main():
         "upstream_examples": upstream_examples, "downstream_examples": downstream_examples, "zero_link_examples": zero_examples, "per_story": results,
         "limitations": ["The endpoint is capped at 100 rows and exposes no total-count or pagination metadata; full retained 15-day corpus completeness cannot be verified from this response."], "evidence_gate_passed": not gate_failures, "evidence_gate_failures": gate_failures,
     }
-    report["limitations"].append("Candidate pool is the fetched API slice within the 15-day window, capped at 150; it may be smaller than the API detail query against the full database.")
+    if oldest_date and newest_date and observed_span_days < 14.5:
+        report["limitations"].append(f"Fetched rows span only {observed_span_days} days ({oldest_date.date()} to {newest_date.date()}) of the 15-day retention window; older retained stories are not represented in this API slice.")
+    report["limitations"].append("The endpoint is capped at 100 feed stories with no total-count or pagination metadata; the candidate pool is only this fetched API slice, not the full database window.")
     if len(sample) < 50:
         report["limitations"].append(f"Only {len(sample)} eligible stories were present in the fetched 100-row 15-day window; the requested 50-story sample was not reached.")
     (output / "relevant-news-evidence.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
