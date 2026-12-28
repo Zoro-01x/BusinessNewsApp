@@ -29,8 +29,11 @@ class RelevantNewsDetailApiTest(unittest.IsolatedAsyncioTestCase):
         db.__enter__.return_value = conn
         db.__exit__.return_value = False
         expected = {"upstream": [], "downstream": [{"id": 502, "headline": "Gold lenders seek relief", "published_at": candidate["published_at"], "curiosity_reason": "Earlier policy change; later lender response."}]}
-        with patch.object(stories_router, "db_connection", return_value=db), patch.object(stories_router, "build_relevant_news", return_value=(expected, {"candidate_count": 1, "rejected_by_reason": {}})):
+        build_mock = MagicMock(return_value=(expected, {"candidate_count": 1, "rejected_by_reason": {}}))
+        with patch.object(stories_router, "db_connection", return_value=db), patch.object(stories_router, "build_relevant_news", build_mock):
             result = await stories_router.get_story(501)
+        passed_candidates = build_mock.call_args.args[1]
+        self.assertIn("gold", passed_candidates[0]["entities"])
         self.assertEqual(result["relevant_news"], expected["downstream"])
         self.assertEqual(result["relevant_news_meta"]["retention_days"], 15)
         self.assertEqual(result["relevant_news_meta"]["candidate_limit"], 150)
