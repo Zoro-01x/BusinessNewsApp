@@ -24,7 +24,7 @@ from fastapi import APIRouter, HTTPException, Query, Response
 from database import db_connection
 from summarization import validate_summary_word_count
 from rss_taxonomy import CATEGORY_NAMES, SUBCATEGORY_NAMES, TAXONOMY, UNCATEGORIZED, slugify
-from relevant_news import build_relevant_news
+from relevant_news import build_relevant_news, _named_entities
 
 router = APIRouter()
 
@@ -609,7 +609,11 @@ async def get_story(story_id: int):
                  AND COALESCE(NULLIF(s.published_at, ''), s.created_at) >= ?
                ORDER BY COALESCE(NULLIF(s.published_at, ''), s.created_at) DESC, s.id DESC
                LIMIT 150""", (story_id, cutoff)).fetchall()
-    links, relevance_meta = build_relevant_news(story, [dict(candidate) for candidate in candidates], limit=3, include_meta=True)
+    candidate_rows = [dict(candidate) for candidate in candidates]
+    # The schema has no persisted entity column/table; derive conservative anchors from headline/summary metadata.
+    for candidate in candidate_rows:
+        candidate["entities"] = sorted(_named_entities(candidate))
+    links, relevance_meta = build_relevant_news(story, candidate_rows, limit=3, include_meta=True)
     combined = links["upstream"] + links["downstream"]
     combined.sort(key=lambda item: (item.get("link_score", 0), item.get("published_at", "")), reverse=True)
     story["relevant_news"] = combined[:6]
