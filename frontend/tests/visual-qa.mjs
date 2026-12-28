@@ -55,7 +55,7 @@ try {
   if (!Array.isArray(probeRows) || probeRows.length === 0) throw new Error("Production stories API returned no stories");
   results.productionProbe = { status: probe.status, stories: probeRows.length, firstStoryId: probeRows[0].id };
 
-  browser = await chromium.launch({ headless: true, args: ["--no-sandbox"] });
+  browser = process.env.BROWSER_CDP_URL ? await chromium.connectOverCDP(process.env.BROWSER_CDP_URL) : await chromium.launch({ headless: true, args: ["--no-sandbox"] });
   const viewports = [
     { name: "390x844", width: 390, height: 844, mobile: true },
     { name: "360x640", width: 360, height: 640, mobile: true },
