@@ -1,6 +1,7 @@
 """Story feed, category, industry, and impact-dimension endpoints."""
 
 from datetime import date, datetime, time, timedelta, timezone
+from time import perf_counter
 from email.utils import parsedate_to_datetime
 
 try:
@@ -23,6 +24,7 @@ from fastapi import APIRouter, HTTPException, Query, Response
 from database import db_connection
 from summarization import validate_summary_word_count
 from rss_taxonomy import CATEGORY_NAMES, SUBCATEGORY_NAMES, TAXONOMY, UNCATEGORIZED, slugify
+from relevant_news import build_relevant_news
 
 router = APIRouter()
 
@@ -592,4 +594,24 @@ async def get_story(story_id: int):
     if industry_slug in SUBCATEGORY_NAMES:
         story["industry_slug"] = industry_slug
         story["industry_name"] = SUBCATEGORY_NAMES[industry_slug]
+    started = perf_counter()
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=15)).strftime("%Y-%m-%d %H:%M:%S")
+    with db_connection() as conn:
+        candidates = conn.execute(
+            """SELECT s.id, s.headline, s.summary_60, s.source_url, s.published_at,
+                      s.created_at, s.tags, s.impact_tags, s.rss_category_slug,
+                      s.rss_subcategory_slug,
+                      (SELECT c.name FROM story_categories sc JOIN categories c ON c.id = sc.category_id
+                       WHERE sc.story_id = s.id ORDER BY c.sort_order, c.id LIMIT 1) AS category_name
+               FROM stories s
+               WHERE s.moderation_status = 'approved' AND s.id != ?
+                 AND trim(COALESCE(s.summary_60, '')) != ''
+                 AND COALESCE(NULLIF(s.published_at, ''), s.created_at) >= ?
+               ORDER BY COALESCE(NULLIF(s.published_at, ''), s.created_at) DESC, s.id DESC
+               LIMIT 150""", (story_id, cutoff)).fetchall()
+    links, relevance_meta = build_relevant_news(story, [dict(candidate) for candidate in candidates], limit=3, include_meta=True)
+    combined = links["upstream"] + links["downstream"]
+    combined.sort(key=lambda item: (item.get("link_score", 0), item.get("published_at", "")), reverse=True)
+    story["relevant_news"] = combined[:6]
+    story["relevant_news_meta"] = {**relevance_meta, "candidate_limit": 150, "latency_ms": round((perf_counter() - started) * 1000, 2), "retention_days": 15}
     return story
