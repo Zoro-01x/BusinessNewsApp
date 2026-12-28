@@ -1,0 +1,25 @@
+from relevant_news import score_relevant_link, build_relevant_news
+
+def story(i, headline, summary, published, **extra):
+    return {"id":i,"headline":headline,"summary_60":summary,"published_at":published,"created_at":published,"source_url":f"https://example.com/{i}","rss_category_slug":"markets-finance","rss_subcategory_slug":"borrowing-cost-credit-access","tags":[],"impact_tags":[],**extra}
+
+def test_gold_loan_pair_has_directional_link():
+    a=story(23891,"Gold loan lenders respond to falling gold prices","Gold lenders review collateral after prices fall.","2026-12-01 08:00:00")
+    b=story(23905,"Gold loan borrowers face higher collateral requirements","Borrowers face pressure as lenders respond to gold price changes.","2026-12-02 08:00:00")
+    link=score_relevant_link(a,b); assert link and link["direction"]=="downstream" and link["link_type"]=="topic"
+
+def test_chronology_reversal_flips_direction():
+    a=story(1,"RBI changes gold policy","RBI announces a gold policy change.","2026-12-01 08:00:00"); b=story(2,"Gold lenders seek relief","Gold lenders seek relief after the policy change.","2026-12-02 08:00:00")
+    assert score_relevant_link(a,b)["direction"]=="downstream"; assert score_relevant_link(b,a)["direction"]=="upstream"
+
+def test_generic_category_keyword_overlap_is_rejected():
+    a=story(1,"Banks discuss lending conditions","Banks review credit and interest rates.","2026-12-01 08:00:00"); b=story(2,"Lenders discuss borrowing costs","Lenders review credit and interest rates.","2026-12-02 08:00:00")
+    assert score_relevant_link(a,b) is None
+
+def test_advertorial_is_rejected():
+    a=story(1,"Sponsored: Gold loan offers","Gold lenders offer deals.","2026-12-01 08:00:00",source_url="https://example.com/sponsored/gold"); b=story(2,"Gold lenders seek relief","Gold lenders seek relief after policy changes.","2026-12-02 08:00:00")
+    assert score_relevant_link(a,b) is None
+
+def test_dedup_and_self_exclusion():
+    a=story(1,"RBI changes gold policy","RBI announces a gold policy change.","2026-12-01 08:00:00"); b=story(2,"Gold lenders seek relief","Gold lenders seek relief after the policy change.","2026-12-02 08:00:00")
+    result=build_relevant_news(a,[a,b,b]); ids=[x["id"] for x in result["upstream"]+result["downstream"]]; assert ids==[2]
