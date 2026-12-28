@@ -126,6 +126,8 @@ try {
     const detailTarget = await page.locator(".story-row").evaluateAll(rows => rows.map(row => ({id:row.dataset.story,chars:row.querySelector(".story-excerpt")?.innerText.length||0})).sort((a,b)=>b.chars-a.chars)[0]);
     await page.locator('.story-row[data-story="' + detailTarget.id + '"]').click();
     await page.locator("[data-action=add-to-project]").click();
+    const addSheetPath = "artifacts/wordds-visual-qa/add-sheet-" + viewport.name + ".png";
+    await page.screenshot({ path: addSheetPath }); results.screenshots.push(addSheetPath);
     await page.locator("[data-action=add-existing]").first().click();
     await page.locator("[data-action=back]").click();
     await navProjects.click();
@@ -141,12 +143,14 @@ try {
     await navProjects.click();
     await page.locator(".project-row").first().click();
     await page.locator(".project-story").nth(1).waitFor({ state: "visible" });
+    const projectPath = "artifacts/wordds-visual-qa/project-" + viewport.name + ".png";
+    await page.screenshot({ path: projectPath }); results.screenshots.push(projectPath);
     await page.locator("[data-action=copy-prompt]").click();
+    await page.locator("[data-action=copy-prompt]").getByText("Copied, paste in any AI").waitFor({ state: "visible" });
     const copiedText = await page.locator("[data-action=copy-prompt]").innerText();
     if (!copiedText.includes("Copied, paste in any AI")) failures.push("Copy prompt confirmation missing at " + viewport.name);
-    const projectPath = "artifacts/wordds-visual-qa/project-" + viewport.name + ".png";
-    await page.screenshot({ path: projectPath });
-    results.screenshots.push(projectPath);
+    const copiedPath = "artifacts/wordds-visual-qa/project-copied-" + viewport.name + ".png";
+    await page.screenshot({ path: copiedPath }); results.screenshots.push(copiedPath);
 
     // Search for a complete word from a real headline.
     const navSearch = viewport.mobile ? page.locator(".bottom-nav [data-action=search]") : page.locator(".desktop-nav [data-action=search]");
