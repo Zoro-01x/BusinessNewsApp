@@ -151,6 +151,7 @@ try {
     if (!copiedText.includes("Copied, paste in any AI")) failures.push("Copy prompt confirmation missing at " + viewport.name);
     const copiedPath = "artifacts/wordds-visual-qa/project-copied-" + viewport.name + ".png";
     await page.screenshot({ path: copiedPath }); results.screenshots.push(copiedPath);
+    await page.locator("[data-action=back]").click();
 
     // Search for a complete word from a real headline.
     const navSearch = viewport.mobile ? page.locator(".bottom-nav [data-action=search]") : page.locator(".desktop-nav [data-action=search]");
