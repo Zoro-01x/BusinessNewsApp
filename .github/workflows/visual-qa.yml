@@ -65,6 +65,14 @@ jobs:
             exit 1
           fi
 
+      - name: Set up Python for production relevance evidence
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Generate production API relevant-news evidence
+        run: python scripts/relevant_news_evidence.py --output-dir artifacts/wordds-visual-qa
+
       - name: Install Playwright
         run: npm install --no-save --no-package-lock playwright
 
