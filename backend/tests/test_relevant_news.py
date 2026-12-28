@@ -225,3 +225,24 @@ def test_dedupe_metadata_reports_removed_event_duplicates():
     assert meta["eligible_link_count_before_dedupe"] == 2
     assert meta["event_duplicates_removed"] == 1
     assert meta["deduped_link_count_before_limit"] == 1
+
+
+
+def test_generic_tv_overlap_does_not_create_business_relevance_link():
+    earlier = story(
+        400,
+        "Harry Potter HBO show streamed by 2.7m on day one as UK Christmas viewing falls on TV channels",
+        "A new Harry Potter series streamed on television.",
+        "2026-12-26 16:34:51",
+        rss_category_slug="business-economy",
+        rss_subcategory_slug="media-entertainment",
+    )
+    later = story(
+        401,
+        "What To Watch This Weekend: New Shows And Movies To Stream On Netflix, Hulu, Prime Video, Apple TV And More",
+        "TV channels have new shows and movies to stream.",
+        "2026-12-27 17:36:46",
+        rss_category_slug="business-economy",
+        rss_subcategory_slug="media-entertainment",
+    )
+    assert score_relevant_link(earlier, later) is None
