@@ -212,8 +212,9 @@ try {
       return { registered: !!reg, active: !!reg?.active, scope: reg?.scope || null, cacheNames: await caches.keys() };
     });
     results.serviceWorkers.push({ viewport: viewport.name, ...sw });
-    if (!sw.registered || !sw.active || !sw.cacheNames.some((x) => x === "wordds-shell-v21")) failures.push("Service worker v20 not active at " + viewport.name);
+    if (!sw.registered || !sw.active || !sw.cacheNames.some((x) => x === "wordds-shell-v21")) failures.push("Service worker v21 not active at " + viewport.name);
     if (results.consoleErrors.some((x) => x.viewport === viewport.name)) failures.push("Browser console errors at " + viewport.name);
+    if (results.failedRequests.some((x) => x.viewport === viewport.name)) failures.push("Network request failure at " + viewport.name);
     if (results.failedApiResponses.some((x) => x.viewport === viewport.name)) failures.push("API request failure at " + viewport.name);
     if (results.brokenImages.some((x) => x.viewport === viewport.name) || results.imageHttpFailures.some((x) => x.viewport === viewport.name)) failures.push("Image request failure at " + viewport.name);
     await context.close();
