@@ -25,6 +25,7 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Capture real-data responsive screenshots and verify layout
         env:
+          BASE_URL: https://business-news-app-git-fix-filter-sheet-layering-aariv2.vercel.app
           WORDDS_API_BASE: https://business-news-app.vercel.app
         run: node frontend/tests/visual-qa.mjs
       - name: Upload visual QA evidence
