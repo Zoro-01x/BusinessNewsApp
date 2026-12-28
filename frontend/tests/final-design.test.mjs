@@ -39,3 +39,16 @@ test("browser app module parses as JavaScript",()=>{
 test("empty legacy state does not create a Saved stories project",()=>{
  const storage=memory({"bn.saved":"[]","bn.notes":"[]"});const result=migrateLegacy(storage);assert.equal(result.store.projects.length,0);assert.equal(result.migrated,true);
 });
+
+test("search contract table: chip, chi, substrings, and multi-word AND",()=>{
+ const cases=[
+  {name:"chip matches a complete headline word",rows:[{headline:"Chip exports grow",summary_60:"Demand is rising",source_name:"Wire"}],query:"chip",expected:true},
+  {name:"chi does not match chip",rows:[{headline:"Chip exports grow",summary_60:"Demand is rising",source_name:"Wire"}],query:"chi",expected:false},
+  {name:"chip inside the longer word microchip does not match",rows:[{headline:"Microchip exports grow",summary_60:"Demand is rising",source_name:"Wire"}],query:"chip",expected:false},
+  {name:"multi-word query matches when every word appears across searchable fields",rows:[{headline:"Central bank holds",summary_60:"Rate remains unchanged",source_name:"Wire"}],query:"bank rate",expected:true},
+  {name:"multi-word query fails when any word is absent",rows:[{headline:"Central bank holds",summary_60:"Rate remains unchanged",source_name:"Wire"}],query:"bank demand",expected:false}
+ ];
+ for(const item of cases){
+  assert.equal(searchStories(item.rows,item.query).length>0,item.expected,item.name);
+ }
+});
