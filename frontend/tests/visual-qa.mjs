@@ -221,7 +221,6 @@ try {
     const matchingResultCount = await page.locator(".story-row").count();
     results.searchAudit = results.searchAudit || [];
     results.searchAudit.push({ viewport: viewport.name, matchingQuery: searchTerm, partialQuery: partialTerm, matchingResultCount, partialResultCount });
-    const matchingResultCount = await page.locator(".story-row").count();
     const resultsPath = "artifacts/wordds-visual-qa/search-" + viewport.name + ".png";
     await page.screenshot({ path: resultsPath }); results.screenshots.push(resultsPath);
     await page.locator("#searchInput").fill("zzqworddsnotfound");
