@@ -92,7 +92,7 @@ try {
     });
     page.on("response", (response) => {
       const path = new URL(response.url()).pathname;
-      if (/^\\/(stories|categories|sources)/.test(path) && response.status() >= 400) results.failedApiResponses.push({ viewport: viewport.name, url: response.url(), status: response.status() });
+      if (/^\/(stories|categories|sources)/.test(path) && response.status() >= 400) results.failedApiResponses.push({ viewport: viewport.name, url: response.url(), status: response.status() });
       if (response.request().resourceType() === "image" && response.status() >= 400) results.imageHttpFailures.push({ viewport: viewport.name, url: response.url(), status: response.status() });
     });
 
@@ -223,7 +223,7 @@ try {
       const cacheNames = await caches.keys(); const cache = await caches.open("wordds-shell-v21"); const cachedUrls = (await cache.keys()).map(req => { const u = new URL(req.url); return u.pathname + u.search; }); return { registered: !!reg, active: !!reg?.active, scope: reg?.scope || null, cacheNames, cachedUrls };
     });
     results.serviceWorkers.push({ viewport: viewport.name, ...sw });
-    if (!sw.registered || !sw.active || sw.cacheNames.length !== 1 || sw.cacheNames[0] !== "wordds-shell-v21" || !sw.cachedUrls.includes("/assets/styles.css?v=21") || !sw.cachedUrls.includes("/assets/app.js?v=21") || sw.cachedUrls.some((x) => /redesign\\.css|styles\\.css\\?v=(?:18|20)|app\\.js\\?v=(?:14|20)/.test(x))) failures.push("Service worker cache version/legacy asset proof failed at " + viewport.name);
+    if (!sw.registered || !sw.active || sw.cacheNames.length !== 1 || sw.cacheNames[0] !== "wordds-shell-v21" || !sw.cachedUrls.includes("/assets/styles.css?v=21") || !sw.cachedUrls.includes("/assets/app.js?v=21") || sw.cachedUrls.some((x) => /redesign\.css|styles\.css\?v=(?:18|20)|app\.js\?v=(?:14|20)/.test(x))) failures.push("Service worker cache version/legacy asset proof failed at " + viewport.name);
     if (results.consoleErrors.some((x) => x.viewport === viewport.name)) failures.push("Browser console errors at " + viewport.name);
     if (results.failedRequests.some((x) => x.viewport === viewport.name)) failures.push("Network request failure at " + viewport.name);
     if (results.failedApiResponses.some((x) => x.viewport === viewport.name)) failures.push("API request failure at " + viewport.name);
