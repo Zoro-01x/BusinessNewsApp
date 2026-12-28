@@ -1653,31 +1653,31 @@ ok("service worker cache version matches the final app and stylesheet assets", (
 });
 
 
+import { migrateLegacy as migrateProjectsLegacy, readStore as readProjectsStore } from "../lib/projects-store.mjs";
+ok("projects migration preserves legacy keys, note-only stories, text and timestamps, and is idempotent", () => {
+  const savedRaw = ["story-1", { storyId:"story-2", createdAt:"2026-12-01T00:00:00.000Z" }];
+  const notesRaw = [{ id:"note-1", storyId:"story-3", text:"Story note", createdAt:"2026-12-02T00:00:00.000Z" }, { id:"note-2", text:"Project note", createdAt:"2026-12-03T00:00:00.000Z" }];
+  const data = new Map([["bn.saved",JSON.stringify(savedRaw)],["bn.notes",JSON.stringify(notesRaw)],["bn.read",JSON.stringify(["read-1"])]]);
+  const storage = { getItem:k=>data.has(k)?data.get(k):null, setItem:(k,v)=>data.set(k,v) };
+  const result = migrateProjectsLegacy(storage);
+  assert.deepEqual(result.counts.before,{projects:0,stories:0,notes:0});
+  assert.deepEqual(result.counts.after,{projects:1,stories:3,notes:2});
+  const saved = readProjectsStore(storage);
+  assert.deepEqual(saved.projectStories.map(x=>x.storyId).sort(),["story-1","story-2","story-3"]);
+  assert.equal(saved.notes.find(x=>x.id==="note-1").text,"Story note");
+  assert.equal(saved.notes.find(x=>x.id==="note-1").created,"2026-12-02T00:00:00.000Z");
+  assert.equal(saved.notes.find(x=>x.id==="note-2").storyId,null);
+  assert.equal(data.get("bn.saved"),JSON.stringify(savedRaw));
+  assert.equal(data.get("bn.notes"),JSON.stringify(notesRaw));
+  assert.equal(data.get("bn.read"),JSON.stringify(["read-1"]));
+  const second = migrateProjectsLegacy(storage);
+  assert.equal(second.migrated,false);
+  assert.deepEqual(second.counts.after,{projects:1,stories:3,notes:2});
+});
+
 if (failed > 0) {
   console.error(`Frontend contract checks failed: ${failed}`);
   process.exitCode = 1;
 } else {
   console.log(`Frontend contract checks passed: ${passed}`);
 }
-
-import { migrateLegacy as migrateProjectsLegacy, readStore as readProjectsStore } from "../lib/projects-store.mjs";
-ok("projects migration preserves legacy keys, note-only stories, text and timestamps, and is idempotent", () => {
-  const data = new Map([
-    ["bn.saved", JSON.stringify(["story-1", { storyId:"story-2", createdAt:"2026-12-01T00:00:00.000Z" }])],
-    ["bn.notes", JSON.stringify([{ id:"note-1", storyId:"story-3", text:"Story note", createdAt:"2026-12-02T00:00:00.000Z" }, { id:"note-2", text:"Project note", createdAt:"2026-12-03T00:00:00.000Z" }])]
-  ]);
-  const storage = { getItem:k=>data.has(k)?data.get(k):null, setItem:(k,v)=>data.set(k,v) };
-  const result = migrateProjectsLegacy(storage);
-  assert.deepEqual(result.counts.before,{projects:0,stories:0,notes:0});
-  assert.deepEqual(result.counts.after,{projects:1,stories:2,notes:2});
-  const saved = readProjectsStore(storage);
-  assert.deepEqual(saved.projectStories.map(x=>x.storyId).sort(),["story-1","story-2"]);
-  assert.equal(saved.notes.find(x=>x.id==="note-1").text,"Story note");
-  assert.equal(saved.notes.find(x=>x.id==="note-1").created,"2026-12-02T00:00:00.000Z");
-  assert.equal(saved.notes.find(x=>x.id==="note-2").storyId,null);
-  assert.equal(data.get("bn.saved"),JSON.stringify(["story-1", { storyId:"story-2", createdAt:"2026-12-01T00:00:00.000Z" }]));
-  assert.equal(data.get("bn.notes"),JSON.stringify([{ id:"note-1", storyId:"story-3", text:"Story note", createdAt:"2026-12-02T00:00:00.000Z" }, { id:"note-2", text:"Project note", createdAt:"2026-12-03T00:00:00.000Z" }]));
-  const second = migrateProjectsLegacy(storage);
-  assert.equal(second.migrated,false);
-  assert.deepEqual(second.counts.after,{projects:1,stories:2,notes:2});
-});

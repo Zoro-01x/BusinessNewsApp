@@ -15,7 +15,8 @@ export function migrateLegacy(storage=localStorage){
  const ids=new Set([...saved.map(x=>String(typeof x==="object"?(x.storyId??x.story_id??x.id):x)),...legacyNotes.map(storyIdOf)].filter(Boolean));
  if(ids.size||legacyNotes.length){
   const p={id:uid(),title:"Saved stories",created:new Date().toISOString()};s.projects.push(p);
-  for(const item of saved){const storyId=String(typeof item==="object"?(item.storyId??item.story_id??item.id):item);if(storyId)s.projectStories.push({projectId:p.id,storyId,added:String(item?.added??item?.createdAt??item?.created_at??new Date().toISOString())})}
+  const savedDates=new Map(saved.map(item=>{const storyId=String(typeof item==="object"?(item.storyId??item.story_id??item.id):item);return [storyId,String(item?.added??item?.createdAt??item?.created_at??new Date().toISOString())]}));
+  for(const storyId of ids){const noteDate=legacyNotes.find(n=>storyIdOf(n)===storyId);s.projectStories.push({projectId:p.id,storyId,added:savedDates.get(storyId)||String(noteDate?.createdAt??noteDate?.created_at??noteDate?.created??new Date().toISOString())})}
   for(const n of legacyNotes){const storyId=storyIdOf(n);s.notes.push({id:String(n.id||uid()),projectId:p.id,storyId:storyId||null,text:String(n.text??n.note??""),created:String(n.createdAt??n.created_at??n.created??new Date().toISOString())})}
  }
  s.migrationVersion=1;writeStore(s,storage);
