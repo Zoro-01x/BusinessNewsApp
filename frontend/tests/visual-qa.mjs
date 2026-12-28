@@ -187,7 +187,7 @@ try {
     // Add a second existing feed story through the project picker.
     await page.locator("[data-action=add-news]").click();
     const existingProjectStoryIds = new Set(await page.locator(".project-story").evaluateAll(rows => rows.map(row => row.dataset.story)));
-    const nextStoryId = await page.locator("[data-action=add-news-story]").evaluateAll(rows => rows.map(row => row.dataset.story).find(id => id && !existingProjectStoryIds.has(id)));
+    const nextStoryId = await page.locator("[data-action=add-news-story]").evaluateAll((rows, existingIds) => rows.map(row => row.dataset.story).find(id => id && !existingIds.includes(id)), [...existingProjectStoryIds]);
     if (!nextStoryId) throw new Error("Add-news sheet has no distinct story not already in QA-DELETE project");
     const addNewsPrimary = page.locator('[data-action=add-news-story][data-story="' + nextStoryId + '"]');
     const addNewsHit = await addNewsPrimary.evaluate((el) => { const r=el.getBoundingClientRect(); const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2); return { visible:r.top>=0&&r.bottom<=innerHeight, hitTarget:hit===el||el.contains(hit), hitClass:hit?.className||"", navIntercepted:!!hit?.closest(".bottom-nav") }; });
