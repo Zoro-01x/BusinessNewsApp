@@ -157,6 +157,33 @@ _DOWNSTREAM_SIGNALS = {
 }
 
 
+def _distinctive_topic_tokens(story, shared_entity):
+    """Return headline/summary event terms, excluding the shared entity and generic finance language."""
+    generic = {
+        "rule", "rules", "push", "attract", "fund", "funds", "foreign", "global",
+        "corporate", "cost", "costs", "borrow", "borrowing", "bank", "banks",
+        "failed", "transaction", "transactions", "pay", "daily", "compensation",
+        "explain", "explained", "report", "reports", "amid", "stakeholder",
+    }
+    anchor_parts = set(shared_entity.split())
+    return _tokens(_text(story, "headline") + " " + _text(story, "summary_60")) - generic - anchor_parts
+
+
+def _topic_coherence(current, candidate, shared_entity):
+    """Require a shared event term; WPI index revisions are a narrow taxonomy-backed exception."""
+    shared_terms = _distinctive_topic_tokens(current, shared_entity) & _distinctive_topic_tokens(candidate, shared_entity)
+    current_subcategory = _text(current, "rss_subcategory_slug")
+    candidate_subcategory = _text(candidate, "rss_subcategory_slug")
+    same_subcategory = bool(current_subcategory and current_subcategory == candidate_subcategory)
+    # WPI is a specific published index. In this narrow case its same-subcategory
+    # chronology is sufficient even when the two headlines describe different stages.
+    if shared_terms:
+        return True, sorted(shared_terms)
+    if shared_entity == "wpi" and same_subcategory and current_subcategory == "economy-gdp":
+        return True, ["wpi-index-same-subcategory"]
+    return False, []
+
+
 def _relationship_evidence(current, candidate, shared_entity):
     """Require an earlier condition/change and a later response/effect around one named anchor."""
     current_time, candidate_time = _date_key(current), _date_key(candidate)
@@ -210,14 +237,20 @@ def score_relevant_link(current, candidate):
     if not shared_entities:
         return None
 
-    # Generic keyword overlap, category equality and shared numbers never establish a link.
+    # A named anchor alone is insufficient: require a shared distinctive event term.
+    # WPI has a narrow same-subcategory exception for index-series revision coverage.
     selected = None
     direction = None
     rationale = None
+    topic_terms = []
     for entity in shared_entities:
+        coherent, terms = _topic_coherence(current, candidate, entity)
+        if not coherent:
+            continue
         rationale, direction = _relationship_evidence(current, candidate, entity)
         if rationale:
             selected = entity
+            topic_terms = terms
             break
     if not selected:
         return None
@@ -265,7 +298,7 @@ def score_relevant_link(current, candidate):
         "link_type": "topic",
         "score": 0.88 if shared_numbers else 0.85,
         "evidence": rationale + numeric_note + taxonomy_note,
-        "evidence_terms": [selected] + shared_numbers[:4],
+        "evidence_terms": [selected] + topic_terms[:4] + shared_numbers[:4],
         "shared_entity": selected,
         "shared_numbers": shared_numbers,
         "same_category": same_category,
@@ -337,11 +370,34 @@ def build_relevant_news(current, candidates, limit=3, include_meta=False):
             "link_type": link["link_type"], "evidence_terms": link["evidence_terms"],
         })
     for direction in result:
-        result[direction].sort(
-            key=lambda item: (item["link_score"], item["published_at"]),
+        # Event-cluster dedupe: two headlines are near-duplicates when their
+        # normalized non-stopword headline token Jaccard similarity is >= 0.50
+        # and they share the same named anchor. Keep the latest item in a cluster;
+        # score breaks ties only when publication timestamps are equal.
+        def headline_tokens(item):
+            return _tokens(item.get("headline", ""))
+
+        ranked = sorted(
+            result[direction],
+            key=lambda item: (item["published_at"], item["link_score"]),
             reverse=True,
         )
-        result[direction] = result[direction][:max(0, min(3, int(limit)))]
+        deduped = []
+        for item in ranked:
+            item_tokens = headline_tokens(item)
+            duplicate = False
+            for kept in deduped:
+                kept_tokens = headline_tokens(kept)
+                union = item_tokens | kept_tokens
+                similarity = len(item_tokens & kept_tokens) / len(union) if union else 0.0
+                same_anchor = bool(set(item.get("evidence_terms", [])) & set(kept.get("evidence_terms", [])))
+                if same_anchor and len(item_tokens & kept_tokens) >= 3 and similarity >= 0.50:
+                    duplicate = True
+                    break
+            if not duplicate:
+                deduped.append(item)
+        deduped.sort(key=lambda item: (item["link_score"], item["published_at"]), reverse=True)
+        result[direction] = deduped[:max(0, min(3, int(limit)))]
     if not include_meta:
         return result
     returned = result["upstream"] + result["downstream"]
