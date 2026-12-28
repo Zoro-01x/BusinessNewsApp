@@ -197,8 +197,14 @@ def score_relevant_link(current, candidate):
 
     current_entities = _named_entities(current)
     candidate_entities = _named_entities(candidate)
+    # A shared anchor must appear in both headlines. Summary-only overlap is
+    # too weak: it can connect unrelated stories through background mentions.
+    current_headline = {"headline": _text(current, "headline"), "summary_60": ""}
+    candidate_headline = {"headline": _text(candidate, "headline"), "summary_60": ""}
+    current_headline_entities = _named_entities(current_headline)
+    candidate_headline_entities = _named_entities(candidate_headline)
     shared_entities = sorted(
-        current_entities & candidate_entities,
+        (current_entities & candidate_entities) & (current_headline_entities & candidate_headline_entities),
         key=lambda value: (-len(value.split()), -len(value), value),
     )
     if not shared_entities:
