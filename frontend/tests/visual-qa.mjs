@@ -161,7 +161,7 @@ try {
     if (await page.locator(".search-hint,.search-count,.no-results,.story-row").count()) failures.push("Empty search state is not blank at " + viewport.name);
     const emptySearchPath = "artifacts/wordds-visual-qa/search-empty-" + viewport.name + ".png";
     await page.screenshot({ path: emptySearchPath }); results.screenshots.push(emptySearchPath);
-    await page.locator("#searchInput").fill("chi");
+    await page.locator("#searchInput").fill("ch");
     await page.locator(".search-hint").waitFor({ state: "visible" });
     if (!(await page.locator(".search-hint").innerText()).includes("Keep typing. Search matches whole words.")) failures.push("Incomplete-query hint incorrect at " + viewport.name);
     if (await page.locator(".story-row,.search-count,.no-results").count()) failures.push("Incomplete query unexpectedly rendered results at " + viewport.name);
