@@ -158,15 +158,19 @@ _DOWNSTREAM_SIGNALS = {
 
 
 def _distinctive_topic_tokens(story, shared_entity):
-    """Return headline/summary event terms, excluding the shared entity and generic finance language."""
+    """Use headline event terms only; summaries often repeat background boilerplate."""
     generic = {
         "rule", "rules", "push", "attract", "fund", "funds", "foreign", "global",
         "corporate", "cost", "costs", "borrow", "borrowing", "bank", "banks",
-        "failed", "transaction", "transactions", "pay", "daily", "compensation",
-        "explain", "explained", "report", "reports", "amid", "stakeholder",
+        "banking", "failed", "transaction", "transactions", "pay", "daily",
+        "compensation", "explain", "explained", "report", "reports", "amid",
+        "stakeholder", "policy", "policies", "regulation", "regulations",
+        "finance", "financial", "investment", "investments", "invest", "market",
+        "markets", "lender", "lenders", "economy", "economic", "landscape",
+        "draft", "approval", "approve", "approved", "reshape", "reshaped",
     }
     anchor_parts = set(shared_entity.split())
-    return _tokens(_text(story, "headline") + " " + _text(story, "summary_60")) - generic - anchor_parts
+    return _tokens(_text(story, "headline")) - generic - anchor_parts
 
 
 def _topic_coherence(current, candidate, shared_entity):
@@ -369,11 +373,12 @@ def build_relevant_news(current, candidates, limit=3, include_meta=False):
             "link_score": link["score"], "link_evidence": link["evidence"],
             "link_type": link["link_type"], "evidence_terms": link["evidence_terms"],
         })
+    dedupe_removed = 0
+    deduped_before_limit = 0
     for direction in result:
         # Event-cluster dedupe: two headlines are near-duplicates when their
-        # normalized non-stopword headline token Jaccard similarity is >= 0.30
-        # and they share the same named anchor. Keep the latest item in a cluster;
-        # score breaks ties only when publication timestamps are equal.
+        # same named anchor plus at least three shared normalized headline tokens
+        # and Jaccard similarity >= 0.30. Keep the latest item in a cluster.
         def headline_tokens(item):
             return _tokens(item.get("headline", ""))
 
@@ -390,12 +395,16 @@ def build_relevant_news(current, candidates, limit=3, include_meta=False):
                 kept_tokens = headline_tokens(kept)
                 union = item_tokens | kept_tokens
                 similarity = len(item_tokens & kept_tokens) / len(union) if union else 0.0
-                same_anchor = bool(set(item.get("evidence_terms", [])) & set(kept.get("evidence_terms", [])))
+                item_anchor = (item.get("evidence_terms") or [None])[0]
+                kept_anchor = (kept.get("evidence_terms") or [None])[0]
+                same_anchor = bool(item_anchor and item_anchor == kept_anchor)
                 if same_anchor and len(item_tokens & kept_tokens) >= 3 and similarity >= 0.30:
                     duplicate = True
                     break
             if not duplicate:
                 deduped.append(item)
+        dedupe_removed += len(ranked) - len(deduped)
+        deduped_before_limit += len(deduped)
         deduped.sort(key=lambda item: (item["link_score"], item["published_at"]), reverse=True)
         result[direction] = deduped[:max(0, min(3, int(limit)))]
     if not include_meta:
@@ -403,7 +412,9 @@ def build_relevant_news(current, candidates, limit=3, include_meta=False):
     returned = result["upstream"] + result["downstream"]
     meta = {
         "candidate_count": sum(1 for candidate in candidates if _text(candidate, "id") != current_id),
-        "eligible_link_count_before_limit": len(accepted),
+        "eligible_link_count_before_dedupe": len(accepted),
+        "event_duplicates_removed": dedupe_removed,
+        "deduped_link_count_before_limit": deduped_before_limit,
         "returned_link_count": len(returned),
         "returned_topic_links": sum(1 for item in returned if item["link_type"] == "topic"),
         "returned_causal_links": 0,
