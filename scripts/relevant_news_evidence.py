@@ -272,7 +272,8 @@ def main():
         lines += ["", "## " + heading, ""]
         for ex in examples:
             if "direction" in ex:
-                lines.append(f"- **{ex['direction']}** — {ex['sample_headline']} ({ex['sample_date']}) ↔ {ex['candidate_headline']} ({ex['candidate_date']}); anchor: {ex['shared_anchor']}; rationale: {ex['rationale']}")
+                scope = ex.get("sample_scope", "fixed_50_sample")
+                lines.append(f"- **{ex['direction']}** — {ex['sample_headline']} ({ex['sample_date']}) ↔ {ex['candidate_headline']} ({ex['candidate_date']}); anchor: {ex['shared_anchor']}; scope: {scope}; rationale: {ex['rationale']}")
             else:
                 lines.append(f"- **{ex['headline']}** ({ex['date']}); dominant rejection: {ex['dominant_rejection_reason']}; pair reasons: {ex['rejection_counts']}")
     if report["limitations"]:
