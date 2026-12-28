@@ -23,3 +23,12 @@ def test_advertorial_is_rejected():
 def test_dedup_and_self_exclusion():
     a=story(1,"RBI changes gold policy","RBI announces a gold policy change.","2026-12-01 08:00:00"); b=story(2,"Gold lenders seek relief","Gold lenders seek relief after the policy change.","2026-12-02 08:00:00")
     result=build_relevant_news(a,[a,b,b]); ids=[x["id"] for x in result["upstream"]+result["downstream"]]; assert ids==[2]
+
+
+def test_modal_language_remains_topic_not_causal():
+    earlier = story(10, "RBI changes gold policy", "RBI says the change could affect gold lenders.", "2026-12-01 08:00:00")
+    later = story(11, "Gold lenders seek relief", "Gold lenders seek relief after the RBI policy change.", "2026-12-02 08:00:00")
+    link = score_relevant_link(earlier, later)
+    assert link is not None
+    assert link["link_type"] == "topic"
+    assert "caus" not in link["curiosity_reason"].casefold()
