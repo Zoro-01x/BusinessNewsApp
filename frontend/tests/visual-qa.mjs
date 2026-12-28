@@ -66,6 +66,7 @@ try {
   // Dedicated detail-only pass measures the longest real feed summary at each viewport.
   for (const viewport of viewports) {
     const dc = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height }, deviceScaleFactor: 1 });
+    await dc.addInitScript((api) => localStorage.setItem("bn.api", api), apiBase);
     const dp = await dc.newPage();
     await dp.goto(baseUrl + "/app", { waitUntil: "networkidle", timeout: 60000 });
     await dp.locator(".story-row").first().waitFor({ state: "visible" });
@@ -84,6 +85,7 @@ try {
   for (const viewport of viewports) {
     const context = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height }, deviceScaleFactor: 1, isMobile: false, hasTouch: viewport.mobile });
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await context.addInitScript((api) => localStorage.setItem("bn.api", api), apiBase);
     const page = await context.newPage();
     page.on("console", (msg) => { if (msg.type() === "error") results.consoleErrors.push({ viewport: viewport.name, message: msg.text() }); });
     page.on("pageerror", (error) => results.consoleErrors.push({ viewport: viewport.name, message: error.message }));
