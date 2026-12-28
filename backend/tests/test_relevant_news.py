@@ -9,7 +9,7 @@ def test_gold_loan_pair_has_directional_link():
     link=score_relevant_link(a,b); assert link and link["direction"]=="downstream" and link["link_type"]=="topic"
 
 def test_chronology_reversal_flips_direction():
-    a=story(1,"RBI changes gold policy","RBI announces a gold policy change.","2026-12-01 08:00:00"); b=story(2,"Gold lenders seek relief","Gold lenders seek relief after the policy change.","2026-12-02 08:00:00")
+    a=story(1,"RBI changes gold policy","RBI announces a gold policy change.","2026-12-01 08:00:00"); b=story(2,"RBI gold lenders seek relief","Gold lenders seek relief after the policy change.","2026-12-02 08:00:00")
     assert score_relevant_link(a,b)["direction"]=="downstream"; assert score_relevant_link(b,a)["direction"]=="upstream"
 
 def test_generic_category_keyword_overlap_is_rejected():
@@ -51,3 +51,9 @@ def test_named_company_phrase_and_regulator_acronym_are_retained():
     assert "hdfc" in entities
     assert "rbi" in entities
     assert "hdfc bank" in entities
+
+
+def test_summary_only_entity_overlap_is_rejected():
+    a = story(90, "Bank of India shares fall after cyber incident", "The bank reports a service outage.", "2026-12-01 08:00:00")
+    b = story(91, "RBI push may lower corporate borrowing costs", "The Reserve Bank of India discusses lending conditions.", "2026-12-02 08:00:00")
+    assert score_relevant_link(a, b) is None
