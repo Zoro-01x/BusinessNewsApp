@@ -371,7 +371,7 @@ def build_relevant_news(current, candidates, limit=3, include_meta=False):
         })
     for direction in result:
         # Event-cluster dedupe: two headlines are near-duplicates when their
-        # normalized non-stopword headline token Jaccard similarity is >= 0.50
+        # normalized non-stopword headline token Jaccard similarity is >= 0.30
         # and they share the same named anchor. Keep the latest item in a cluster;
         # score breaks ties only when publication timestamps are equal.
         def headline_tokens(item):
@@ -391,7 +391,7 @@ def build_relevant_news(current, candidates, limit=3, include_meta=False):
                 union = item_tokens | kept_tokens
                 similarity = len(item_tokens & kept_tokens) / len(union) if union else 0.0
                 same_anchor = bool(set(item.get("evidence_terms", [])) & set(kept.get("evidence_terms", [])))
-                if same_anchor and len(item_tokens & kept_tokens) >= 3 and similarity >= 0.50:
+                if same_anchor and len(item_tokens & kept_tokens) >= 3 and similarity >= 0.30:
                     duplicate = True
                     break
             if not duplicate:
