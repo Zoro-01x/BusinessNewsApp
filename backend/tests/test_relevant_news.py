@@ -32,3 +32,22 @@ def test_modal_language_remains_topic_not_causal():
     assert link is not None
     assert link["link_type"] == "topic"
     assert "caus" not in link["curiosity_reason"].casefold()
+
+
+def test_generic_capitalized_words_are_not_entities():
+    from relevant_news import _named_entities
+    story_row = story(77, "Foreign banks announce changes on Monday", "Global lenders may respond here.", "2026-12-01 08:00:00")
+    entities = _named_entities(story_row)
+    assert "foreign" not in entities
+    assert "monday" not in entities
+    assert "global" not in entities
+    assert "here" not in entities
+
+
+def test_named_company_phrase_and_regulator_acronym_are_retained():
+    from relevant_news import _named_entities
+    story_row = story(78, "HDFC Bank and RBI announce lending policy changes", "The regulator described the change.", "2026-12-01 08:00:00")
+    entities = _named_entities(story_row)
+    assert "hdfc" in entities
+    assert "rbi" in entities
+    assert "hdfc bank" in entities
