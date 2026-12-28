@@ -113,6 +113,10 @@ def main():
                                   "dominant_rejection_reason": reasons.most_common(1)[0][0] if reasons else "no_candidates_in_retention_window", "rejection_counts": dict(reasons)})
     count = len(sample)
     latencies = [row["latency_ms"] for row in results]
+    observed_dates = [story_date(row) for row in raw if story_date(row)]
+    oldest_date = min(observed_dates) if observed_dates else None
+    newest_date = max(observed_dates) if observed_dates else None
+    observed_span_days = round((newest_date - oldest_date).total_seconds() / 86400, 2) if oldest_date and newest_date else 0
     gate_failures = []
     if count < 50: gate_failures.append(f"sample_size_below_50:{count}")
     if len(upstream_examples) < 5: gate_failures.append(f"upstream_examples_below_5:{len(upstream_examples)}")
@@ -129,7 +133,7 @@ def main():
         "coverage_at_least_3": {"count": sum(x["link_count"] >= 3 for x in results), "percent": round(100 * sum(x["link_count"] >= 3 for x in results) / count, 2) if count else 0},
         "link_count_distribution": {key: link_distribution.get(key, 0) for key in ("0", "1", "2", "3+")}, "upstream_links": direction_counts["upstream"],
         "downstream_links": direction_counts["downstream"], "causal_links": causal_count, "rejection_reasons": dict(rejection_totals),
-        "latency_ms_per_story": {"mean": round(sum(latencies) / len(latencies), 3) if latencies else None, "median": round(sorted(latencies)[len(latencies)//2], 3) if latencies else None, "max": round(max(latencies), 3) if latencies else None},
+        "scorer_latency_ms_per_story": {"mean": round(sum(latencies) / len(latencies), 3) if latencies else None, "median": round(sorted(latencies)[len(latencies)//2], 3) if latencies else None, "max": round(max(latencies), 3) if latencies else None}, "latency_scope": "Metadata scorer only; excludes production SQL candidate retrieval and HTTP request time.",
         "upstream_examples": upstream_examples, "downstream_examples": downstream_examples, "zero_link_examples": zero_examples, "per_story": results,
         "limitations": ["The endpoint is capped at 100 rows and exposes no total-count or pagination metadata; full retained 15-day corpus completeness cannot be verified from this response."], "evidence_gate_passed": not gate_failures, "evidence_gate_failures": gate_failures,
     }
@@ -137,7 +141,7 @@ def main():
     if len(sample) < 50:
         report["limitations"].append(f"Only {len(sample)} eligible stories were present in the fetched 100-row 15-day window; the requested 50-story sample was not reached.")
     (output / "relevant-news-evidence.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
-    lines = ["# Relevant news production API evidence", "", f"Endpoint: {API}", f"Fetched rows: {len(raw)} | eligible in 15-day window: {len(eligible_rows)} | fixed sample: {len(sample)} | candidate pool used: {len(candidate_pool)} (cap {CANDIDATE_CAP})", f"Window cutoff UTC: {cutoff.isoformat()}", "", "| Metric | Result |", "|---|---:|", f"| Coverage ≥1 | {report['coverage_at_least_1']['count']}/{count} ({report['coverage_at_least_1']['percent']}%) |", f"| Coverage ≥3 | {report['coverage_at_least_3']['count']}/{count} ({report['coverage_at_least_3']['percent']}%) |", f"| Distribution 0 / 1 / 2 / 3+ | {link_distribution.get('0',0)} / {link_distribution.get('1',0)} / {link_distribution.get('2',0)} / {link_distribution.get('3+',0)} |", f"| Links upstream / downstream / causal | {direction_counts['upstream']} / {direction_counts['downstream']} / {causal_count} |", f"| Mean / median / max latency per story (ms) | {report['latency_ms_per_story']['mean']} / {report['latency_ms_per_story']['median']} / {report['latency_ms_per_story']['max']} |", "", "## Rejection reasons", "", "| Reason | Pair count |", "|---|---:|"]
+    lines = ["# Relevant news production API evidence", "", f"Endpoint: {API}", f"Fetched rows: {len(raw)} | eligible in 15-day window: {len(eligible_rows)} | fixed sample: {len(sample)} | candidate pool used: {len(candidate_pool)} (cap {CANDIDATE_CAP})", f"Window cutoff UTC: {cutoff.isoformat()}", "", "| Metric | Result |", "|---|---:|", f"| Coverage ≥1 | {report['coverage_at_least_1']['count']}/{count} ({report['coverage_at_least_1']['percent']}%) |", f"| Coverage ≥3 | {report['coverage_at_least_3']['count']}/{count} ({report['coverage_at_least_3']['percent']}%) |", f"| Distribution 0 / 1 / 2 / 3+ | {link_distribution.get('0',0)} / {link_distribution.get('1',0)} / {link_distribution.get('2',0)} / {link_distribution.get('3+',0)} |", f"| Links upstream / downstream / causal | {direction_counts['upstream']} / {direction_counts['downstream']} / {causal_count} |", f"| Mean / median / max scorer latency per story (ms) | {report['scorer_latency_ms_per_story']['mean']} / {report['scorer_latency_ms_per_story']['median']} / {report['scorer_latency_ms_per_story']['max']} |", "", "## Rejection reasons", "", "| Reason | Pair count |", "|---|---:|"]
     lines += [f"| {k} | {v} |" for k,v in sorted(rejection_totals.items())] or ["| None | 0 |"]
     for heading, examples in (("5 upstream examples", upstream_examples), ("5 downstream examples", downstream_examples), ("5 zero-link stories", zero_examples)):
         lines += ["", "## " + heading, ""]
@@ -149,7 +153,7 @@ def main():
     if report["limitations"]:
         lines += ["", "## Limitations", ""] + ["- " + x for x in report["limitations"]]
     (output / "relevant-news-evidence.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print(json.dumps({k: report[k] for k in ("raw_response_count", "candidate_pool_size_used", "sample_size", "coverage_at_least_1", "coverage_at_least_3", "link_count_distribution", "upstream_links", "downstream_links", "causal_links", "latency_ms_per_story", "limitations")}, indent=2))
+    print(json.dumps({k: report[k] for k in ("raw_response_count", "candidate_pool_size_used", "sample_size", "coverage_at_least_1", "coverage_at_least_3", "link_count_distribution", "upstream_links", "downstream_links", "causal_links", "scorer_latency_ms_per_story", "limitations")}, indent=2))
     return 0
 
 
