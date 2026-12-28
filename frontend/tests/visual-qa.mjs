@@ -72,6 +72,7 @@ try {
     const target = await dp.locator(".story-row").evaluateAll(rows => rows.map(row => ({ id: row.dataset.story, chars: row.querySelector(".story-excerpt")?.innerText.length || 0 })).sort((a,b) => b.chars-a.chars)[0]);
     await dp.locator('.story-row[data-story="' + target.id + '"]').click();
     await dp.locator(".detail-summary").waitFor({ state: "visible" });
+    if (!(await dp.locator("[data-action=add-to-project]").isVisible())) failures.push("+Project action is not visible at " + viewport.name);
     await dp.locator(".detail-image:not([hidden])").evaluate(img => img.complete ? true : new Promise(resolve => { img.addEventListener("load", () => resolve(true), { once: true }); img.addEventListener("error", () => resolve(false), { once: true }); setTimeout(() => resolve(false), 5000); }));
     const m = await dp.evaluate(() => { const box = sel => { const e=document.querySelector(sel); if(!e)return null; const r=e.getBoundingClientRect(); return {top:Math.round(r.top),bottom:Math.round(r.bottom),width:Math.round(r.width),height:Math.round(r.height),fontSize:getComputedStyle(e).fontSize}; }; const e=document.querySelector(".detail-summary"),r=e.getBoundingClientRect(); return {summaryTop:Math.round(r.top),summaryBottom:Math.round(r.bottom),summaryHeight:Math.round(r.height),summaryLines:Math.round(r.height/parseFloat(getComputedStyle(e).lineHeight)),summaryFontSize:getComputedStyle(e).fontSize,header:box(".back-row"),category:box(".category-label"),topic:box(".detail-title"),image:box(".detail-image"),topicRegion:box(".detail-top"),metadata:box(".detail-meta"),totalContent:box(".detail-actions"),scrollHeight:e.scrollHeight,clientHeight:e.clientHeight,scrollY:scrollY,viewportHeight:innerHeight}; });
     const visible = m.summaryTop >= 0 && m.summaryBottom <= viewport.height && m.scrollHeight <= m.clientHeight && m.scrollY === 0;
@@ -195,9 +196,10 @@ try {
     await page.locator(".no-results").waitFor({ state: "visible" });
     if (!(await page.locator(".no-results").innerText()).includes(`No stories match "${partialTerm}"`)) failures.push("Partial whole-word query did not return the expected no-results state at " + viewport.name);
     results.searchAudit = results.searchAudit || [];
-    results.searchAudit.push({ viewport: viewport.name, matchingQuery: searchTerm, partialQuery: partialTerm, matchingResultCount: 0, partialResultCount: 0 });
+    results.searchAudit.push({ viewport: viewport.name, matchingQuery: searchTerm, partialQuery: partialTerm, matchingResultCount, partialResultCount: 0 });
     await page.locator("#searchInput").fill(searchTerm);
     await page.locator(".story-row").first().waitFor({ state: "visible", timeout: 60000 });
+    const matchingResultCount = await page.locator(".story-row").count();
     const resultsPath = "artifacts/wordds-visual-qa/search-" + viewport.name + ".png";
     await page.screenshot({ path: resultsPath }); results.screenshots.push(resultsPath);
     await page.locator("#searchInput").fill("zzqworddsnotfound");
