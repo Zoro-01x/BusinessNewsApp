@@ -3,6 +3,7 @@ import { readFile, stat } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
 import { chromium } from "playwright";
 import { mkdir, writeFile } from "node:fs/promises";
+import { cleanSummaryText } from "../lib/summary-clean.mjs";
 
 const root = resolve("frontend");
 const apiBase = process.env.WORDDS_API_BASE || "https://business-news-app.vercel.app";
@@ -54,6 +55,22 @@ try {
   if (!probe.ok) throw new Error("Production stories API returned HTTP " + probe.status);
   const probeRows = await probe.json();
   if (!Array.isArray(probeRows) || probeRows.length === 0) throw new Error("Production stories API returned no stories");
+  const liveResponse = await fetch(apiBase + "/stories?limit=100&offset=0", { headers: { Accept: "application/json" } });
+  if (!liveResponse.ok) throw new Error("Production 99-story audit returned HTTP " + liveResponse.status);
+  const liveRows = (await liveResponse.json()).slice(0, 99);
+  const contaminatedBefore = liveRows.filter(row => String(row.summary_60 || "") !== cleanSummaryText(row.summary_60, row.author));
+  const contaminatedAfter = liveRows.filter(row => {
+    const cleaned = cleanSummaryText(row.summary_60, row.author);
+    return /^(?:illustration|photo(?:graph)?|image|graphic)\\s*:|^Subrata\\s+Panda\\b/i.test(cleaned);
+  });
+  results.summaryCleaningAudit = {
+    requested: 99, received: liveRows.length,
+    affectedBefore: contaminatedBefore.length, affectedAfter: contaminatedAfter.length,
+    affectedStoryIds: contaminatedBefore.map(row => row.id)
+  };
+  if (liveRows.length !== 99) failures.push("Expected 99 live API stories for summary-cleaning audit; received " + liveRows.length);
+  if (contaminatedAfter.length) failures.push("Summary cleaner left " + contaminatedAfter.length + " known credit/byline prefixes");
+  if (process.env.EXPECT_BASE_URL && baseUrl !== process.env.EXPECT_BASE_URL) failures.push("Production baseUrl mismatch: " + baseUrl);
   results.productionProbe = { status: probe.status, stories: probeRows.length, firstStoryId: probeRows[0].id };
 
   browser = await chromium.launch({ headless: true, args: ["--no-sandbox"] });
@@ -82,6 +99,30 @@ try {
     const path="artifacts/wordds-visual-qa/detail-"+viewport.name+".png"; await dp.screenshot({path}); results.screenshots.push(path); await dc.close();
   }
 
+  {
+    const auditContext = await browser.newContext({ viewport: { width: 1200, height: 800 }, deviceScaleFactor: 1 });
+    await auditContext.addInitScript(api => localStorage.setItem("bn.api", api), apiBase);
+    const auditPage = await auditContext.newPage();
+    await auditPage.goto(baseUrl + "/app", { waitUntil: "domcontentloaded", timeout: 60000 });
+    await auditPage.locator(".story-row").first().waitFor({ state: "visible", timeout: 30000 });
+    const sampleIds = await auditPage.locator(".story-row").evaluateAll(rows => rows.slice(0, 20).map(row => row.dataset.story));
+    const relevantSamples = [];
+    for (const id of sampleIds) {
+      await auditPage.locator('.story-row[data-story="' + id + '"]').click();
+      await auditPage.locator(".detail-summary").waitFor({ state: "visible" });
+      const state = await auditPage.evaluate(() => ({
+        heading: [...document.querySelectorAll(".section-title")].some(el => el.textContent.trim() === "Relevant news"),
+        rows: document.querySelectorAll(".relevant-row").length
+      }));
+      relevantSamples.push({ storyId: id, relevantCount: state.rows, headingVisible: state.heading });
+      if (state.rows === 0 && state.heading) failures.push("Relevant news heading visible with zero rows for story " + id);
+      await auditPage.locator("[data-action=back]").click();
+      await auditPage.locator(".story-row").first().waitFor({ state: "visible" });
+    }
+    results.relevantNewsAudit = { sampleSize: relevantSamples.length, zeroRelevantCount: relevantSamples.filter(x => x.relevantCount === 0).length, stories: relevantSamples };
+    await auditContext.close();
+  }
+
   for (const viewport of viewports) {
     const context = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height }, deviceScaleFactor: 1, isMobile: false, hasTouch: viewport.mobile });
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -106,6 +147,26 @@ try {
 
     await page.goto(baseUrl + "/app", { waitUntil: "domcontentloaded", timeout: 60000 });
     await page.locator(".story-row").first().waitFor({ state: "visible", timeout: 30000 });
+    const layoutAudit = await page.evaluate(() => {
+      const root = document.documentElement;
+      const selectors = [".app-main", ".feed-layout", ".feed-column", ".story-row", ".story-row>div", ".story-title"];
+      return {
+        viewportWidth: innerWidth, documentWidth: root.scrollWidth, clientWidth: root.clientWidth,
+        horizontalOverflow: root.scrollWidth > root.clientWidth,
+        elements: selectors.flatMap(selector => [...document.querySelectorAll(selector)].map(el => ({
+          selector, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth,
+          overflows: el.scrollWidth > el.clientWidth
+        }))).filter(item => item.overflows),
+        excerptStyle: [...document.querySelectorAll(".story-excerpt")].every(el => {
+          const style = getComputedStyle(el);
+          return style.overflow === "hidden" && style.whiteSpace === "nowrap" && style.textOverflow === "ellipsis" &&
+            el.getBoundingClientRect().right <= el.parentElement.getBoundingClientRect().right + 1;
+        })
+      };
+    });
+    results.layoutAudit = results.layoutAudit || [];
+    results.layoutAudit.push({ viewport: viewport.name, ...layoutAudit });
+    if (layoutAudit.horizontalOverflow || layoutAudit.elements.length || !layoutAudit.excerptStyle) failures.push("Feed horizontal overflow/ellipsis containment at " + viewport.name + ": " + JSON.stringify(layoutAudit));
     const firstStory = await page.locator(".story-row").first().locator(".story-title").innerText();
     const searchTerm = firstStory.split(/\s+/).map((x) => x.replace(/[^\p{L}\p{N}]/gu, "")).find((x) => x.length >= 4);
     const partialTerm = searchTerm?.slice(0, 2);
@@ -143,6 +204,22 @@ try {
     const feedPath = "artifacts/wordds-visual-qa/feed-" + viewport.name + ".png";
     await page.screenshot({ path: feedPath });
     results.screenshots.push(feedPath);
+    const imageRow = page.locator(".story-row").filter({ has: page.locator(".story-image") }).first();
+    if (await imageRow.count()) {
+      const image = imageRow.locator(".story-image");
+      const imageRowHandle = await imageRow.elementHandle();
+      await image.evaluate(img => { img.src = "data:image/png;base64,broken"; });
+      await page.waitForFunction(row => row.classList.contains("no-image") && row.querySelector(".story-image")?.hidden, imageRowHandle);
+      const missingImageState = await imageRow.evaluate(row => ({
+        noImageClass: row.classList.contains("no-image"),
+        imageHidden: row.querySelector(".story-image")?.hidden ?? true,
+        gridColumns: getComputedStyle(row).gridTemplateColumns
+      }));
+      results.missingImageAudit = { viewport: viewport.name, ...missingImageState };
+      if (!missingImageState.noImageClass || !missingImageState.imageHidden) failures.push("Missing-image row retained image column at " + viewport.name);
+      const missingPath = "artifacts/wordds-visual-qa/missing-image-" + viewport.name + ".png";
+      await page.screenshot({ path: missingPath }); results.screenshots.push(missingPath);
+    }
 
     // Create a project and capture the list.
     const navProjects = viewport.mobile ? page.locator(".bottom-nav [data-action=projects]") : page.locator(".desktop-nav [data-action=projects]");
@@ -287,7 +364,7 @@ try {
     results.brokenImages.push(...broken.map((src) => ({ viewport: viewport.name, src })));
     const sw = await page.evaluate(async () => {
       const reg = await navigator.serviceWorker.getRegistration("/");
-      const cacheNames = await caches.keys(); const cache = await caches.open("wordds-shell-v21"); const cachedUrls = (await cache.keys()).map(req => { const u = new URL(req.url); return u.pathname + u.search; }); return { registered: !!reg, active: !!reg?.active, scope: reg?.scope || null, cacheNames, cachedUrls };
+      const cacheNames = await caches.keys(); const cache = await caches.open("wordds-shell-v22"); const cachedUrls = (await cache.keys()).map(req => { const u = new URL(req.url); return u.pathname + u.search; }); return { registered: !!reg, active: !!reg?.active, scope: reg?.scope || null, cacheNames, cachedUrls };
     });
     results.serviceWorkers.push({ viewport: viewport.name, ...sw });
     if (!viewport.mobile) {
@@ -305,8 +382,8 @@ try {
     }));
     results.hardReloads = results.hardReloads || [];
     results.hardReloads.push({ viewport: viewport.name, ...reloadProof });
-    if (!reloadProof.appHeader || !reloadProof.storyCount || !reloadProof.active || reloadProof.cacheNames.length !== 1 || reloadProof.cacheNames[0] !== "wordds-shell-v21") failures.push("Hard reload did not retain the v21 production UI/cache at " + viewport.name);
-    if (!sw.registered || !sw.active || sw.cacheNames.length !== 1 || sw.cacheNames[0] !== "wordds-shell-v21" || !sw.cachedUrls.includes("/assets/styles.css?v=21") || !sw.cachedUrls.includes("/assets/app.js?v=21") || sw.cachedUrls.some((x) => /redesign\.css|styles\.css\?v=(?:18|20)|app\.js\?v=(?:14|20)/.test(x))) failures.push("Service worker cache version/legacy asset proof failed at " + viewport.name);
+    if (!reloadProof.appHeader || !reloadProof.storyCount || !reloadProof.active || reloadProof.cacheNames.length !== 1 || reloadProof.cacheNames[0] !== "wordds-shell-v22") failures.push("Hard reload did not retain the v21 production UI/cache at " + viewport.name);
+    if (!sw.registered || !sw.active || sw.cacheNames.length !== 1 || sw.cacheNames[0] !== "wordds-shell-v22" || !sw.cachedUrls.includes("/assets/styles.css?v=22") || !sw.cachedUrls.includes("/assets/app.js?v=22") || sw.cachedUrls.some((x) => /redesign\.css|styles\.css\?v=(?:18|20)|app\.js\?v=(?:14|20)/.test(x))) failures.push("Service worker cache version/legacy asset proof failed at " + viewport.name);
     if (results.consoleErrors.some((x) => x.viewport === viewport.name)) failures.push("Browser console errors at " + viewport.name);
     if (results.failedRequests.some((x) => x.viewport === viewport.name)) failures.push("Network request failure at " + viewport.name);
     if (results.failedApiResponses.some((x) => x.viewport === viewport.name)) failures.push("API request failure at " + viewport.name);

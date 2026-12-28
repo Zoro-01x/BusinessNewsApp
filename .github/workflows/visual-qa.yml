@@ -4,6 +4,11 @@ on:
   pull_request:
     branches: [master]
   workflow_dispatch:
+    inputs:
+      base_url:
+        description: "Optional deployed frontend origin for post-deploy verification"
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -26,6 +31,8 @@ jobs:
       - name: Capture real-data responsive screenshots and verify layout
         env:
           WORDDS_API_BASE: https://business-news-app.vercel.app
+          BASE_URL: ${{ inputs.base_url }}
+          EXPECT_BASE_URL: ${{ inputs.base_url }}
         run: node frontend/tests/visual-qa.mjs
       - name: Upload visual QA evidence
         if: always()

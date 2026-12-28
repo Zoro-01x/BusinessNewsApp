@@ -62,3 +62,16 @@
 .simple-page .search-input{display:block;width:100%;height:48px;border-radius:999px}
 .simple-page .settings-row{width:100%;align-items:center;text-align:left;border:0;border-bottom:1px solid var(--border);background:transparent;color:var(--black);font-family:var(--font-body);font-weight:600}
 .simple-page .settings-row span{color:var(--muted);font-size:22px;font-weight:400}
+
+
+/* Audit fixes: contain long feed content and collapse unavailable-image columns. */
+.feed-layout,.feed-column,#feedRows,.story-row,.story-row>div,.story-title,.story-excerpt{min-width:0;max-width:100%}
+.story-row{grid-template-columns:minmax(0,1fr) minmax(0,88px)}
+.story-title{overflow-wrap:anywhere;word-break:normal}
+.story-excerpt{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.story-row.no-image{grid-template-columns:minmax(0,1fr)}
+.story-row.no-image .story-image{display:none}
+@media(min-width:768px){.story-row{grid-template-columns:minmax(0,1fr) minmax(0,124px)}}
+@media(max-width:767px){.story-row{grid-template-columns:minmax(0,1fr) minmax(0,88px)}}
+
+@media(max-width:767px){.feed-column .category-tabs{margin-left:0;margin-right:0;padding-left:0;padding-right:0}}
