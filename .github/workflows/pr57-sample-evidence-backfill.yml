@@ -1,0 +1,30 @@
+name: PR57 sample evidence backfill (read-only)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sample-backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/reel-psychology-story-chain
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install project dependencies
+        run: pip install -r requirements.txt
+      - name: Fetch 17 stories through public read-only API and snapshot sources locally
+        run: python scripts/pr57_sample_evidence_backfill.py
+      - name: Upload evidence table and JSON
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr57-sample-evidence-backfill
+          path: artifacts/pr57-evidence-backfill/
+          if-no-files-found: error
+          retention-days: 14
