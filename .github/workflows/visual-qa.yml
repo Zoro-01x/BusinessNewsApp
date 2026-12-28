@@ -3,12 +3,8 @@ name: Wordds visual QA
 on:
   pull_request:
     branches: [master]
-  workflow_dispatch:
-    inputs:
-      base_url:
-        description: "Optional deployed frontend origin for post-deploy verification"
-        required: false
-        type: string
+  push:
+    branches: [master]
 
 permissions:
   contents: read
@@ -17,28 +13,64 @@ jobs:
   visual:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      WORDDS_API_BASE: https://business-news-app.vercel.app
+      BASE_URL: ${{ github.event_name == 'push' && 'https://business-news-app.vercel.app' || '' }}
+      EXPECT_BASE_URL: ${{ github.event_name == 'push' && 'https://business-news-app.vercel.app' || 'http://127.0.0.1:4173' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
           node-version: 20
+
+      - name: Wait for production deployment to match this master commit
+        if: github.event_name == 'push'
+        shell: bash
+        run: |
+          set -euo pipefail
+          EXPECTED_SHELL=$(sed -n 's/.*const SHELL="\([^"]*\)".*/\1/p' frontend/sw.js)
+          EXPECTED_CSS=$(sed -n 's/.*href="\/assets\/styles.css?v=\([^"]*\)".*/\1/p' frontend/index.html)
+          EXPECTED_JS=$(sed -n 's/.*src="\/assets\/app.js?v=\([^"]*\)".*/\1/p' frontend/index.html)
+          test -n "$EXPECTED_SHELL" && test -n "$EXPECTED_CSS" && test -n "$EXPECTED_JS"
+          echo "Expected production shell=$EXPECTED_SHELL styles=$EXPECTED_CSS app=$EXPECTED_JS from $GITHUB_SHA"
+          matched=0
+          for attempt in $(seq 1 10); do
+            stamp="$GITHUB_RUN_ID-$attempt"
+            sw=$(curl -fsS --max-time 15 "$BASE_URL/sw.js?qa=$stamp" || true)
+            app=$(curl -fsS --max-time 15 "$BASE_URL/app?qa=$stamp" || true)
+            shell_ok=0; css_ok=0; js_ok=0
+            grep -Fq "const SHELL=\"$EXPECTED_SHELL\"" <<<"$sw" && shell_ok=1
+            grep -Fq "/assets/styles.css?v=$EXPECTED_CSS" <<<"$app" && css_ok=1
+            grep -Fq "/assets/app.js?v=$EXPECTED_JS" <<<"$app" && js_ok=1
+            echo "Attempt $attempt/10: shell_match=$shell_ok css_match=$css_ok js_match=$js_ok"
+            if [[ "$shell_ok" == 1 && "$css_ok" == 1 && "$js_ok" == 1 ]]; then
+              matched=1
+              break
+            fi
+            if [[ "$attempt" != 10 ]]; then sleep 30; fi
+          done
+          if [[ "$matched" != 1 ]]; then
+            echo "::error::Production did not serve the master shell/assets within 5 minutes."
+            exit 1
+          fi
+
       - name: Install Playwright
         run: npm install --no-save --no-package-lock playwright
+
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
+
       - name: Capture real-data responsive screenshots and verify layout
-        env:
-          WORDDS_API_BASE: https://business-news-app.vercel.app
-          BASE_URL: ${{ inputs.base_url }}
-          EXPECT_BASE_URL: ${{ inputs.base_url }}
         run: node frontend/tests/visual-qa.mjs
+
       - name: Upload visual QA evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: wordds-visual-qa
+          name: wordds-visual-qa-${{ github.event_name }}-${{ github.run_id }}
           path: artifacts/wordds-visual-qa/
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 14
