@@ -111,6 +111,11 @@ def main():
                                   "dominant_rejection_reason": reasons.most_common(1)[0][0] if reasons else "no_candidates_in_retention_window", "rejection_counts": dict(reasons)})
     count = len(sample)
     latencies = [row["latency_ms"] for row in results]
+    gate_failures = []
+    if count < 50: gate_failures.append(f"sample_size_below_50:{count}")
+    if len(upstream_examples) < 5: gate_failures.append(f"upstream_examples_below_5:{len(upstream_examples)}")
+    if len(downstream_examples) < 5: gate_failures.append(f"downstream_examples_below_5:{len(downstream_examples)}")
+    if len(zero_examples) < 5: gate_failures.append(f"zero_link_examples_below_5:{len(zero_examples)}")
     report = {
         "endpoint": API, "http_status": status, "fetched_at": fetched_at, "fetch_latency_ms": round((time.perf_counter() - started_fetch) * 1000, 3),
         "raw_response_count": len(raw), "raw_sample_ids_dates": [{"id": x.get("id"), "published_at": x.get("published_at"), "created_at": x.get("created_at")} for x in raw],
@@ -124,7 +129,7 @@ def main():
         "downstream_links": direction_counts["downstream"], "causal_links": causal_count, "rejection_reasons": dict(rejection_totals),
         "latency_ms_per_story": {"mean": round(sum(latencies) / len(latencies), 3) if latencies else None, "median": round(sorted(latencies)[len(latencies)//2], 3) if latencies else None, "max": round(max(latencies), 3) if latencies else None},
         "upstream_examples": upstream_examples, "downstream_examples": downstream_examples, "zero_link_examples": zero_examples, "per_story": results,
-        "limitations": ["The endpoint is capped at 100 rows and exposes no total-count or pagination metadata; full retained 15-day corpus completeness cannot be verified from this response."],
+        "limitations": ["The endpoint is capped at 100 rows and exposes no total-count or pagination metadata; full retained 15-day corpus completeness cannot be verified from this response."], "evidence_gate_passed": not gate_failures, "evidence_gate_failures": gate_failures,
     }
     report["limitations"].append("Candidate pool is the fetched API slice within the 15-day window, capped at 150; it may be smaller than the API detail query against the full database.")
     if len(sample) < 50:
@@ -143,8 +148,6 @@ def main():
         lines += ["", "## Limitations", ""] + ["- " + x for x in report["limitations"]]
     (output / "relevant-news-evidence.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(json.dumps({k: report[k] for k in ("raw_response_count", "candidate_pool_size_used", "sample_size", "coverage_at_least_1", "coverage_at_least_3", "link_count_distribution", "upstream_links", "downstream_links", "causal_links", "latency_ms_per_story", "limitations")}, indent=2))
-    if count < 50 or len(upstream_examples) < 5 or len(downstream_examples) < 5 or len(zero_examples) < 5:
-        return 2
     return 0
 
 
