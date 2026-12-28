@@ -1,6 +1,13 @@
 name: PR57 sample evidence backfill (read-only)
 on:
-  workflow_dispatch:
+  pull_request:
+    branches: [master]
+    paths:
+      - ".github/workflows/pr57-sample-evidence-backfill.yml"
+      - "scripts/pr57_sample_evidence_backfill.py"
+      - "backend/database.py"
+      - "backend/ingestion.py"
+      - "backend/tests/test_story_evidence.py"
 permissions:
   contents: read
 jobs:
