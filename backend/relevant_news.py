@@ -276,10 +276,13 @@ def build_relevant_news(current, candidates, limit=3, include_meta=False):
     result = {"upstream": [], "downstream": []}
     rejected = {}
     accepted = []
+    seen_candidate_ids = set()
     current_id = _text(current, "id")
     for candidate in candidates:
-        if _text(candidate, "id") == current_id:
+        candidate_id = _text(candidate, "id")
+        if not candidate_id or candidate_id == current_id or candidate_id in seen_candidate_ids:
             continue
+        seen_candidate_ids.add(candidate_id)
         candidate_quality = classify_business_feed(
             _text(candidate, "headline"), _text(candidate, "summary_60"),
             _text(candidate, "source_url"), _text(candidate, "rss_category_slug"),
