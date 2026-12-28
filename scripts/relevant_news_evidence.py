@@ -70,8 +70,6 @@ def main():
         page_dates = [story_date(row) for row in page if story_date(row)]
         if page_dates and min(page_dates) < cutoff:
             break
-        if len(page) < PAGE_SIZE:
-            break
         offset += PAGE_SIZE
     fetched_at = datetime.now(timezone.utc).isoformat()
     deduped_rows = {str(row["id"]): row for row in all_rows if row.get("id") is not None}
@@ -161,10 +159,11 @@ def main():
     }
     if oldest_date and newest_date and observed_span_days < 14.5:
         report["limitations"].append(f"Fetched rows span only {observed_span_days} days ({oldest_date.date()} to {newest_date.date()}) of the 15-day retention window.")
-    report["full_15_day_corpus_verified"] = bool(page_counts and (not page_counts[-1]["rows"] or page_counts[-1]["rows"] < PAGE_SIZE or (oldest_date and oldest_date <= cutoff)))
+    report["pagination_exhausted"] = bool(page_counts and (page_counts[-1]["rows"] == 0 or (oldest_date and oldest_date <= cutoff)))
+    report["full_15_day_corpus_verified"] = bool(report["pagination_exhausted"] and oldest_date and oldest_date <= cutoff)
     report["fetched_corpus_is_full_15_day_window"] = report["full_15_day_corpus_verified"]
     if not report["full_15_day_corpus_verified"]:
-        report["limitations"].append("Pagination did not observe an empty/short page or cross the exact 15-day cutoff; completeness is not verified.")
+        report["limitations"].append("Pagination reached the end of the available API rows, but the oldest returned story is newer than the exact 15-day cutoff; the API response does not verify the full retention window.")
     if len(sample) < 50:
         report["limitations"].append(f"Only {len(sample)} eligible stories were present in the fetched 100-row 15-day window; the requested 50-story sample was not reached.")
     (output / "relevant-news-evidence.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
