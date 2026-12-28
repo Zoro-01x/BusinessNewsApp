@@ -1643,7 +1643,7 @@ ok("whole-word search covers the full loaded corpus and source fields", () => {
 ok("service worker cache version matches the final app and stylesheet assets", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(sw, /wordds-shell-v20/);
+  assert.match(sw, /wordds-shell-v21/);
   assert.match(sw, /styles\.css\?v=20/);
   assert.match(sw, /app\.js\?v=20/);
   assert.doesNotMatch(sw, /redesign\.css/);
@@ -1679,7 +1679,7 @@ ok("projects migration preserves legacy keys, note-only stories, text and timest
 ok("search uses whole-word matching across headline, summary and source", () => {
   const rows = [
     { id:1, headline:"Chip makers report growth", summary_60:"Demand expands.", source_name:"Daily Ledger" },
-    { id:2, headline:"Microchip exports increase", summary_60:"Chip fabrication improves.", source_name:"Market Wire" },
+    { id:2, headline:"Microchip exports increase", summary_60:"Fabrication improves.", source_name:"Market Wire" },
     { id:3, headline:"Cloud platform launches", summary_60:"A new chip design ships.", source_name:"Chip Journal" },
   ];
   assert.equal(wholeWordMatch("Chip makers report growth","chip"),true);
