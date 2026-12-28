@@ -148,6 +148,21 @@ def _apply_migrations(conn: sqlite3.Connection) -> None:
         conn.execute("CREATE INDEX IF NOT EXISTS idx_dedup_url_hash ON story_dedup(source_url_hash)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_dedup_title_hash ON story_dedup(title_hash)")
 
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS story_evidence (
+            story_id INTEGER PRIMARY KEY,
+            source_url TEXT NOT NULL,
+            fetched_at TEXT NOT NULL,
+            text_hash TEXT,
+            source_text TEXT,
+            evidence_status TEXT NOT NULL CHECK (evidence_status IN ('available', 'insufficient')),
+            evidence_reason TEXT,
+            char_count INTEGER NOT NULL DEFAULT 0,
+            FOREIGN KEY (story_id) REFERENCES stories(id) ON DELETE CASCADE
+        )
+    """)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_story_evidence_status ON story_evidence(evidence_status, fetched_at DESC)")
+
     # Sync story_industries from impact_tags (idempotent)
     rows = conn.execute("SELECT id, impact_tags FROM stories").fetchall()
     for row in rows:
@@ -726,3 +741,43 @@ def init_app_db() -> None:
 if __name__ == "__main__":
     init_app_db()
     print("Database initialized and seeded successfully.")
+
+
+def save_story_evidence(conn, story_id: int, source_url: str, source_text: str, fetched_at: str, reason: str = "", minimum_chars: int = 600) -> dict:
+    """Persist one bounded source snapshot; short/empty fetches are explicitly insufficient."""
+    import hashlib
+
+    text = " ".join(str(source_text or "").split())
+    status = "available" if len(text) >= minimum_chars and not reason else "insufficient"
+    evidence_reason = None if status == "available" else (reason or "short_text")
+    digest = hashlib.sha256(text.encode("utf-8")).hexdigest() if text else None
+    conn.execute(
+        """INSERT INTO story_evidence
+           (story_id, source_url, fetched_at, text_hash, source_text, evidence_status, evidence_reason, char_count)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(story_id) DO UPDATE SET
+             source_url=excluded.source_url, fetched_at=excluded.fetched_at,
+             text_hash=excluded.text_hash, source_text=excluded.source_text,
+             evidence_status=excluded.evidence_status, evidence_reason=excluded.evidence_reason,
+             char_count=excluded.char_count""",
+        (int(story_id), str(source_url or ""), fetched_at, digest, text or None, status, evidence_reason, len(text)),
+    )
+    return {"story_id": int(story_id), "char_count": len(text), "text_hash": digest,
+            "evidence_status": status, "evidence_reason": evidence_reason}
+
+
+def get_story_evidence(conn, story_id: int):
+    """Retrieve a stored source snapshot without silently accepting a hash mismatch."""
+    row = conn.execute(
+        "SELECT story_id, source_url, fetched_at, text_hash, source_text, evidence_status, evidence_reason, char_count FROM story_evidence WHERE story_id = ?",
+        (int(story_id),),
+    ).fetchone()
+    if row is None:
+        return None
+    result = dict(row)
+    text = result.get("source_text") or ""
+    actual = hashlib.sha256(text.encode("utf-8")).hexdigest() if text else None
+    if actual != result.get("text_hash"):
+        result["evidence_status"] = "insufficient"
+        result["evidence_reason"] = "text_hash_mismatch"
+    return result
