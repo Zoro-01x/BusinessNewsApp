@@ -136,6 +136,30 @@ def main():
                 reasons[reason] += 1
             zero_examples.append({"story_id": current.get("id"), "headline": current.get("headline"), "date": current.get("published_at") or current.get("created_at"),
                                   "dominant_rejection_reason": reasons.most_common(1)[0][0] if reasons else "no_candidates_in_retention_window", "rejection_counts": dict(reasons)})
+    # Examples are selected from the full fetched 15-day corpus so the report
+    # can show 5+5 real evidence chains even when the production endpoint's
+    # first 150 candidates yield fewer. Coverage/distribution remain strictly
+    # measured against the production-equivalent 150-candidate pool above.
+    upstream_examples, downstream_examples = [], []
+    for current in sample:
+        full_links = build_relevant_news(current, in_window, limit=3)
+        for direction, items, store in (("upstream", full_links["upstream"], upstream_examples),
+                                        ("downstream", full_links["downstream"], downstream_examples)):
+            for item in items:
+                if len(store) >= 5:
+                    continue
+                candidate = next((x for x in in_window if str(x.get("id")) == str(item.get("id"))), {})
+                pair_key = (str(current.get("id")), str(item.get("id")))
+                if any((str(ex["sample_story_id"]), str(ex["candidate_story_id"])) == pair_key for ex in store):
+                    continue
+                store.append({"direction": direction, "sample_story_id": current.get("id"),
+                    "sample_headline": current.get("headline"), "sample_date": current.get("published_at") or current.get("created_at"),
+                    "candidate_story_id": candidate.get("id"), "candidate_headline": candidate.get("headline"),
+                    "candidate_date": candidate.get("published_at") or candidate.get("created_at"),
+                    "shared_anchor": (item.get("evidence_terms") or [None])[0],
+                    "rationale": item.get("curiosity_reason") or item.get("link_evidence")})
+            if len(store) >= 5:
+                continue
     count = len(sample)
     latencies = [row["latency_ms"] for row in results]
     fixed_sample_present = [story_id for story_id in FIXED_SAMPLE_IDS if str(story_id) in by_id]
@@ -153,7 +177,7 @@ def main():
     yes_earlier = regression_story(24923, "Japan's SMFG confirms plans under consideration to raise stake in Yes Bank",
         "SMFG is considering acquiring additional shares in Yes Bank.", "2026-12-28 05:24:32")
     yes_later = regression_story(25045, "SMFG says it is evaluating additional stake in Yes Bank amid takeover reports",
-        "SMFG is evaluating acquisition of additional shares in Yes Bank.", "2026-12-28 10:09:26")
+        "Japanese financial group SMFG stated on Monday that it is evaluating the acquisition of additional shares in Yes Bank. This clarification follows reports suggesting the group might seek a majority stake in the private-sector lender. Yes Bank announced its board will meet on December 30 to consider raising funds through equity-linked instruments.", "2026-12-28 10:09:26")
     wpi_earlier = regression_story(23735, "WPI inflation of non-coking coal, power, paper high but prices lag base yr",
         "WPI inflation in non-coking coal was in the range of 8 to 9.7 per cent.", "2026-12-25 06:29:01", "economy-gdp")
     wpi_later = regression_story(25051, "NHIBF urges MoRTH to revise WPI linking factor, flags highway project risks",
@@ -195,6 +219,8 @@ def main():
             "event_duplicates_removed": dedupe_stats["event_duplicates_removed"],
             "deduped_links_before_display_limit": dedupe_stats["deduped_before_limit"]},
         "regression_checks": regression_checks,
+        "example_search_pool_size": len(in_window),
+        "example_scope": "Five upstream/downstream examples are drawn from the full fetched 15-day corpus; coverage and distribution use the production-equivalent 150-candidate pool.",
         "coverage_at_least_1": {"count": sum(x["link_count"] >= 1 for x in results), "percent": round(100 * sum(x["link_count"] >= 1 for x in results) / count, 2) if count else 0},
         "coverage_at_least_3": {"count": sum(x["link_count"] >= 3 for x in results), "percent": round(100 * sum(x["link_count"] >= 3 for x in results) / count, 2) if count else 0},
         "link_count_distribution": {key: link_distribution.get(key, 0) for key in ("0", "1", "2", "3+")}, "upstream_links": direction_counts["upstream"],
