@@ -186,19 +186,44 @@ try {
 
     // Add a second existing feed story through the project picker.
     await page.locator("[data-action=add-news]").click();
-    const existingProjectStoryIds = new Set(await page.locator(".project-story").evaluateAll(rows => rows.map(row => row.dataset.story)));
-    const nextStoryId = await page.locator("[data-action=add-news-story]").evaluateAll((rows, existingIds) => rows.map(row => row.dataset.story).find(id => id && !existingIds.includes(id)), [...existingProjectStoryIds]);
-    if (!nextStoryId) throw new Error("Add-news sheet has no distinct story not already in QA-DELETE project");
+    const projectIdBeforeAdd = await page.locator(".project-column .page-title").innerText();
+    const projectStoryIdsBeforeAdd = await page.locator(".project-story").evaluateAll(rows => rows.map(row => row.dataset.story));
+    const existingProjectStoryIds = new Set(projectStoryIdsBeforeAdd);
+    const nextStory = await page.locator("[data-action=add-news-story]").evaluateAll((rows, existingIds) => {
+      const row = rows.find(el => el.dataset.story && !existingIds.includes(el.dataset.story));
+      return row ? { id: row.dataset.story, headline: row.querySelector("label")?.innerText || row.innerText } : null;
+    }, [...existingProjectStoryIds]);
+    if (!nextStory) throw new Error("Add-news sheet has no distinct story not already in QA-DELETE project");
+    const nextStoryId = nextStory.id;
     const addNewsPrimary = page.locator('[data-action=add-news-story][data-story="' + nextStoryId + '"]');
-    const addNewsHit = await addNewsPrimary.evaluate((el) => { const r=el.getBoundingClientRect(); const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2); return { visible:r.top>=0&&r.bottom<=innerHeight, hitTarget:hit===el||el.contains(hit), hitClass:hit?.className||"", navIntercepted:!!hit?.closest(".bottom-nav") }; });
+    const addNewsHit = await addNewsPrimary.evaluate((el) => { const r=el.getBoundingClientRect(); const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2); return { visible:r.top>=0&&r.bottom<=innerHeight, hitTarget:hit===el||el.contains(hit), hitTag:hit?.tagName||"", hitText:hit?.innerText||"", hitClass:hit?.className||"", navIntercepted:!!hit?.closest(".bottom-nav") }; });
+    const beforeAddScreenshot = "artifacts/wordds-visual-qa/add-news-before-" + viewport.name + ".png";
+    await page.screenshot({ path: beforeAddScreenshot }); results.screenshots.push(beforeAddScreenshot);
+    const beforeAddStore = await page.evaluate(() => ({ raw: localStorage.getItem("wordds.store.v1"), parsed: JSON.parse(localStorage.getItem("wordds.store.v1") || "null") }));
+    const addNewsDiagnostic = { viewport: viewport.name, projectTitle: projectIdBeforeAdd, selectedStoryId: nextStoryId, selectedHeadline: nextStory.headline, projectStoryIdsBeforeAdd, hitTest: addNewsHit, localStorageBefore: beforeAddStore.raw };
+    results.addNewsDiagnostics = results.addNewsDiagnostics || [];
+    results.addNewsDiagnostics.push(addNewsDiagnostic);
     results.sheetLayerAudit.push({ viewport: viewport.name, sheet: "add-news", ...addNewsHit });
     if (!addNewsHit.visible || !addNewsHit.hitTarget || addNewsHit.navIntercepted) failures.push("Add-news action is obscured at " + viewport.name);
     await addNewsPrimary.click();
+    const sheetStateAfterTap = await page.locator(".sheet").count();
+    const localStorageAfterTap = await page.evaluate(() => ({ raw: localStorage.getItem("wordds.store.v1"), parsed: JSON.parse(localStorage.getItem("wordds.store.v1") || "null") }));
+    const afterTapScreenshot = "artifacts/wordds-visual-qa/add-news-after-tap-" + viewport.name + ".png";
+    await page.screenshot({ path: afterTapScreenshot }); results.screenshots.push(afterTapScreenshot);
+    addNewsDiagnostic.sheetCountAfterTap = sheetStateAfterTap;
+    addNewsDiagnostic.localStorageAfterTap = localStorageAfterTap.raw;
+    addNewsDiagnostic.projectStoryIdsAfterTap = (localStorageAfterTap.parsed?.projectStories || []).filter(row => row.projectId === (localStorageAfterTap.parsed?.projects || []).find(p => p.title === projectIdBeforeAdd)?.id).map(row => String(row.storyId));
     await page.locator(".sheet").waitFor({ state: "hidden" });
     await page.locator("[data-action=back]").click();
     await navProjects.click();
     await page.locator(".project-row").first().click();
-    await page.locator(".project-story").nth(1).waitFor({ state: "visible" });
+    const projectDomAfterAdd = await page.evaluate(() => ({ count: document.querySelectorAll(".project-story").length, rows: [...document.querySelectorAll(".project-story")].map(row => ({ id: row.dataset.story, text: row.innerText })), store: localStorage.getItem("wordds.store.v1") }));
+    addNewsDiagnostic.projectDomAfterNavigation = projectDomAfterAdd;
+    const afterAddScreenshot = "artifacts/wordds-visual-qa/add-news-after-project-" + viewport.name + ".png";
+    await page.screenshot({ path: afterAddScreenshot }); results.screenshots.push(afterAddScreenshot);
+    if (!projectDomAfterAdd.rows.some(row => String(row.id) === String(nextStoryId))) {
+      failures.push("Add-news selected story " + nextStoryId + " did not appear in project DOM; diagnostic=" + JSON.stringify(addNewsDiagnostic));
+    }
     const projectPath = "artifacts/wordds-visual-qa/project-" + viewport.name + ".png";
     await page.screenshot({ path: projectPath }); results.screenshots.push(projectPath);
     await page.locator("[data-action=copy-prompt]").click();
