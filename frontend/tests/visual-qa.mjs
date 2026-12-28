@@ -7,8 +7,9 @@ import { mkdir, writeFile } from "node:fs/promises";
 const root = resolve("frontend");
 const apiBase = process.env.WORDDS_API_BASE || "https://business-news-app.vercel.app";
 const port = Number(process.env.VISUAL_QA_PORT || 4173);
+const baseUrl = process.env.BASE_URL || "http://127.0.0.1:" + port;
 const failures = [];
-const results = { apiBase, viewports: [], screenshots: [], detailMeasurements: [], serviceWorkers: [], consoleErrors: [], failedApiResponses: [], brokenImages: [], failedRequests: [], imageHttpFailures: [], navDiagnostics: [], projectsNavClicks: [] };
+const results = { apiBase, baseUrl, viewports: [], screenshots: [], detailMeasurements: [], serviceWorkers: [], consoleErrors: [], failedApiResponses: [], brokenImages: [], failedRequests: [], imageHttpFailures: [], navDiagnostics: [], projectsNavClicks: [], sheetLayerAudit: [] };
 
 const mime = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
@@ -44,7 +45,7 @@ const server = createServer(async (req, res) => {
 });
 
 await mkdir("artifacts/wordds-visual-qa", { recursive: true });
-await new Promise((resolveListen) => server.listen(port, "127.0.0.1", resolveListen));
+if (!process.env.BASE_URL) await new Promise((resolveListen) => server.listen(port, "127.0.0.1", resolveListen));
 
 let browser;
 try {
@@ -65,12 +66,14 @@ try {
   // Dedicated detail-only pass measures the longest real feed summary at each viewport.
   for (const viewport of viewports) {
     const dc = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height }, deviceScaleFactor: 1 });
+    await dc.addInitScript((api) => localStorage.setItem("bn.api", api), apiBase);
     const dp = await dc.newPage();
-    await dp.goto("http://127.0.0.1:" + port + "/app", { waitUntil: "networkidle", timeout: 60000 });
+    await dp.goto(baseUrl + "/app", { waitUntil: "domcontentloaded", timeout: 60000 });
     await dp.locator(".story-row").first().waitFor({ state: "visible" });
     const target = await dp.locator(".story-row").evaluateAll(rows => rows.map(row => ({ id: row.dataset.story, chars: row.querySelector(".story-excerpt")?.innerText.length || 0 })).sort((a,b) => b.chars-a.chars)[0]);
     await dp.locator('.story-row[data-story="' + target.id + '"]').click();
     await dp.locator(".detail-summary").waitFor({ state: "visible" });
+    if (!(await dp.locator("[data-action=add-to-project]").isVisible())) failures.push("+Project action is not visible at " + viewport.name);
     await dp.locator(".detail-image:not([hidden])").evaluate(img => img.complete ? true : new Promise(resolve => { img.addEventListener("load", () => resolve(true), { once: true }); img.addEventListener("error", () => resolve(false), { once: true }); setTimeout(() => resolve(false), 5000); }));
     const m = await dp.evaluate(() => { const box = sel => { const e=document.querySelector(sel); if(!e)return null; const r=e.getBoundingClientRect(); return {top:Math.round(r.top),bottom:Math.round(r.bottom),width:Math.round(r.width),height:Math.round(r.height),fontSize:getComputedStyle(e).fontSize}; }; const e=document.querySelector(".detail-summary"),r=e.getBoundingClientRect(); return {summaryTop:Math.round(r.top),summaryBottom:Math.round(r.bottom),summaryHeight:Math.round(r.height),summaryLines:Math.round(r.height/parseFloat(getComputedStyle(e).lineHeight)),summaryFontSize:getComputedStyle(e).fontSize,header:box(".back-row"),category:box(".category-label"),topic:box(".detail-title"),image:box(".detail-image"),topicRegion:box(".detail-top"),metadata:box(".detail-meta"),totalContent:box(".detail-actions"),scrollHeight:e.scrollHeight,clientHeight:e.clientHeight,scrollY:scrollY,viewportHeight:innerHeight}; });
     const visible = m.summaryTop >= 0 && m.summaryBottom <= viewport.height && m.scrollHeight <= m.clientHeight && m.scrollY === 0;
@@ -82,13 +85,18 @@ try {
   for (const viewport of viewports) {
     const context = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height }, deviceScaleFactor: 1, isMobile: false, hasTouch: viewport.mobile });
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await context.addInitScript((api) => localStorage.setItem("bn.api", api), apiBase);
     const page = await context.newPage();
     page.on("console", (msg) => { if (msg.type() === "error") results.consoleErrors.push({ viewport: viewport.name, message: msg.text() }); });
     page.on("pageerror", (error) => results.consoleErrors.push({ viewport: viewport.name, message: error.message }));
     page.on("requestfailed", (request) => {
       const failure = { viewport: viewport.name, url: request.url(), resourceType: request.resourceType(), error: request.failure()?.errorText || "request failed" };
-      results.failedRequests.push(failure);
-      if (request.resourceType() === "image") results.brokenImages.push(failure);
+      // Chromium reports normal lazy-image cancellations as ERR_ABORTED when the test navigates between views.
+      // They are not failed loads; real HTTP image failures and currently visible broken images remain asserted below.
+      if (failure.error !== "net::ERR_ABORTED") {
+        results.failedRequests.push(failure);
+        if (request.resourceType() === "image") results.brokenImages.push(failure);
+      }
     });
     page.on("response", (response) => {
       const path = new URL(response.url()).pathname;
@@ -96,10 +104,11 @@ try {
       if (response.request().resourceType() === "image" && response.status() >= 400) results.imageHttpFailures.push({ viewport: viewport.name, url: response.url(), status: response.status() });
     });
 
-    await page.goto("http://127.0.0.1:" + port + "/app", { waitUntil: "networkidle", timeout: 60000 });
+    await page.goto(baseUrl + "/app", { waitUntil: "domcontentloaded", timeout: 60000 });
     await page.locator(".story-row").first().waitFor({ state: "visible", timeout: 30000 });
     const firstStory = await page.locator(".story-row").first().locator(".story-title").innerText();
-    const searchTerm = firstStory.split(/\s+/).map((x) => x.replace(/[^\p{L}\p{N}]/gu, "")).find((x) => x.length >= 3);
+    const searchTerm = firstStory.split(/\s+/).map((x) => x.replace(/[^\p{L}\p{N}]/gu, "")).find((x) => x.length >= 4);
+    const partialTerm = searchTerm?.slice(0, 2);
     if (!searchTerm) throw new Error("Could not derive a whole-word search term from the first real story");
     const visibleTabs = await page.locator(".category-tabs [role=tab]").allTextContents();
     if (visibleTabs.length > 12 || visibleTabs[0] !== "For you") failures.push("Category tab count/order invalid at " + viewport.name);
@@ -114,7 +123,18 @@ try {
       await page.locator(".sheet").waitFor({ state: "visible" });
       const filterPath = "artifacts/wordds-visual-qa/filter-" + viewport.name + ".png";
       await page.screenshot({ path: filterPath }); results.screenshots.push(filterPath);
-      await page.locator(".sheet-backdrop[data-action=close-sheet]").click({ position: { x: 2, y: 2 } });
+      await page.locator("[data-filter-category]").first().check();
+      const apply = page.locator("[data-action=apply-filter]");
+      await apply.scrollIntoViewIfNeeded();
+      const filterHit = await apply.evaluate((el) => { const r=el.getBoundingClientRect(); const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2); return { visible:r.top>=0&&r.bottom<=innerHeight, hitTarget:hit===el||el.contains(hit), hitClass:hit?.className||"", navIntercepted:!!hit?.closest(".bottom-nav") }; });
+      results.sheetLayerAudit.push({ viewport: viewport.name, sheet: "filter", ...filterHit });
+      if (!filterHit.visible || !filterHit.hitTarget || filterHit.navIntercepted) failures.push("Filter sheet apply button is obscured at " + viewport.name + ": " + JSON.stringify(filterHit));
+      await apply.click();
+      await page.locator(".sheet").waitFor({ state: "hidden" });
+      const filteredCount = await page.locator(".story-row").count();
+      results.filterAudit = results.filterAudit || [];
+      results.filterAudit.push({ viewport: viewport.name, selectedCategory: await page.locator(".category-tabs [role=tab]").nth(1).innerText().catch(() => "Business & Economy"), filteredCount, applied: true });
+      if (!filteredCount) failures.push("Filter apply returned no stories at " + viewport.name);
     } else if (!(await page.locator(".category-rail").isVisible())) {
       failures.push("Desktop category rail missing at " + viewport.name);
     }
@@ -136,8 +156,12 @@ try {
     }));
     await navProjects.click();
     results.projectsNavClicks.push({ viewport: viewport.name, passed: true });
-    await page.locator("#createProject input[name=title]").fill("Visual QA " + viewport.name);
-    await page.locator("#createProject button").click();
+    await page.locator("#createProject input[name=title]").fill("QA-DELETE");
+    const createProjectButton = page.locator("#createProject button");
+    const createProjectHit = await createProjectButton.evaluate((el) => { const r=el.getBoundingClientRect(); const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2); return { hitTarget:hit===el||el.contains(hit), hitClass:hit?.className||"", navIntercepted:!!hit?.closest(".bottom-nav") }; });
+    results.sheetLayerAudit.push({ viewport: viewport.name, sheet: "create-project-form", ...createProjectHit });
+    if (!createProjectHit.hitTarget || createProjectHit.navIntercepted) failures.push("Create project button is obscured at " + viewport.name);
+    await createProjectButton.click();
     await page.locator(".project-row").first().waitFor({ state: "visible" });
     const projectsPath = "artifacts/wordds-visual-qa/projects-" + viewport.name + ".png";
     await page.screenshot({ path: projectsPath });
@@ -150,7 +174,13 @@ try {
     await page.locator("[data-action=add-to-project]").click();
     const addSheetPath = "artifacts/wordds-visual-qa/add-sheet-" + viewport.name + ".png";
     await page.screenshot({ path: addSheetPath }); results.screenshots.push(addSheetPath);
-    await page.locator("[data-action=add-existing]").first().click();
+    const createAndAdd = page.locator("#createAndAdd button");
+    await page.locator("#createAndAdd input[name=title]").fill("QA-DELETE-ADD");
+    const addProjectHit = await createAndAdd.evaluate((el) => { const r=el.getBoundingClientRect(); const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2); return { visible:r.top>=0&&r.bottom<=innerHeight, hitTarget:hit===el||el.contains(hit), hitClass:hit?.className||"", navIntercepted:!!hit?.closest(".bottom-nav") }; });
+    results.sheetLayerAudit.push({ viewport: viewport.name, sheet: "add-to-project", ...addProjectHit });
+    if (!addProjectHit.visible || !addProjectHit.hitTarget || addProjectHit.navIntercepted) failures.push("Add-to-project primary button is obscured at " + viewport.name);
+    await createAndAdd.click();
+    await page.locator(".sheet").waitFor({ state: "hidden" });
     await page.locator("[data-action=back]").click();
     await navProjects.click();
     await page.locator(".project-row").first().click();
@@ -160,11 +190,44 @@ try {
 
     // Add a second existing feed story through the project picker.
     await page.locator("[data-action=add-news]").click();
-    await page.locator("[data-action=add-news-story]").nth(1).click();
+    const projectIdBeforeAdd = await page.locator(".project-column .page-title").innerText();
+    const projectStoryIdsBeforeAdd = await page.locator(".project-story").evaluateAll(rows => rows.map(row => row.dataset.story));
+    const existingProjectStoryIds = new Set(projectStoryIdsBeforeAdd);
+    const nextStory = await page.locator("[data-action=add-news-story]").evaluateAll((rows, existingIds) => {
+      const row = rows.find(el => el.dataset.story && !existingIds.includes(el.dataset.story));
+      return row ? { id: row.dataset.story, headline: row.querySelector("label")?.innerText || row.innerText } : null;
+    }, [...existingProjectStoryIds]);
+    if (!nextStory) throw new Error("Add-news sheet has no distinct story not already in QA-DELETE project");
+    const nextStoryId = nextStory.id;
+    const addNewsPrimary = page.locator('[data-action=add-news-story][data-story="' + nextStoryId + '"]');
+    const addNewsHit = await addNewsPrimary.evaluate((el) => { const r=el.getBoundingClientRect(); const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2); return { visible:r.top>=0&&r.bottom<=innerHeight, hitTarget:hit===el||el.contains(hit), hitTag:hit?.tagName||"", hitText:hit?.innerText||"", hitClass:hit?.className||"", navIntercepted:!!hit?.closest(".bottom-nav") }; });
+    const beforeAddScreenshot = "artifacts/wordds-visual-qa/add-news-before-" + viewport.name + ".png";
+    await page.screenshot({ path: beforeAddScreenshot }); results.screenshots.push(beforeAddScreenshot);
+    const beforeAddStore = await page.evaluate(() => ({ raw: localStorage.getItem("wordds.store.v1"), parsed: JSON.parse(localStorage.getItem("wordds.store.v1") || "null") }));
+    const addNewsDiagnostic = { viewport: viewport.name, projectTitle: projectIdBeforeAdd, selectedStoryId: nextStoryId, selectedHeadline: nextStory.headline, projectStoryIdsBeforeAdd, hitTest: addNewsHit, localStorageBefore: beforeAddStore.raw };
+    results.addNewsDiagnostics = results.addNewsDiagnostics || [];
+    results.addNewsDiagnostics.push(addNewsDiagnostic);
+    results.sheetLayerAudit.push({ viewport: viewport.name, sheet: "add-news", ...addNewsHit });
+    if (!addNewsHit.visible || !addNewsHit.hitTarget || addNewsHit.navIntercepted) failures.push("Add-news action is obscured at " + viewport.name);
+    await addNewsPrimary.click();
+    const sheetStateAfterTap = await page.locator(".sheet").count();
+    const localStorageAfterTap = await page.evaluate(() => ({ raw: localStorage.getItem("wordds.store.v1"), parsed: JSON.parse(localStorage.getItem("wordds.store.v1") || "null") }));
+    const afterTapScreenshot = "artifacts/wordds-visual-qa/add-news-after-tap-" + viewport.name + ".png";
+    await page.screenshot({ path: afterTapScreenshot }); results.screenshots.push(afterTapScreenshot);
+    addNewsDiagnostic.sheetCountAfterTap = sheetStateAfterTap;
+    addNewsDiagnostic.localStorageAfterTap = localStorageAfterTap.raw;
+    addNewsDiagnostic.projectStoryIdsAfterTap = (localStorageAfterTap.parsed?.projectStories || []).filter(row => row.projectId === (localStorageAfterTap.parsed?.projects || []).find(p => p.title === projectIdBeforeAdd)?.id).map(row => String(row.storyId));
+    await page.locator(".sheet").waitFor({ state: "hidden" });
     await page.locator("[data-action=back]").click();
     await navProjects.click();
     await page.locator(".project-row").first().click();
-    await page.locator(".project-story").nth(1).waitFor({ state: "visible" });
+    const projectDomAfterAdd = await page.evaluate(() => ({ count: document.querySelectorAll(".project-story").length, rows: [...document.querySelectorAll(".project-story")].map(row => ({ id: row.dataset.story, text: row.innerText })), store: localStorage.getItem("wordds.store.v1") }));
+    addNewsDiagnostic.projectDomAfterNavigation = projectDomAfterAdd;
+    const afterAddScreenshot = "artifacts/wordds-visual-qa/add-news-after-project-" + viewport.name + ".png";
+    await page.screenshot({ path: afterAddScreenshot }); results.screenshots.push(afterAddScreenshot);
+    if (!projectDomAfterAdd.rows.some(row => String(row.id) === String(nextStoryId))) {
+      failures.push("Add-news selected story " + nextStoryId + " did not appear in project DOM; diagnostic=" + JSON.stringify(addNewsDiagnostic));
+    }
     const projectPath = "artifacts/wordds-visual-qa/project-" + viewport.name + ".png";
     await page.screenshot({ path: projectPath }); results.screenshots.push(projectPath);
     await page.locator("[data-action=copy-prompt]").click();
@@ -183,12 +246,16 @@ try {
     if (await page.locator(".search-hint,.search-count,.no-results,.story-row").count()) failures.push("Empty search state is not blank at " + viewport.name);
     const emptySearchPath = "artifacts/wordds-visual-qa/search-empty-" + viewport.name + ".png";
     await page.screenshot({ path: emptySearchPath }); results.screenshots.push(emptySearchPath);
-    await page.locator("#searchInput").fill("ch");
+    await page.locator("#searchInput").fill(partialTerm);
     await page.locator(".search-hint").waitFor({ state: "visible" });
-    if (!(await page.locator(".search-hint").innerText()).includes("Keep typing. Search matches whole words.")) failures.push("Incomplete-query hint incorrect at " + viewport.name);
-    if (await page.locator(".story-row,.search-count,.no-results").count()) failures.push("Incomplete query unexpectedly rendered results at " + viewport.name);
+    if ((await page.locator(".search-hint").innerText()) !== "Keep typing. Search matches whole words.") failures.push("Incomplete search query hint incorrect at " + viewport.name);
+    const partialResultCount = await page.locator(".story-row").count();
+    if (partialResultCount !== 0) failures.push("Incomplete two-character query unexpectedly returned story rows at " + viewport.name);
     await page.locator("#searchInput").fill(searchTerm);
     await page.locator(".story-row").first().waitFor({ state: "visible", timeout: 60000 });
+    const matchingResultCount = await page.locator(".story-row").count();
+    results.searchAudit = results.searchAudit || [];
+    results.searchAudit.push({ viewport: viewport.name, matchingQuery: searchTerm, partialQuery: partialTerm, matchingResultCount, partialResultCount });
     const resultsPath = "artifacts/wordds-visual-qa/search-" + viewport.name + ".png";
     await page.screenshot({ path: resultsPath }); results.screenshots.push(resultsPath);
     await page.locator("#searchInput").fill("zzqworddsnotfound");
@@ -223,6 +290,22 @@ try {
       const cacheNames = await caches.keys(); const cache = await caches.open("wordds-shell-v21"); const cachedUrls = (await cache.keys()).map(req => { const u = new URL(req.url); return u.pathname + u.search; }); return { registered: !!reg, active: !!reg?.active, scope: reg?.scope || null, cacheNames, cachedUrls };
     });
     results.serviceWorkers.push({ viewport: viewport.name, ...sw });
+    if (!viewport.mobile) {
+      const desktopNav = await page.evaluate(() => ({ topNavVisible: getComputedStyle(document.querySelector(".desktop-nav")).display !== "none", bottomNavDisplay: getComputedStyle(document.querySelector(".bottom-nav")).display }));
+      results.desktopNavAudit = desktopNav;
+      if (!desktopNav.topNavVisible || desktopNav.bottomNavDisplay !== "none") failures.push("Desktop top/bottom navigation visibility invalid at " + viewport.name);
+    }
+    await page.reload({ waitUntil: "domcontentloaded", timeout: 60000 });
+    await page.locator(".story-row").first().waitFor({ state: "visible", timeout: 30000 });
+    const reloadProof = await page.evaluate(async () => ({
+      appHeader: !!document.querySelector(".site-header"),
+      storyCount: document.querySelectorAll(".story-row").length,
+      cacheNames: await caches.keys(),
+      active: !!(await navigator.serviceWorker.getRegistration("/"))?.active
+    }));
+    results.hardReloads = results.hardReloads || [];
+    results.hardReloads.push({ viewport: viewport.name, ...reloadProof });
+    if (!reloadProof.appHeader || !reloadProof.storyCount || !reloadProof.active || reloadProof.cacheNames.length !== 1 || reloadProof.cacheNames[0] !== "wordds-shell-v21") failures.push("Hard reload did not retain the v21 production UI/cache at " + viewport.name);
     if (!sw.registered || !sw.active || sw.cacheNames.length !== 1 || sw.cacheNames[0] !== "wordds-shell-v21" || !sw.cachedUrls.includes("/assets/styles.css?v=21") || !sw.cachedUrls.includes("/assets/app.js?v=21") || sw.cachedUrls.some((x) => /redesign\.css|styles\.css\?v=(?:18|20)|app\.js\?v=(?:14|20)/.test(x))) failures.push("Service worker cache version/legacy asset proof failed at " + viewport.name);
     if (results.consoleErrors.some((x) => x.viewport === viewport.name)) failures.push("Browser console errors at " + viewport.name);
     if (results.failedRequests.some((x) => x.viewport === viewport.name)) failures.push("Network request failure at " + viewport.name);
@@ -234,7 +317,7 @@ try {
   failures.push(error.stack || String(error));
 } finally {
   if (browser) await browser.close();
-  await new Promise((resolveClose) => server.close(resolveClose));
+  if (!process.env.BASE_URL) await new Promise((resolveClose) => server.close(resolveClose));
   results.failures = failures;
   await writeFile("artifacts/wordds-visual-qa/results.json", JSON.stringify(results, null, 2));
   console.log(JSON.stringify(results, null, 2));
