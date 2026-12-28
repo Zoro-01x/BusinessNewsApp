@@ -1,14 +1,13 @@
-"""Measure PR57 Relevant News against a full exported 30-day candidate pool.
+"""Measure metadata-only Relevant News against the retained 15-day production pool.
 
-Input JSON may be a list of story rows or {"stories": [...]}.
-Required fields: id, published_at, headline, summary_60, rss_category_slug,
-rss_subcategory_slug. content, tags and impact_tags improve evidence matching.
-No network or database calls are made by this script.
+Input is the JSON response body from GET /stories?limit=500&offset=N&date_from=...&date_to=...
+No article content, database export, provider calls, or source-body fields are required.
 """
 import argparse
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+import statistics
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -34,54 +33,93 @@ def parse_time(value):
     return parsed.astimezone(timezone.utc)
 
 
+def story_time(row):
+    return parse_time(row.get("published_at") or row.get("created_at"))
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--input", required=True, help="Full production DB snapshot export JSON")
+    parser.add_argument("--input", required=True, help="Saved paginated production GET /stories JSON")
     parser.add_argument("--output", help="Optional JSON report path")
+    parser.add_argument("--as-of", help="UTC ISO timestamp for reproducible 15-day cutoff")
+    parser.add_argument("--window-days", type=int, default=15)
     args = parser.parse_args()
+
     payload = json.loads(Path(args.input).read_text(encoding="utf-8"))
     rows = payload.get("stories", payload) if isinstance(payload, dict) else payload
-    by_id = {int(row["id"]): row for row in rows if row.get("id") is not None}
+    if not isinstance(rows, list):
+        raise SystemExit("Expected a JSON array or an object containing a stories array")
+    as_of = parse_time(args.as_of) if args.as_of else datetime.now(timezone.utc)
+    cutoff = as_of - timedelta(days=args.window_days)
+    rows = [
+        row for row in rows
+        if isinstance(row, dict) and row.get("id") is not None
+        and story_time(row) and cutoff <= story_time(row) <= as_of
+    ]
+    by_id = {int(row["id"]): row for row in rows}
     missing = sorted(SAMPLE_IDS - set(by_id))
     if missing:
-        raise SystemExit("Export missing sample story IDs: " + ", ".join(map(str, missing)))
+        raise SystemExit(
+            "Production response is missing sample IDs inside the requested retention window: "
+            + ", ".join(map(str, missing))
+        )
+
     candidates = [row for row in rows if int(row["id"]) not in SAMPLE_IDS]
     report = []
     for story_id in sorted(SAMPLE_IDS):
         current = by_id[story_id]
-        current_time = parse_time(current.get("published_at") or current.get("created_at"))
         links = []
-        candidate_count = 0
-        if current_time:
-            for candidate in candidates:
-                candidate_time = parse_time(candidate.get("published_at") or candidate.get("created_at"))
-                if not candidate_time or abs((candidate_time - current_time).total_seconds()) > 30 * 86400:
-                    continue
-                candidate_count += 1
-                if relevant_link_rejection_reason(current, candidate) is not None:
-                    continue
-                link = score_relevant_link(current, candidate)
-                if link:
-                    links.append({
-                        "candidate_id": int(candidate["id"]),
-                        "direction": link["direction"],
-                        "link_type": link["link_type"],
-                        "evidence_terms": link["evidence_terms"],
-                        "evidence": link["evidence"],
-                    })
+        rejection_counts = {}
+        for candidate in candidates:
+            link = score_relevant_link(current, candidate)
+            if link:
+                links.append({
+                    "candidate_id": int(candidate["id"]),
+                    "candidate_headline": candidate.get("headline", ""),
+                    "candidate_published_at": candidate.get("published_at") or candidate.get("created_at"),
+                    "direction": link["direction"],
+                    "link_type": link["link_type"],
+                    "shared_entity": link["shared_entity"],
+                    "shared_numbers": link["shared_numbers"],
+                    "same_category": link["same_category"],
+                    "same_subcategory": link["same_subcategory"],
+                    "chronology": link["chronology"],
+                    "evidence": link["evidence"],
+                    "why_direction": link["curiosity_reason"],
+                    "score": link["score"],
+                })
+            else:
+                reason = relevant_link_rejection_reason(current, candidate)
+                rejection_counts[reason] = rejection_counts.get(reason, 0) + 1
+        links.sort(key=lambda item: (item["score"], item["candidate_published_at"]), reverse=True)
         report.append({
             "story_id": story_id,
-            "candidate_pool_size": candidate_count,
+            "headline": current.get("headline", ""),
+            "candidate_pool_size": len(candidates),
             "upstream": [link for link in links if link["direction"] == "upstream"],
             "downstream": [link for link in links if link["direction"] == "downstream"],
             "link_count": len(links),
+            "rejection_counts": rejection_counts,
         })
-    covered = sum(item["link_count"] >= 3 for item in report)
+
+    counts = [item["link_count"] for item in report]
+    covered = sum(count >= 3 for count in counts)
+    examples = sorted(
+        (item for item in report if item["link_count"]),
+        key=lambda item: item["link_count"],
+        reverse=True,
+    )[:5]
     result = {
+        "window_days": args.window_days,
+        "window_start_utc": cutoff.isoformat(),
+        "window_end_utc": as_of.isoformat(),
+        "pool_story_count": len(rows),
+        "candidate_count_excluding_sample": len(candidates),
         "sample_count": len(report),
-        "candidate_pool_size": len(candidates),
         "stories_with_at_least_3_links": covered,
         "coverage_percent": round(covered / len(report) * 100, 2),
+        "median_links_per_story": statistics.median(counts) if counts else 0,
+        "five_example_chains": examples,
         "stories": report,
     }
     rendered = json.dumps(result, ensure_ascii=False, indent=2)
