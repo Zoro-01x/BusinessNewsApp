@@ -1,0 +1,242 @@
+import { createServer } from "node:http";
+import { readFile, stat } from "node:fs/promises";
+import { resolve, extname, sep } from "node:path";
+import { chromium } from "playwright";
+import { mkdir, writeFile } from "node:fs/promises";
+
+const root = resolve("frontend");
+const apiBase = process.env.WORDDS_API_BASE || "https://business-news-app.vercel.app";
+const port = Number(process.env.VISUAL_QA_PORT || 4173);
+const failures = [];
+const results = { apiBase, viewports: [], screenshots: [], detailMeasurements: [], serviceWorkers: [], consoleErrors: [], failedApiResponses: [], brokenImages: [], failedRequests: [], imageHttpFailures: [], navDiagnostics: [], projectsNavClicks: [] };
+
+const mime = {
+  ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
+  ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json", ".json": "application/json"
+};
+
+const server = createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url || "/", "http://127.0.0.1:" + port);
+    if (/^\/(stories(?:\/[^/]*)?|categories|sources)$/.test(url.pathname)) {
+      const upstream = await fetch(new URL(req.url, apiBase), { headers: { Accept: "application/json" } });
+      const headers = { "Content-Type": upstream.headers.get("content-type") || "application/json", "Cache-Control": "no-store" };
+      const snapshot = upstream.headers.get("x-feed-snapshot-max-id");
+      if (snapshot) headers["X-Feed-Snapshot-Max-Id"] = snapshot;
+      res.writeHead(upstream.status, headers);
+      res.end(Buffer.from(await upstream.arrayBuffer()));
+      return;
+    }
+    let relative = url.pathname === "/app" || url.pathname === "/" ? "index.html" : url.pathname === "/sw.js" ? "sw.js" : url.pathname.startsWith("/assets/") ? url.pathname.slice("/assets/".length) : url.pathname.slice(1);
+    const file = resolve(root, relative);
+    if (file !== root && !file.startsWith(root + sep)) { res.writeHead(403); res.end("forbidden"); return; }
+    const info = await stat(file);
+    if (!info.isFile()) { res.writeHead(404); res.end("not found"); return; }
+    const headers = { "Content-Type": mime[extname(file)] || "application/octet-stream" };
+    if (url.pathname === "/sw.js") headers["Service-Worker-Allowed"] = "/";
+    res.writeHead(200, headers);
+    res.end(await readFile(file));
+  } catch (error) {
+    res.writeHead(502, { "Content-Type": "text/plain" });
+    res.end(String(error));
+  }
+});
+
+await mkdir("artifacts/wordds-visual-qa", { recursive: true });
+await new Promise((resolveListen) => server.listen(port, "127.0.0.1", resolveListen));
+
+let browser;
+try {
+  // Confirm the production API is reachable before launching browser cases.
+  const probe = await fetch(apiBase + "/stories?limit=2&offset=0", { headers: { Accept: "application/json" } });
+  if (!probe.ok) throw new Error("Production stories API returned HTTP " + probe.status);
+  const probeRows = await probe.json();
+  if (!Array.isArray(probeRows) || probeRows.length === 0) throw new Error("Production stories API returned no stories");
+  results.productionProbe = { status: probe.status, stories: probeRows.length, firstStoryId: probeRows[0].id };
+
+  browser = await chromium.launch({ headless: true, args: ["--no-sandbox"] });
+  const viewports = [
+    { name: "390x844", width: 390, height: 844, mobile: true },
+    { name: "360x640", width: 360, height: 640, mobile: true },
+    { name: "1200x800", width: 1200, height: 800, mobile: false }
+  ];
+
+  // Dedicated detail-only pass measures the longest real feed summary at each viewport.
+  for (const viewport of viewports) {
+    const dc = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height }, deviceScaleFactor: 1 });
+    const dp = await dc.newPage();
+    await dp.goto("http://127.0.0.1:" + port + "/app", { waitUntil: "networkidle", timeout: 60000 });
+    await dp.locator(".story-row").first().waitFor({ state: "visible" });
+    const target = await dp.locator(".story-row").evaluateAll(rows => rows.map(row => ({ id: row.dataset.story, chars: row.querySelector(".story-excerpt")?.innerText.length || 0 })).sort((a,b) => b.chars-a.chars)[0]);
+    await dp.locator('.story-row[data-story="' + target.id + '"]').click();
+    await dp.locator(".detail-summary").waitFor({ state: "visible" });
+    await dp.locator(".detail-image:not([hidden])").evaluate(img => img.complete ? true : new Promise(resolve => { img.addEventListener("load", () => resolve(true), { once: true }); img.addEventListener("error", () => resolve(false), { once: true }); setTimeout(() => resolve(false), 5000); }));
+    const m = await dp.evaluate(() => { const box = sel => { const e=document.querySelector(sel); if(!e)return null; const r=e.getBoundingClientRect(); return {top:Math.round(r.top),bottom:Math.round(r.bottom),width:Math.round(r.width),height:Math.round(r.height),fontSize:getComputedStyle(e).fontSize}; }; const e=document.querySelector(".detail-summary"),r=e.getBoundingClientRect(); return {summaryTop:Math.round(r.top),summaryBottom:Math.round(r.bottom),summaryHeight:Math.round(r.height),summaryLines:Math.round(r.height/parseFloat(getComputedStyle(e).lineHeight)),summaryFontSize:getComputedStyle(e).fontSize,header:box(".back-row"),category:box(".category-label"),topic:box(".detail-title"),image:box(".detail-image"),topicRegion:box(".detail-top"),metadata:box(".detail-meta"),totalContent:box(".detail-actions"),scrollHeight:e.scrollHeight,clientHeight:e.clientHeight,scrollY:scrollY,viewportHeight:innerHeight}; });
+    const visible = m.summaryTop >= 0 && m.summaryBottom <= viewport.height && m.scrollHeight <= m.clientHeight && m.scrollY === 0;
+    results.detailMeasurements.push({viewport:viewport.name,storyId:target.id,longestSummaryChars:target.chars,...m,summaryVisible:visible});
+    if(viewport.mobile && !visible) failures.push("Detail summary not fully visible without scrolling at "+viewport.name);
+    const path="artifacts/wordds-visual-qa/detail-"+viewport.name+".png"; await dp.screenshot({path}); results.screenshots.push(path); await dc.close();
+  }
+
+  for (const viewport of viewports) {
+    const context = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height }, deviceScaleFactor: 1, isMobile: false, hasTouch: viewport.mobile });
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    const page = await context.newPage();
+    page.on("console", (msg) => { if (msg.type() === "error") results.consoleErrors.push({ viewport: viewport.name, message: msg.text() }); });
+    page.on("pageerror", (error) => results.consoleErrors.push({ viewport: viewport.name, message: error.message }));
+    page.on("requestfailed", (request) => {
+      const failure = { viewport: viewport.name, url: request.url(), resourceType: request.resourceType(), error: request.failure()?.errorText || "request failed" };
+      results.failedRequests.push(failure);
+      if (request.resourceType() === "image") results.brokenImages.push(failure);
+    });
+    page.on("response", (response) => {
+      const path = new URL(response.url()).pathname;
+      if (/^\/(stories|categories|sources)/.test(path) && response.status() >= 400) results.failedApiResponses.push({ viewport: viewport.name, url: response.url(), status: response.status() });
+      if (response.request().resourceType() === "image" && response.status() >= 400) results.imageHttpFailures.push({ viewport: viewport.name, url: response.url(), status: response.status() });
+    });
+
+    await page.goto("http://127.0.0.1:" + port + "/app", { waitUntil: "networkidle", timeout: 60000 });
+    await page.locator(".story-row").first().waitFor({ state: "visible", timeout: 30000 });
+    const firstStory = await page.locator(".story-row").first().locator(".story-title").innerText();
+    const searchTerm = firstStory.split(/\s+/).map((x) => x.replace(/[^\p{L}\p{N}]/gu, "")).find((x) => x.length >= 3);
+    if (!searchTerm) throw new Error("Could not derive a whole-word search term from the first real story");
+    const visibleTabs = await page.locator(".category-tabs [role=tab]").allTextContents();
+    if (visibleTabs.length > 12 || visibleTabs[0] !== "For you") failures.push("Category tab count/order invalid at " + viewport.name);
+    results.categoryTabAudit = results.categoryTabAudit || [];
+    results.categoryTabAudit.push({ viewport: viewport.name, count: visibleTabs.length, labels: visibleTabs });
+
+    results.viewports.push({ name: viewport.name, firstStory });
+
+    // Mobile filter-sheet screenshot; desktop exposes the category rail in the feed shell.
+    if (viewport.mobile) {
+      await page.locator("[data-action=filter]").click();
+      await page.locator(".sheet").waitFor({ state: "visible" });
+      const filterPath = "artifacts/wordds-visual-qa/filter-" + viewport.name + ".png";
+      await page.screenshot({ path: filterPath }); results.screenshots.push(filterPath);
+      await page.locator(".sheet-backdrop[data-action=close-sheet]").click({ position: { x: 2, y: 2 } });
+    } else if (!(await page.locator(".category-rail").isVisible())) {
+      failures.push("Desktop category rail missing at " + viewport.name);
+    }
+
+    // Feed screenshot.
+    const feedPath = "artifacts/wordds-visual-qa/feed-" + viewport.name + ".png";
+    await page.screenshot({ path: feedPath });
+    results.screenshots.push(feedPath);
+
+    // Create a project and capture the list.
+    const navProjects = viewport.mobile ? page.locator(".bottom-nav [data-action=projects]") : page.locator(".desktop-nav [data-action=projects]");
+    if (viewport.mobile) results.navDiagnostics.push(await page.evaluate(() => {
+      const nav = document.querySelector(".bottom-nav");
+      const button = nav?.querySelector("[data-action=projects]");
+      const rect = button?.getBoundingClientRect();
+      const hit = rect ? document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2) : null;
+      const style = nav ? getComputedStyle(nav) : null;
+      return { viewport: { width: innerWidth, height: innerHeight }, navHidden: nav?.hidden, position: style?.position, zIndex: style?.zIndex, display: style?.display, rect: rect ? { x: rect.x, y: rect.y, width: rect.width, height: rect.height } : null, hitTag: hit?.tagName, hitClass: hit?.className, hitNav: !!hit?.closest(".bottom-nav") };
+    }));
+    await navProjects.click();
+    results.projectsNavClicks.push({ viewport: viewport.name, passed: true });
+    await page.locator("#createProject input[name=title]").fill("Visual QA " + viewport.name);
+    await page.locator("#createProject button").click();
+    await page.locator(".project-row").first().waitFor({ state: "visible" });
+    const projectsPath = "artifacts/wordds-visual-qa/projects-" + viewport.name + ".png";
+    await page.screenshot({ path: projectsPath });
+    results.screenshots.push(projectsPath);
+
+    // Add the longest loaded real story to the created project.
+    await page.locator(viewport.mobile ? ".bottom-nav [data-action=feed]" : ".desktop-nav [data-action=feed]").click();
+    const detailTarget = await page.locator(".story-row").evaluateAll(rows => rows.map(row => ({id:row.dataset.story,chars:row.querySelector(".story-excerpt")?.innerText.length||0})).sort((a,b)=>b.chars-a.chars)[0]);
+    await page.locator('.story-row[data-story="' + detailTarget.id + '"]').click();
+    await page.locator("[data-action=add-to-project]").click();
+    const addSheetPath = "artifacts/wordds-visual-qa/add-sheet-" + viewport.name + ".png";
+    await page.screenshot({ path: addSheetPath }); results.screenshots.push(addSheetPath);
+    await page.locator("[data-action=add-existing]").first().click();
+    await page.locator("[data-action=back]").click();
+    await navProjects.click();
+    await page.locator(".project-row").first().click();
+    await page.locator("#noteForm input[name=note]").fill("Visual QA note");
+    await page.locator("#noteForm button").click();
+    await page.locator(".note-row").first().waitFor({ state: "visible" });
+
+    // Add a second existing feed story through the project picker.
+    await page.locator("[data-action=add-news]").click();
+    await page.locator("[data-action=add-news-story]").nth(1).click();
+    await page.locator("[data-action=back]").click();
+    await navProjects.click();
+    await page.locator(".project-row").first().click();
+    await page.locator(".project-story").nth(1).waitFor({ state: "visible" });
+    const projectPath = "artifacts/wordds-visual-qa/project-" + viewport.name + ".png";
+    await page.screenshot({ path: projectPath }); results.screenshots.push(projectPath);
+    await page.locator("[data-action=copy-prompt]").click();
+    await page.locator("[data-action=copy-prompt]").getByText("Copied, paste in any AI").waitFor({ state: "visible" });
+    const copiedText = await page.locator("[data-action=copy-prompt]").innerText();
+    if (!copiedText.includes("Copied, paste in any AI")) failures.push("Copy prompt confirmation missing at " + viewport.name);
+    const copiedPath = "artifacts/wordds-visual-qa/project-copied-" + viewport.name + ".png";
+    await page.screenshot({ path: copiedPath }); results.screenshots.push(copiedPath);
+    await page.locator("[data-action=back]").click();
+
+    // Search navigation from Projects: blank state must remain blank below the pill.
+    const navSearch = viewport.mobile ? page.locator(".bottom-nav [data-action=search]") : page.locator(".desktop-nav [data-action=search]");
+    await navSearch.click();
+    await page.locator("#searchInput").waitFor({ state: "visible" });
+    await page.locator("#toast").waitFor({ state: "hidden", timeout: 5000 });
+    if (await page.locator(".search-hint,.search-count,.no-results,.story-row").count()) failures.push("Empty search state is not blank at " + viewport.name);
+    const emptySearchPath = "artifacts/wordds-visual-qa/search-empty-" + viewport.name + ".png";
+    await page.screenshot({ path: emptySearchPath }); results.screenshots.push(emptySearchPath);
+    await page.locator("#searchInput").fill("ch");
+    await page.locator(".search-hint").waitFor({ state: "visible" });
+    if (!(await page.locator(".search-hint").innerText()).includes("Keep typing. Search matches whole words.")) failures.push("Incomplete-query hint incorrect at " + viewport.name);
+    if (await page.locator(".story-row,.search-count,.no-results").count()) failures.push("Incomplete query unexpectedly rendered results at " + viewport.name);
+    await page.locator("#searchInput").fill(searchTerm);
+    await page.locator(".story-row").first().waitFor({ state: "visible", timeout: 60000 });
+    const resultsPath = "artifacts/wordds-visual-qa/search-" + viewport.name + ".png";
+    await page.screenshot({ path: resultsPath }); results.screenshots.push(resultsPath);
+    await page.locator("#searchInput").fill("zzqworddsnotfound");
+    await page.locator(".no-results").waitFor({ state: "visible" });
+    const noResultsPath = "artifacts/wordds-visual-qa/search-no-results-" + viewport.name + ".png";
+    await page.screenshot({ path: noResultsPath }); results.screenshots.push(noResultsPath);
+    if (!(await page.locator(".no-results").innerText()).includes('No stories match "zzqworddsnotfound"')) failures.push("Search no-results copy incorrect at " + viewport.name);
+    await page.locator("[data-action=clear-search]").click();
+    if ((await page.locator("#searchInput").inputValue()) !== "") failures.push("Clear search did not reset query at " + viewport.name);
+    if (await page.locator(".search-hint,.search-count,.no-results,.story-row").count()) failures.push("Cleared search is not blank at " + viewport.name);
+    // Search navigation from Feed is also supported.
+    await page.locator(viewport.mobile ? ".bottom-nav [data-action=feed]" : ".desktop-nav [data-action=feed]").click();
+    await navSearch.click();
+    await page.locator("#searchInput").waitFor({ state: "visible" });
+    if (await page.locator(".search-hint,.search-count,.no-results,.story-row").count()) failures.push("Feed-to-search navigation did not show blank state at " + viewport.name);
+    // Settings is opened from Feed's header action, after returning from Search.
+    await page.locator(viewport.mobile ? ".bottom-nav [data-action=feed]" : ".desktop-nav [data-action=feed]").click();
+    // Settings has exactly the two requested rows and no removed system/theme entries.
+    await page.locator("[data-action=settings]").click();
+    await page.locator(".settings-row").first().waitFor({ state: "visible" });
+    if (await page.locator(".settings-row").count() !== 2) failures.push("Settings does not contain exactly two rows at " + viewport.name);
+    const settingsText = await page.locator(".simple-page").innerText();
+    if (!settingsText.includes("Report a problem") || !settingsText.includes("About Wordds") || /Financial Status|My notes|Theme|System/i.test(settingsText)) failures.push("Settings content mismatch at " + viewport.name);
+    const settingsPath = "artifacts/wordds-visual-qa/settings-" + viewport.name + ".png";
+    await page.screenshot({ path: settingsPath }); results.screenshots.push(settingsPath);
+
+    // Check visible images and service-worker activation.
+    const broken = await page.locator("img:not([hidden])").evaluateAll((imgs) => imgs.filter((img) => img.complete && img.naturalWidth === 0).map((img) => img.src));
+    results.brokenImages.push(...broken.map((src) => ({ viewport: viewport.name, src })));
+    const sw = await page.evaluate(async () => {
+      const reg = await navigator.serviceWorker.getRegistration("/");
+      const cacheNames = await caches.keys(); const cache = await caches.open("wordds-shell-v21"); const cachedUrls = (await cache.keys()).map(req => { const u = new URL(req.url); return u.pathname + u.search; }); return { registered: !!reg, active: !!reg?.active, scope: reg?.scope || null, cacheNames, cachedUrls };
+    });
+    results.serviceWorkers.push({ viewport: viewport.name, ...sw });
+    if (!sw.registered || !sw.active || sw.cacheNames.length !== 1 || sw.cacheNames[0] !== "wordds-shell-v21" || !sw.cachedUrls.includes("/assets/styles.css?v=21") || !sw.cachedUrls.includes("/assets/app.js?v=21") || sw.cachedUrls.some((x) => /redesign\.css|styles\.css\?v=(?:18|20)|app\.js\?v=(?:14|20)/.test(x))) failures.push("Service worker cache version/legacy asset proof failed at " + viewport.name);
+    if (results.consoleErrors.some((x) => x.viewport === viewport.name)) failures.push("Browser console errors at " + viewport.name);
+    if (results.failedRequests.some((x) => x.viewport === viewport.name)) failures.push("Network request failure at " + viewport.name);
+    if (results.failedApiResponses.some((x) => x.viewport === viewport.name)) failures.push("API request failure at " + viewport.name);
+    if (results.brokenImages.some((x) => x.viewport === viewport.name) || results.imageHttpFailures.some((x) => x.viewport === viewport.name)) failures.push("Image request failure at " + viewport.name);
+    await context.close();
+  }
+} catch (error) {
+  failures.push(error.stack || String(error));
+} finally {
+  if (browser) await browser.close();
+  await new Promise((resolveClose) => server.close(resolveClose));
+  results.failures = failures;
+  await writeFile("artifacts/wordds-visual-qa/results.json", JSON.stringify(results, null, 2));
+  console.log(JSON.stringify(results, null, 2));
+  if (failures.length) process.exitCode = 1;
+}
