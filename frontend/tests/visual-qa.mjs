@@ -120,6 +120,32 @@ try {
       await auditPage.locator(".story-row").first().waitFor({ state: "visible" });
     }
     results.relevantNewsAudit = { sampleSize: relevantSamples.length, zeroRelevantCount: relevantSamples.filter(x => x.relevantCount === 0).length, stories: relevantSamples };
+    // Exercise actual detail rendering for a non-empty API payload and an empty payload.
+    const positiveId = sampleIds[0];
+    await auditPage.route(/\\/stories\\/\\d+(?:\\?.*)?$/, async route => {
+      const response = await route.fetch();
+      const data = await response.json();
+      const id = Number(new URL(route.request().url()).pathname.split("/").pop());
+      const related = id === Number(positiveId) ? [
+        { id: 900001, headline: "Evidence row one", published_at: "2026-12-20 08:00:00", curiosity_reason: "Earlier condition; later response.", direction: "upstream" },
+        { id: 900001, headline: "Duplicate must be removed", published_at: "2026-12-20 08:00:00", curiosity_reason: "Duplicate." },
+        { id: id, headline: "Self must be removed", published_at: "2026-12-20 08:00:00" },
+        ...Array.from({length: 7}, (_, i) => ({ id: 900010 + i, headline: "Evidence row " + (i + 2), published_at: "2026-12-20 08:00:00", curiosity_reason: "Directional editorial relationship." }))
+      ] : [];
+      await route.fulfill({ response, json: { ...data, relevant_news: related } });
+    });
+    await auditPage.locator('.story-row[data-story="' + positiveId + '"]').click();
+    await auditPage.locator(".detail-summary").waitFor({ state: "visible" });
+    const positiveUi = await auditPage.evaluate(() => ({ heading: [...document.querySelectorAll(".section-title")].some(el => el.textContent.trim() === "Relevant news"), rows: [...document.querySelectorAll(".relevant-row")].map(el => el.dataset.story) }));
+    if (!positiveUi.heading || positiveUi.rows.length !== 6 || new Set(positiveUi.rows).size !== 6 || positiveUi.rows.includes(String(positiveId))) failures.push("Relevant news non-empty render/dedup/max-six test failed: " + JSON.stringify(positiveUi));
+    await auditPage.locator("[data-action=back]").click();
+    await auditPage.locator(".story-row").first().waitFor({ state: "visible" });
+    const emptyId = sampleIds[1];
+    await auditPage.locator('.story-row[data-story="' + emptyId + '"]').click();
+    await auditPage.locator(".detail-summary").waitFor({ state: "visible" });
+    const emptyUi = await auditPage.evaluate(() => ({ heading: [...document.querySelectorAll(".section-title")].some(el => el.textContent.trim() === "Relevant news"), rows: document.querySelectorAll(".relevant-row").length }));
+    if (emptyUi.heading || emptyUi.rows !== 0) failures.push("Relevant news empty-state hide test failed: " + JSON.stringify(emptyUi));
+    results.relevantNewsFrontendContract = { nonEmpty: positiveUi, empty: emptyUi, passed: !!positiveUi.heading && positiveUi.rows.length === 6 && new Set(positiveUi.rows).size === 6 && !positiveUi.rows.includes(String(positiveId)) && !emptyUi.heading && emptyUi.rows === 0 };
     await auditContext.close();
   }
 
