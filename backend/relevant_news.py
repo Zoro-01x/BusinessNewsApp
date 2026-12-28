@@ -85,25 +85,47 @@ _KNOWN_ENTITY_ANCHORS = (
 )
 
 
+_COMMON_CAPITALIZED = {
+    "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
+    "foreign", "global", "local", "national", "international", "here", "there",
+    "what", "when", "where", "why", "how", "govt", "government", "market",
+    "markets", "bank", "banks", "stock", "stocks", "shares", "company", "companies",
+    "lenders", "borrowers", "business", "economy", "industry", "sector",
+}
+_ORG_SUFFIXES = {"bank", "banks", "group", "holdings", "industries", "motors", "limited", "ltd", "inc", "corp", "corporation", "board"}
+
+
 def _named_entities(story):
-    """Extract conservative proper-name phrases from headline and summary only."""
+    """Extract conservative anchors; sentence-case generic words are not entities."""
+    supplied = story.get("entities") if isinstance(story, dict) else None
+    if isinstance(supplied, (list, tuple, set)) and supplied:
+        return {re.sub(r"[^a-z0-9]+", " ", str(item).casefold()).strip() for item in supplied if str(item).strip()}
     text = " ".join((_text(story, "headline"), _text(story, "summary_60")))
     found = set()
+    # Acronyms and known named anchors are safe single-token anchors.
+    for acronym in re.findall(r"(?<![A-Za-z0-9])[A-Z][A-Z0-9&.-]{1,7}(?![A-Za-z0-9])", text):
+        normalized = re.sub(r"[^a-z0-9]+", " ", acronym.casefold()).strip()
+        if normalized and normalized not in _ENTITY_STOP and normalized not in _COMMON_CAPITALIZED:
+            found.add(normalized)
     for match in re.findall(
-        r"\b(?:[A-Z][A-Za-z0-9&.'’()-]*)(?:\s+[A-Z][A-Za-z0-9&.'’()-]*){0,3}\b",
+        r"\\b(?:[A-Z][A-Za-z0-9&.'’()-]*)(?:\\s+[A-Z][A-Za-z0-9&.'’()-]*){1,3}\\b",
         text,
     ):
         normalized = re.sub(r"[^a-z0-9]+", " ", match.casefold()).strip()
         words = normalized.split()
-        if not words or all(word in _ENTITY_STOP for word in words):
+        if len(words) < 2 or words[0] in _COMMON_CAPITALIZED:
             continue
-        for word in words:
-            if len(word) >= 3 and word not in _ENTITY_STOP:
-                found.add(word)
-        if len(words) > 1:
+        meaningful = [word for word in words if len(word) >= 3 and word not in _ENTITY_STOP and word not in _COMMON_CAPITALIZED]
+        # Retain recognizable company/institution names such as "Yes Bank" and
+        # multi-token people/company names, but reject generic adjective+noun pairs.
+        has_org_suffix = bool(words[-1] in _ORG_SUFFIXES)
+        if len(meaningful) >= 2 or (has_org_suffix and len(meaningful) >= 1):
             found.add(normalized)
     folded = text.casefold()
     for anchor in _KNOWN_ENTITY_ANCHORS:
+        if re.search(r"(?<![a-z0-9])" + re.escape(anchor) + r"(?![a-z0-9])", folded):
+            found.add(anchor)
+    for anchor in ("bank of india", "state bank of india", "reserve bank of india"):
         if re.search(r"(?<![a-z0-9])" + re.escape(anchor) + r"(?![a-z0-9])", folded):
             found.add(anchor)
     return found
