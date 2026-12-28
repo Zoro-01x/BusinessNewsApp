@@ -1,0 +1,49 @@
+{
+  "empty_content_with_reasoning": {
+    "id": "chatcmpl-reasoning-only-fixture",
+    "object": "chat.completion",
+    "model": "@cf/zai-org/glm-4.7-flash",
+    "choices": [
+      {
+        "index": 0,
+        "message": {
+          "role": "assistant",
+          "content": "",
+          "reasoning_content": "PRIVATE_REASONING_TEXT"
+        },
+        "finish_reason": "length"
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 17,
+      "completion_tokens": 800,
+      "total_tokens": 817,
+      "completion_tokens_details": {
+        "reasoning_tokens": 790
+      }
+    }
+  },
+  "normal_content": {
+    "id": "chatcmpl-normal-fixture",
+    "object": "chat.completion",
+    "model": "@cf/zai-org/glm-4.7-flash",
+    "choices": [
+      {
+        "index": 0,
+        "message": {
+          "role": "assistant",
+          "content": "Company leaders announced a regional manufacturing expansion after customer demand strengthened. The plan adds production capacity and is expected to support new orders from industrial buyers. Management said suppliers and local contractors will take part in the project. Workers in the affected facilities may see additional hiring as construction progresses. The company will publish detailed milestones after its board approves the final budget."
+        },
+        "finish_reason": "stop"
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 17,
+      "completion_tokens": 63,
+      "total_tokens": 80,
+      "completion_tokens_details": {
+        "reasoning_tokens": 0
+      }
+    }
+  }
+}
