@@ -101,6 +101,11 @@ try {
     const firstStory = await page.locator(".story-row").first().locator(".story-title").innerText();
     const searchTerm = firstStory.split(/\s+/).map((x) => x.replace(/[^\p{L}\p{N}]/gu, "")).find((x) => x.length >= 3);
     if (!searchTerm) throw new Error("Could not derive a whole-word search term from the first real story");
+    const visibleTabs = await page.locator(".category-tabs [role=tab]").allTextContents();
+    if (visibleTabs.length > 12 || visibleTabs[0] !== "For you") failures.push("Category tab count/order invalid at " + viewport.name);
+    results.categoryTabAudit = results.categoryTabAudit || [];
+    results.categoryTabAudit.push({ viewport: viewport.name, count: visibleTabs.length, labels: visibleTabs });
+
     results.viewports.push({ name: viewport.name, firstStory });
 
     // Feed screenshot.
