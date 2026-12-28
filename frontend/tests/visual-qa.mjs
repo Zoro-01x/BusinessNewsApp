@@ -122,7 +122,7 @@ try {
     results.relevantNewsAudit = { sampleSize: relevantSamples.length, zeroRelevantCount: relevantSamples.filter(x => x.relevantCount === 0).length, stories: relevantSamples };
     // Exercise actual detail rendering for a non-empty API payload and an empty payload.
     const positiveId = sampleIds[0];
-    await auditPage.route(/\\/stories\\/\\d+(?:\\?.*)?$/, async route => {
+    await auditPage.route("**/stories/*", async route => {
       const response = await route.fetch();
       const data = await response.json();
       const id = Number(new URL(route.request().url()).pathname.split("/").pop());
