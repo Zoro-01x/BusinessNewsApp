@@ -1689,6 +1689,24 @@ ok("search uses whole-word matching across headline, summary and source", () => 
   assert.deepEqual(searchWholeWordStories(rows,"microchip").map(s=>s.id),[2]);
   assert.deepEqual(searchWholeWordStories(rows,"journal").map(s=>s.id),[3]);
 });
+
+ok("whole-word search rejects prefixes and requires every query word across headline, summary and source", () => {
+  const rows = [
+    { id:10, headline:"Chip makers expand", summary_60:"Cloud capacity increases.", source_name:"Daily Ledger" },
+    { id:11, headline:"Microchip exports grow", summary_60:"Chip demand rises.", source_name:"Market Wire" },
+    { id:12, headline:"Cloud platform launches", summary_60:"A new chip design ships.", source_name:"Chip Journal" },
+    { id:13, headline:"Chip supply improves", summary_60:"Cloud demand remains high.", source_name:"Market Journal" },
+  ];
+  assert.equal(wholeWordMatch("Chip makers expand","chip"),true);
+  assert.equal(wholeWordMatch("Chip makers expand","chi"),false);
+  assert.equal(wholeWordMatch("Microchip exports grow","chip"),false);
+  assert.deepEqual(searchWholeWordStories(rows,"chip").map(s=>s.id),[10,11,12,13]);
+  assert.deepEqual(searchWholeWordStories(rows,"chip cloud").map(s=>s.id),[10,12,13]);
+  assert.deepEqual(searchWholeWordStories(rows,"cloud chip").map(s=>s.id),[10,12,13]);
+  assert.deepEqual(searchWholeWordStories(rows,"chip wire").map(s=>s.id),[11]);
+  assert.deepEqual(searchWholeWordStories(rows,"chip market").map(s=>s.id),[11,13]);
+  assert.deepEqual(searchWholeWordStories(rows,"chi cloud").map(s=>s.id),[]);
+});
 if (failed > 0) {
   console.error(`Frontend contract checks failed: ${failed}`);
   process.exitCode = 1;
