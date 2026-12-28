@@ -90,7 +90,7 @@ _COMMON_CAPITALIZED = {
     "foreign", "global", "local", "national", "international", "here", "there",
     "what", "when", "where", "why", "how", "govt", "government", "market",
     "markets", "bank", "banks", "stock", "stocks", "shares", "company", "companies",
-    "lenders", "borrowers", "business", "economy", "industry", "sector",
+    "lenders", "borrowers", "business", "economy", "industry", "sector", "tv",
 }
 _ORG_SUFFIXES = {"bank", "banks", "group", "holdings", "industries", "motors", "limited", "ltd", "inc", "corp", "corporation", "board"}
 
