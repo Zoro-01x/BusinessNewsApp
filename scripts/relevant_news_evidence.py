@@ -17,7 +17,7 @@ from relevant_news import build_relevant_news, relevant_link_rejection_reason, s
 API_BASE = "https://business-news-app.vercel.app/stories"
 PAGE_SIZE = 100
 FIXED_SAMPLE_IDS = [25041,25045,25050,25042,25051,25053,25009,24998,25002,25003,24992,24993,25013,24971,24973,24975,24963,24959,24915,24923,24924,24907,24879,24866,24842,24843,24795,24753,24742,24733,24738,24712,24688,24689,24692,24693,24698,24681,24652,24624,24621,24577,24520,24488,24462,24421,24371,24342,24310,24275]
-CANDIDATE_CAP = 150
+CANDIDATE_CAP = None  # Full 15-day corpus; no candidate cap for measurement
 RETENTION_DAYS = 15
 
 
@@ -86,7 +86,7 @@ def main():
     sample_ids = {str(row.get("id")) for row in sample}
     if len(sample) < 50:
         sample.extend(row for row in eligible_rows if str(row.get("id")) not in sample_ids and len(sample) < 50)
-    candidate_pool = [row for row in in_window if str(row.get("summary_60") or "").strip()][:CANDIDATE_CAP]
+    candidate_pool = [row for row in in_window if str(row.get("summary_60") or "").strip()]
     for candidate in candidate_pool:
         candidate["entities"] = sorted(_named_entities(candidate))
     results = []
@@ -243,7 +243,8 @@ def main():
         "window_days": RETENTION_DAYS, "cutoff_utc": cutoff.isoformat(), "oldest_fetched_story_date": oldest_date.isoformat() if oldest_date else None,
         "newest_fetched_story_date": newest_date.isoformat() if newest_date else None, "observed_span_days": observed_span_days, "full_15_day_corpus_verified": False,
         "fetched_corpus_is_full_15_day_window": False, "candidate_pool_size_before_cap": len([x for x in in_window if str(x.get("summary_60") or "").strip()]),
-        "candidate_pool_size_used": len(candidate_pool), "candidate_cap": CANDIDATE_CAP, "sample_size": count, "eligible_stories_in_fetched_window": len(eligible_rows),
+        "candidate_pool_size_used": len(candidate_pool), "candidate_cap": None, "sample_size": count,
+        "entity_extraction": {"zero_named_entities_count": sum(1 for row in sample if not _named_entities(row)), "zero_named_entities_percent": round(100 * sum(1 for row in sample if not _named_entities(row)) / count, 2) if count else 0, "zero_named_entity_story_ids": [row.get("id") for row in sample if not _named_entities(row)], "zero_named_entity_headlines": [row.get("headline") for row in sample if not _named_entities(row)]}, "eligible_stories_in_fetched_window": len(eligible_rows),
         "fixed_sample_ids_requested": FIXED_SAMPLE_IDS, "fixed_sample_ids_present": fixed_sample_present,
         "fixed_sample_ids_missing": fixed_sample_missing, "sample_story_ids_used": [row.get("id") for row in sample],
         "event_deduplication": {"headline_jaccard_threshold": 0.30, "minimum_shared_headline_tokens": 3,
@@ -253,7 +254,7 @@ def main():
             "deduped_links_before_display_limit": dedupe_stats["deduped_before_limit"]},
         "regression_checks": regression_checks,
         "example_search_pool_size": len(in_window),
-        "example_scope": "Examples are drawn first from the fixed 50, then supplemented from other eligible current stories in the full fetched 15-day corpus if needed; coverage and distribution remain strictly based on the fixed 50 and production-equivalent 150-candidate pool.",
+        "example_scope": "Examples are drawn first from the fixed 50, then supplemented from other eligible current stories in the full fetched 15-day corpus if needed; coverage and distribution remain strictly based on the fixed 50 and full eligible 15-day candidate pool (no cap).",
         "coverage_at_least_1": {"count": sum(x["link_count"] >= 1 for x in results), "percent": round(100 * sum(x["link_count"] >= 1 for x in results) / count, 2) if count else 0},
         "coverage_at_least_3": {"count": sum(x["link_count"] >= 3 for x in results), "percent": round(100 * sum(x["link_count"] >= 3 for x in results) / count, 2) if count else 0},
         "link_count_distribution": {key: link_distribution.get(key, 0) for key in ("0", "1", "2", "3+")}, "upstream_links": direction_counts["upstream"],
@@ -272,7 +273,7 @@ def main():
     if len(sample) < 50:
         report["limitations"].append(f"Only {len(sample)} eligible stories were present in the fetched 100-row 15-day window; the requested 50-story sample was not reached.")
     (output / "relevant-news-evidence.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
-    lines = ["# Relevant news production API evidence", "", f"Endpoint: {API_BASE}", f"Pages: {len(page_counts)} | rows: {len(raw)} | eligible in 15-day window: {len(eligible_rows)} | fixed sample: {len(sample)} | candidate pool used: {len(candidate_pool)} (cap {CANDIDATE_CAP})", f"Window cutoff UTC: {cutoff.isoformat()}", "", "| Metric | Result |", "|---|---:|", f"| Coverage ≥1 | {report['coverage_at_least_1']['count']}/{count} ({report['coverage_at_least_1']['percent']}%) |", f"| Coverage ≥3 | {report['coverage_at_least_3']['count']}/{count} ({report['coverage_at_least_3']['percent']}%) |", f"| Distribution 0 / 1 / 2 / 3+ | {link_distribution.get('0',0)} / {link_distribution.get('1',0)} / {link_distribution.get('2',0)} / {link_distribution.get('3+',0)} |", f"| Links upstream / downstream / causal | {direction_counts['upstream']} / {direction_counts['downstream']} / {causal_count} |", f"| Mean / median / max scorer latency per story (ms) | {report['scorer_latency_ms_per_story']['mean']} / {report['scorer_latency_ms_per_story']['median']} / {report['scorer_latency_ms_per_story']['max']} |", "", "## Rejection reasons", "", "| Reason | Pair count |", "|---|---:|"]
+    lines = ["# Relevant news production API evidence", "", f"Endpoint: {API_BASE}", f"Pages: {len(page_counts)} | rows: {len(raw)} | eligible in 15-day window: {len(eligible_rows)} | fixed sample: {len(sample)} | candidate pool used: {len(candidate_pool)} (full 15-day pool; no cap)", f"Window cutoff UTC: {cutoff.isoformat()}", "", "| Metric | Result |", "|---|---:|", f"| Coverage ≥1 | {report['coverage_at_least_1']['count']}/{count} ({report['coverage_at_least_1']['percent']}%) |", f"| Coverage ≥3 | {report['coverage_at_least_3']['count']}/{count} ({report['coverage_at_least_3']['percent']}%) |", f"| Distribution 0 / 1 / 2 / 3+ | {link_distribution.get('0',0)} / {link_distribution.get('1',0)} / {link_distribution.get('2',0)} / {link_distribution.get('3+',0)} |", f"| Links upstream / downstream / causal | {direction_counts['upstream']} / {direction_counts['downstream']} / {causal_count} |", f"| Mean / median / max scorer latency per story (ms) | {report['scorer_latency_ms_per_story']['mean']} / {report['scorer_latency_ms_per_story']['median']} / {report['scorer_latency_ms_per_story']['max']} |", "", "## Rejection reasons", "", "| Reason | Pair count |", "|---|---:|"]
     lines += [f"| {k} | {v} |" for k,v in sorted(rejection_totals.items())] or ["| None | 0 |"]
     for heading, examples in (("5 upstream examples", upstream_examples), ("5 downstream examples", downstream_examples), ("5 zero-link stories", zero_examples)):
         lines += ["", "## " + heading, ""]
@@ -285,7 +286,7 @@ def main():
     if report["limitations"]:
         lines += ["", "## Limitations", ""] + ["- " + x for x in report["limitations"]]
     (output / "relevant-news-evidence.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print(json.dumps({k: report[k] for k in ("raw_response_count", "candidate_pool_size_used", "sample_size", "coverage_at_least_1", "coverage_at_least_3", "link_count_distribution", "upstream_links", "downstream_links", "causal_links", "scorer_latency_ms_per_story", "limitations")}, indent=2))
+    print(json.dumps({k: report[k] for k in ("raw_response_count", "candidate_pool_size_used", "sample_size", "entity_extraction", "coverage_at_least_1", "coverage_at_least_3", "link_count_distribution", "upstream_links", "downstream_links", "causal_links", "scorer_latency_ms_per_story", "limitations")}, indent=2))
     return 0
 
 
