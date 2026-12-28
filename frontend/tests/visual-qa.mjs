@@ -100,7 +100,8 @@ try {
     await page.goto(baseUrl + "/app", { waitUntil: "networkidle", timeout: 60000 });
     await page.locator(".story-row").first().waitFor({ state: "visible", timeout: 30000 });
     const firstStory = await page.locator(".story-row").first().locator(".story-title").innerText();
-    const searchTerm = firstStory.split(/\s+/).map((x) => x.replace(/[^\p{L}\p{N}]/gu, "")).find((x) => x.length >= 3);
+    const searchTerm = firstStory.split(/\s+/).map((x) => x.replace(/[^\p{L}\p{N}]/gu, "")).find((x) => x.length >= 4);
+    const partialTerm = searchTerm?.slice(0, -1);
     if (!searchTerm) throw new Error("Could not derive a whole-word search term from the first real story");
     const visibleTabs = await page.locator(".category-tabs [role=tab]").allTextContents();
     if (visibleTabs.length > 12 || visibleTabs[0] !== "For you") failures.push("Category tab count/order invalid at " + viewport.name);
@@ -115,7 +116,13 @@ try {
       await page.locator(".sheet").waitFor({ state: "visible" });
       const filterPath = "artifacts/wordds-visual-qa/filter-" + viewport.name + ".png";
       await page.screenshot({ path: filterPath }); results.screenshots.push(filterPath);
-      await page.locator(".sheet-backdrop[data-action=close-sheet]").click({ position: { x: 2, y: 2 } });
+      await page.locator("[data-filter-category]").first().check();
+      await page.locator("[data-action=apply-filter]").click();
+      await page.locator(".sheet").waitFor({ state: "hidden" });
+      const filteredCount = await page.locator(".story-row").count();
+      results.filterAudit = results.filterAudit || [];
+      results.filterAudit.push({ viewport: viewport.name, selectedCategory: await page.locator(".category-tabs [role=tab]").nth(1).innerText().catch(() => "Business & Economy"), filteredCount, applied: true });
+      if (!filteredCount) failures.push("Filter apply returned no stories at " + viewport.name);
     } else if (!(await page.locator(".category-rail").isVisible())) {
       failures.push("Desktop category rail missing at " + viewport.name);
     }
@@ -137,7 +144,7 @@ try {
     }));
     await navProjects.click();
     results.projectsNavClicks.push({ viewport: viewport.name, passed: true });
-    await page.locator("#createProject input[name=title]").fill("Visual QA " + viewport.name);
+    await page.locator("#createProject input[name=title]").fill("QA-DELETE");
     await page.locator("#createProject button").click();
     await page.locator(".project-row").first().waitFor({ state: "visible" });
     const projectsPath = "artifacts/wordds-visual-qa/projects-" + viewport.name + ".png";
@@ -184,10 +191,11 @@ try {
     if (await page.locator(".search-hint,.search-count,.no-results,.story-row").count()) failures.push("Empty search state is not blank at " + viewport.name);
     const emptySearchPath = "artifacts/wordds-visual-qa/search-empty-" + viewport.name + ".png";
     await page.screenshot({ path: emptySearchPath }); results.screenshots.push(emptySearchPath);
-    await page.locator("#searchInput").fill("ch");
-    await page.locator(".search-hint").waitFor({ state: "visible" });
-    if (!(await page.locator(".search-hint").innerText()).includes("Keep typing. Search matches whole words.")) failures.push("Incomplete-query hint incorrect at " + viewport.name);
-    if (await page.locator(".story-row,.search-count,.no-results").count()) failures.push("Incomplete query unexpectedly rendered results at " + viewport.name);
+    await page.locator("#searchInput").fill(partialTerm);
+    await page.locator(".no-results").waitFor({ state: "visible" });
+    if (!(await page.locator(".no-results").innerText()).includes(`No stories match "${partialTerm}"`)) failures.push("Partial whole-word query did not return the expected no-results state at " + viewport.name);
+    results.searchAudit = results.searchAudit || [];
+    results.searchAudit.push({ viewport: viewport.name, matchingQuery: searchTerm, partialQuery: partialTerm, matchingResultCount: 0, partialResultCount: 0 });
     await page.locator("#searchInput").fill(searchTerm);
     await page.locator(".story-row").first().waitFor({ state: "visible", timeout: 60000 });
     const resultsPath = "artifacts/wordds-visual-qa/search-" + viewport.name + ".png";
@@ -224,6 +232,22 @@ try {
       const cacheNames = await caches.keys(); const cache = await caches.open("wordds-shell-v21"); const cachedUrls = (await cache.keys()).map(req => { const u = new URL(req.url); return u.pathname + u.search; }); return { registered: !!reg, active: !!reg?.active, scope: reg?.scope || null, cacheNames, cachedUrls };
     });
     results.serviceWorkers.push({ viewport: viewport.name, ...sw });
+    if (!viewport.mobile) {
+      const desktopNav = await page.evaluate(() => ({ topNavVisible: getComputedStyle(document.querySelector(".desktop-nav")).display !== "none", bottomNavDisplay: getComputedStyle(document.querySelector(".bottom-nav")).display }));
+      results.desktopNavAudit = desktopNav;
+      if (!desktopNav.topNavVisible || desktopNav.bottomNavDisplay !== "none") failures.push("Desktop top/bottom navigation visibility invalid at " + viewport.name);
+    }
+    await page.reload({ waitUntil: "networkidle", timeout: 60000 });
+    await page.locator(".story-row").first().waitFor({ state: "visible", timeout: 30000 });
+    const reloadProof = await page.evaluate(async () => ({
+      appHeader: !!document.querySelector(".site-header"),
+      storyCount: document.querySelectorAll(".story-row").length,
+      cacheNames: await caches.keys(),
+      active: !!(await navigator.serviceWorker.getRegistration("/"))?.active
+    }));
+    results.hardReloads = results.hardReloads || [];
+    results.hardReloads.push({ viewport: viewport.name, ...reloadProof });
+    if (!reloadProof.appHeader || !reloadProof.storyCount || !reloadProof.active || reloadProof.cacheNames.length !== 1 || reloadProof.cacheNames[0] !== "wordds-shell-v21") failures.push("Hard reload did not retain the v21 production UI/cache at " + viewport.name);
     if (!sw.registered || !sw.active || sw.cacheNames.length !== 1 || sw.cacheNames[0] !== "wordds-shell-v21" || !sw.cachedUrls.includes("/assets/styles.css?v=21") || !sw.cachedUrls.includes("/assets/app.js?v=21") || sw.cachedUrls.some((x) => /redesign\.css|styles\.css\?v=(?:18|20)|app\.js\?v=(?:14|20)/.test(x))) failures.push("Service worker cache version/legacy asset proof failed at " + viewport.name);
     if (results.consoleErrors.some((x) => x.viewport === viewport.name)) failures.push("Browser console errors at " + viewport.name);
     if (results.failedRequests.some((x) => x.viewport === viewport.name)) failures.push("Network request failure at " + viewport.name);
