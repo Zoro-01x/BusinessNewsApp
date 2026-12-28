@@ -8,7 +8,7 @@ const root = resolve("frontend");
 const apiBase = process.env.WORDDS_API_BASE || "https://business-news-app.vercel.app";
 const port = Number(process.env.VISUAL_QA_PORT || 4173);
 const failures = [];
-const results = { apiBase, viewports: [], screenshots: [], detailMeasurements: [], serviceWorkers: [], consoleErrors: [], failedApiResponses: [], brokenImages: [], navDiagnostics: [], projectsNavClicks: [] };
+const results = { apiBase, viewports: [], screenshots: [], detailMeasurements: [], serviceWorkers: [], consoleErrors: [], failedApiResponses: [], brokenImages: [], failedRequests: [], imageHttpFailures: [], navDiagnostics: [], projectsNavClicks: [] };
 
 const mime = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
@@ -85,9 +85,15 @@ try {
     const page = await context.newPage();
     page.on("console", (msg) => { if (msg.type() === "error") results.consoleErrors.push({ viewport: viewport.name, message: msg.text() }); });
     page.on("pageerror", (error) => results.consoleErrors.push({ viewport: viewport.name, message: error.message }));
+    page.on("requestfailed", (request) => {
+      const failure = { viewport: viewport.name, url: request.url(), resourceType: request.resourceType(), error: request.failure()?.errorText || "request failed" };
+      results.failedRequests.push(failure);
+      if (request.resourceType() === "image") results.brokenImages.push(failure);
+    });
     page.on("response", (response) => {
       const path = new URL(response.url()).pathname;
-      if (/^\/(stories|categories|sources)/.test(path) && response.status() >= 400) results.failedApiResponses.push({ viewport: viewport.name, url: response.url(), status: response.status() });
+      if (/^\\/(stories|categories|sources)/.test(path) && response.status() >= 400) results.failedApiResponses.push({ viewport: viewport.name, url: response.url(), status: response.status() });
+      if (response.request().resourceType() === "image" && response.status() >= 400) results.imageHttpFailures.push({ viewport: viewport.name, url: response.url(), status: response.status() });
     });
 
     await page.goto("http://127.0.0.1:" + port + "/app", { waitUntil: "networkidle", timeout: 60000 });
@@ -204,7 +210,7 @@ try {
     if (!sw.registered || !sw.active || !sw.cacheNames.some((x) => x === "wordds-shell-v21")) failures.push("Service worker v20 not active at " + viewport.name);
     if (results.consoleErrors.some((x) => x.viewport === viewport.name)) failures.push("Browser console errors at " + viewport.name);
     if (results.failedApiResponses.some((x) => x.viewport === viewport.name)) failures.push("API request failure at " + viewport.name);
-    if (results.brokenImages.some((x) => x.viewport === viewport.name)) failures.push("Broken visible image at " + viewport.name);
+    if (results.brokenImages.some((x) => x.viewport === viewport.name) || results.imageHttpFailures.some((x) => x.viewport === viewport.name)) failures.push("Image request failure at " + viewport.name);
     await context.close();
   }
 } catch (error) {
