@@ -160,6 +160,33 @@ def main():
                     "rationale": item.get("curiosity_reason") or item.get("link_evidence")})
             if len(store) >= 5:
                 continue
+    # If the fixed 50 do not contain five examples in one direction, add
+    # clearly labelled examples from other eligible current stories in the same
+    # fetched 15-day corpus. The fixed-50 coverage metrics remain unchanged.
+    sample_id_set = {str(row.get("id")) for row in sample}
+    if len(upstream_examples) < 5 or len(downstream_examples) < 5:
+        for current in eligible_rows:
+            if str(current.get("id")) in sample_id_set:
+                continue
+            full_links = build_relevant_news(current, in_window, limit=3)
+            for direction, items, store in (("upstream", full_links["upstream"], upstream_examples),
+                                            ("downstream", full_links["downstream"], downstream_examples)):
+                for item in items:
+                    if len(store) >= 5:
+                        continue
+                    candidate = next((x for x in in_window if str(x.get("id")) == str(item.get("id"))), {})
+                    pair_key = (str(current.get("id")), str(item.get("id")))
+                    if any((str(ex["sample_story_id"]), str(ex["candidate_story_id"])) == pair_key for ex in store):
+                        continue
+                    store.append({"direction": direction, "sample_story_id": current.get("id"),
+                        "sample_headline": current.get("headline"), "sample_date": current.get("published_at") or current.get("created_at"),
+                        "candidate_story_id": candidate.get("id"), "candidate_headline": candidate.get("headline"),
+                        "candidate_date": candidate.get("published_at") or candidate.get("created_at"),
+                        "shared_anchor": (item.get("evidence_terms") or [None])[0],
+                        "rationale": item.get("curiosity_reason") or item.get("link_evidence"),
+                        "sample_scope": "supplemental_full_window_not_in_fixed_50"})
+            if len(upstream_examples) >= 5 and len(downstream_examples) >= 5:
+                break
     count = len(sample)
     latencies = [row["latency_ms"] for row in results]
     fixed_sample_present = [story_id for story_id in FIXED_SAMPLE_IDS if str(story_id) in by_id]
@@ -220,7 +247,7 @@ def main():
             "deduped_links_before_display_limit": dedupe_stats["deduped_before_limit"]},
         "regression_checks": regression_checks,
         "example_search_pool_size": len(in_window),
-        "example_scope": "Five upstream/downstream examples are drawn from the full fetched 15-day corpus; coverage and distribution use the production-equivalent 150-candidate pool.",
+        "example_scope": "Examples are drawn first from the fixed 50, then supplemented from other eligible current stories in the full fetched 15-day corpus if needed; coverage and distribution remain strictly based on the fixed 50 and production-equivalent 150-candidate pool.",
         "coverage_at_least_1": {"count": sum(x["link_count"] >= 1 for x in results), "percent": round(100 * sum(x["link_count"] >= 1 for x in results) / count, 2) if count else 0},
         "coverage_at_least_3": {"count": sum(x["link_count"] >= 3 for x in results), "percent": round(100 * sum(x["link_count"] >= 3 for x in results) / count, 2) if count else 0},
         "link_count_distribution": {key: link_distribution.get(key, 0) for key in ("0", "1", "2", "3+")}, "upstream_links": direction_counts["upstream"],
