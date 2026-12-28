@@ -176,3 +176,52 @@ def test_yes_bank_same_event_wording_variants_cluster_at_30_percent_jaccard():
     links = build_relevant_news(current, [older, latest], limit=3)
     returned = links["upstream"] + links["downstream"]
     assert [item["id"] for item in returned] == [202]
+
+
+
+def test_rbi_policy_background_overlap_does_not_link_distinct_events():
+    current = story(
+        25002,
+        "RBI push to attract foreign funds may lower corporate borrowing costs",
+        "The RBI introduced a route for foreign portfolio investment in corporate debt.",
+        "2026-12-28 08:39:08",
+        rss_subcategory_slug="rbi-banking",
+    )
+    candidates = [
+        story(24688, "How RBI's regulations and policies reshaped the banking landscape in 2026",
+              "RBI policies changed the banking landscape.", "2026-12-27 17:02:07",
+              rss_subcategory_slug="rbi-banking"),
+        story(24693, "RBI draft rules: Should a founder's Will be subject to its approval?",
+              "RBI draft rules describe approval requirements.", "2026-12-27 16:37:47",
+              rss_subcategory_slug="rbi-banking"),
+    ]
+    assert all(score_relevant_link(current, candidate) is None for candidate in candidates)
+
+
+def test_dedupe_metadata_reports_removed_event_duplicates():
+    current = story(
+        300,
+        "SMFG confirms plans to raise stake in Yes Bank",
+        "SMFG is considering additional shares in Yes Bank.",
+        "2026-12-28 06:00:00",
+        rss_subcategory_slug="rbi-banking",
+    )
+    older = story(
+        301,
+        "Japan SMFG confirms plans to raise stake in Yes Bank",
+        "SMFG considers acquiring additional shares in Yes Bank.",
+        "2026-12-28 06:10:00",
+        rss_subcategory_slug="rbi-banking",
+    )
+    latest = story(
+        302,
+        "SMFG confirms plans to raise additional stake in Yes Bank",
+        "SMFG is considering additional shares in Yes Bank.",
+        "2026-12-28 06:20:00",
+        rss_subcategory_slug="rbi-banking",
+    )
+    links, meta = build_relevant_news(current, [older, latest], limit=3, include_meta=True)
+    assert [item["id"] for item in links["upstream"] + links["downstream"]] == [302]
+    assert meta["eligible_link_count_before_dedupe"] == 2
+    assert meta["event_duplicates_removed"] == 1
+    assert meta["deduped_link_count_before_limit"] == 1
