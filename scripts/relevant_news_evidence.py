@@ -51,7 +51,7 @@ def main():
     output.mkdir(parents=True, exist_ok=True)
     cutoff = datetime.now(timezone.utc) - timedelta(days=RETENTION_DAYS)
     date_from = (cutoff + timedelta(hours=5, minutes=30)).date().isoformat()
-    all_rows, page_counts, statuses = [], [], []
+    all_rows, page_counts, statuses, page_id_audit = [], [], [], []
     started_fetch = time.perf_counter()
     offset = 0
     while True:
@@ -64,6 +64,7 @@ def main():
         if not isinstance(page, list):
             raise RuntimeError(f"Production endpoint returned a non-array page at offset {offset}")
         page_counts.append({"offset": offset, "rows": len(page)})
+        page_id_audit.append({"offset": offset, "ids": [row.get("id") for row in page if row.get("id") is not None]})
         if not page:
             break
         all_rows.extend(page)
@@ -175,8 +176,11 @@ def main():
         if not passed: gate_failures.append(f"regression_failed:{check}")
     report = {
         "endpoint": API_BASE, "http_status": statuses[-1] if statuses else None, "pages_fetched": len(page_counts), "page_counts": page_counts, "http_statuses": statuses, "fetched_at": fetched_at, "fetch_latency_ms": round((time.perf_counter() - started_fetch) * 1000, 3),
+        "page_offsets": [item["offset"] for item in page_counts],
+        "page_id_audit": page_id_audit,
         "raw_page_row_count": sum(item["rows"] for item in page_counts),
         "unique_story_ids": len({str(row.get("id")) for row in all_rows if row.get("id") is not None}),
+        "duplicate_story_ids_across_pages": sorted({str(story_id) for page in page_id_audit for story_id in page["ids"] if sum(page["ids"].count(story_id) for page in page_id_audit) > 1}),
         "duplicate_story_rows_across_pages": sum(item["rows"] for item in page_counts) - len({str(row.get("id")) for row in all_rows if row.get("id") is not None}),
         "raw_response_count": len(raw), "raw_sample_ids_dates": [{"id": x.get("id"), "published_at": x.get("published_at"), "created_at": x.get("created_at")} for x in raw],
         "window_days": RETENTION_DAYS, "cutoff_utc": cutoff.isoformat(), "oldest_fetched_story_date": oldest_date.isoformat() if oldest_date else None,
