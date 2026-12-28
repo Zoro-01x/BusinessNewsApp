@@ -516,6 +516,7 @@ def prune_old_stories(conn, retention_days: int = 15, now: Optional[datetime] = 
         "article_summaries",
         "analyses",
         "story_dedup",
+        "story_evidence",
     ):
         if child_table in tables:
             conn.execute(f"DELETE FROM {child_table} WHERE story_id IN ({placeholders})", old_ids)
