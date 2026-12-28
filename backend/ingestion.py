@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from config import get_section
 from database import db_connection, get_connection
 from rss_taxonomy import TAXONOMY_VERSION, classify_rss
-from summarization import get_configured_summarizer, validate_summary_word_count
+from summarization import clean_summary_text, get_configured_summarizer, validate_summary_word_count
 
 _logger = logging.getLogger("businessnewsapp.ingestion")
 
@@ -788,6 +788,7 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, fee
                             )
                     except Exception:
                         summary_text = ""
+                    summary_text = clean_summary_text(summary_text, author)
                     metrics["summary_ms"] += int((time.perf_counter() - summary_started) * 1000)
                     # No headline-as-summary fallback: an empty summary_60
                     # keeps the story eligible for the poller's later

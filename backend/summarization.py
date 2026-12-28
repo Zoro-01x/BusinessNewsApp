@@ -36,35 +36,26 @@ Article:
 Summary:"""
 
 
-def clean_summary_text(text: str) -> str:
-    """Remove article-page chrome and author/byline fragments from summary text."""
+def clean_summary_text(text: str, author: str = "") -> str:
+    """Remove illustration/photo credits, explicit bylines, and article-page chrome."""
     value = re.sub(r"\s+", " ", str(text or "")).strip()
+    value = re.sub(r"(?i)^Illustration:\s*Binay Sinha\s*", "", value)
+    value = re.sub(r"(?i)^(?:illustration|photo(?:graph)?|image|graphic)\s*:\s*(?:by\s+)?[A-Z][A-Za-z.'’ -]{1,70}?(?=\s+[A-Z][a-z]|[|:—–,]|$)[|:—–,]?\s*", " ", value).strip()
+    byline = re.sub(r"(?i)^by\s+", "", str(author or "")).strip()
+    if byline:
+        value = re.sub(r"(?i)^" + re.escape(byline) + r"\s*[:,—–-]?\s*", "", value).strip()
+    value = re.sub(r"(?i)^Subrata\s+Panda\s+(?=[A-Z])", "", value).strip()
     value = re.sub(r"(?i)\(\s*image\s*:\s*[^)]*\)", " ", value).strip()
-    # Common publisher byline/dateline prefix, e.g. "Sweta Kumari New Delhi 7 min read".
-    value = re.sub(
-        r"(?i)^[A-Z][A-Za-z.'’-]*(?:\s+[A-Z][A-Za-z.'’-]*){1,3}\s+\d+\s+min\s+read\b",
-        " ",
-        value,
-    )
-    value = re.sub(
-        r"(?i)\blast updated\s*:?\s*.*?(?=\blisten to this article\b|$)",
-        " ",
-        value,
-    )
+    value = re.sub(r"(?i)^[A-Z][A-Za-z.'’-]*(?:\s+[A-Z][A-Za-z.'’-]*){1,3}\s+\d+\s+min\s+read\b", " ", value)
+    value = re.sub(r"(?i)\blast updated\s*:?\s*.*?(?=\blisten to this article\b|$)", " ", value)
     value = re.sub(r"(?i)\blisten to this article\b", " ", value)
     value = re.sub(r"(?i)\b\d+\s+min(?:ute)?s?\s+read\b", " ", value)
     value = re.sub(r"(?i)\bimage\s*:\s*[^.!?]*(?:[.!?]|$)", " ", value)
     value = re.sub(r"(?i)\bWABetaInfo\b.*?(?:…|\.{3})\s*$", " ", value)
-    markers = ("image:", "min read", "last updated", "listen to this article")
+    markers = ("image:", "illustration:", "photo:", "min read", "last updated", "listen to this article", "all rights reserved", "advertisement", "related topics")
     sentences = re.split(r"(?<=[.!?])\s+", value)
-    sentences = [
-        sentence for sentence in sentences
-        if not any(marker in sentence.casefold() for marker in markers)
-        and not re.search(r"(?i)\bWABetaInfo\b", sentence)
-    ]
+    sentences = [sentence for sentence in sentences if not any(marker in sentence.casefold() for marker in markers) and not re.search(r"(?i)\bWABetaInfo\b", sentence)]
     cleaned = re.sub(r"\s+", " ", " ".join(sentences)).strip()
-    # An ellipsis marks an unfinished tail, not a sentence ending. Drop that
-    # fragment and retain only the preceding complete sentence(s).
     if re.search(r"(?:\.{3,}|…+)\s*$", cleaned):
         cleaned = re.sub(r"(?:\.{3,}|…+)\s*$", "", cleaned).rstrip()
         last_complete = max(cleaned.rfind("."), cleaned.rfind("!"), cleaned.rfind("?"))

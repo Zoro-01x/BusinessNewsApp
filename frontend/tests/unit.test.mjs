@@ -1,5 +1,6 @@
 import "./final-design.test.mjs";
 import assert from "node:assert/strict";
+import { cleanSummaryText } from "../lib/summary-clean.mjs";
 import {
   fmtDateLocal,
   fmtIST,
@@ -1590,7 +1591,7 @@ ok("final Wordds shell exposes only Feed, Projects and Search navigation", () =>
 ok("styles.css is the sole light-only visual source and uses the approved palette", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
-  assert.match(html, /styles\.css\?v=21/);
+  assert.match(html, /styles\.css\?v=22/);
   assert.doesNotMatch(html, /redesign\.css/);
   for (const token of ["--white:#FFFFFF","--black:#000000","--ink:#374151","--muted:#6B7280","--surface:#F3F4F6","--border:#E5E7EB","--dot:#1E40AF"]) assert.ok(css.includes(token), token);
   assert.match(css, /font-family:Nunito/);
@@ -1643,11 +1644,11 @@ ok("whole-word search covers the full loaded corpus and source fields", () => {
 ok("service worker cache version matches the final app and stylesheet assets", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(sw, /wordds-shell-v21/);
-  assert.match(sw, /styles\.css\?v=21/);
-  assert.match(sw, /app\.js\?v=21/);
+  assert.match(sw, /wordds-shell-v22/);
+  assert.match(sw, /styles\.css\?v=22/);
+  assert.match(sw, /app\.js\?v=22/);
   assert.doesNotMatch(sw, /redesign\.css/);
-  assert.match(html, /app\.js\?v=21/);
+  assert.match(html, /app\.js\?v=22/);
   assert.match(html, /serviceWorker\.register\("\/sw\.js"\)/);
   assert.match(sw, /SHELL_ASSETS=\["\/app"/);
 });
@@ -1713,3 +1714,18 @@ if (failed > 0) {
 } else {
   console.log(`Frontend contract checks passed: ${passed}`);
 }
+
+
+/* ---------- audited RSS summary cleaning ---------- */
+ok("removes the audited illustration credit without removing the summary", () => {
+  assert.equal(cleanSummaryText("Illustration: Binay Sinha The company reported stronger quarterly revenue after demand improved.", ""), "The company reported stronger quarterly revenue after demand improved.");
+});
+ok("removes a matching RSS author prefix", () => {
+  assert.equal(cleanSummaryText("Subrata Panda Japan's SMFG confirmed plans under consideration to raise its stake in Yes Bank.", "Subrata Panda"), "Japan's SMFG confirmed plans under consideration to raise its stake in Yes Bank.");
+});
+ok("removes the audited author prefix when RSS author metadata is missing", () => {
+  assert.equal(cleanSummaryText("Subrata Panda Japan's SMFG confirmed plans under consideration to raise its stake in Yes Bank."), "Japan's SMFG confirmed plans under consideration to raise its stake in Yes Bank.");
+});
+ok("removes article chrome and boilerplate while preserving business facts", () => {
+  assert.equal(cleanSummaryText("The company raised revenue by 12%. Listen to this article. All rights reserved."), "The company raised revenue by 12%.");
+});
