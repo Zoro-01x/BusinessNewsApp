@@ -153,14 +153,38 @@ try {
     await page.screenshot({ path: copiedPath }); results.screenshots.push(copiedPath);
     await page.locator("[data-action=back]").click();
 
-    // Search for a complete word from a real headline.
+    // Search navigation from Projects: blank state must remain blank below the pill.
     const navSearch = viewport.mobile ? page.locator(".bottom-nav [data-action=search]") : page.locator(".desktop-nav [data-action=search]");
     await navSearch.click();
+    await page.locator("#searchInput").waitFor({ state: "visible" });
+    if (await page.locator(".search-hint,.search-count,.no-results,.story-row").count()) failures.push("Empty search state is not blank at " + viewport.name);
+    const emptySearchPath = "artifacts/wordds-visual-qa/search-empty-" + viewport.name + ".png";
+    await page.screenshot({ path: emptySearchPath }); results.screenshots.push(emptySearchPath);
     await page.locator("#searchInput").fill(searchTerm);
     await page.locator(".story-row").first().waitFor({ state: "visible", timeout: 60000 });
     const resultsPath = "artifacts/wordds-visual-qa/search-" + viewport.name + ".png";
-    await page.screenshot({ path: resultsPath });
-    results.screenshots.push(resultsPath);
+    await page.screenshot({ path: resultsPath }); results.screenshots.push(resultsPath);
+    await page.locator("#searchInput").fill("zzqworddsnotfound");
+    await page.locator(".no-results").waitFor({ state: "visible" });
+    const noResultsPath = "artifacts/wordds-visual-qa/search-no-results-" + viewport.name + ".png";
+    await page.screenshot({ path: noResultsPath }); results.screenshots.push(noResultsPath);
+    if (!(await page.locator(".no-results").innerText()).includes('No stories match "zzqworddsnotfound"')) failures.push("Search no-results copy incorrect at " + viewport.name);
+    await page.locator("[data-action=clear-search]").click();
+    if ((await page.locator("#searchInput").inputValue()) !== "") failures.push("Clear search did not reset query at " + viewport.name);
+    if (await page.locator(".search-hint,.search-count,.no-results,.story-row").count()) failures.push("Cleared search is not blank at " + viewport.name);
+    // Search navigation from Feed is also supported.
+    await page.locator(viewport.mobile ? ".bottom-nav [data-action=feed]" : ".desktop-nav [data-action=feed]").click();
+    await navSearch.click();
+    await page.locator("#searchInput").waitFor({ state: "visible" });
+    if (await page.locator(".search-hint,.search-count,.no-results,.story-row").count()) failures.push("Feed-to-search navigation did not show blank state at " + viewport.name);
+    // Settings has exactly the two requested rows and no removed system/theme entries.
+    await page.locator("[data-action=settings]").click();
+    await page.locator(".settings-row").first().waitFor({ state: "visible" });
+    if (await page.locator(".settings-row").count() !== 2) failures.push("Settings does not contain exactly two rows at " + viewport.name);
+    const settingsText = await page.locator(".simple-page").innerText();
+    if (!settingsText.includes("Report a problem") || !settingsText.includes("About Wordds") || /Financial Status|My notes|Theme|System/i.test(settingsText)) failures.push("Settings content mismatch at " + viewport.name);
+    const settingsPath = "artifacts/wordds-visual-qa/settings-" + viewport.name + ".png";
+    await page.screenshot({ path: settingsPath }); results.screenshots.push(settingsPath);
 
     // Check visible images and service-worker activation.
     const broken = await page.locator("img:not([hidden])").evaluateAll((imgs) => imgs.filter((img) => img.complete && img.naturalWidth === 0).map((img) => img.src));
@@ -170,7 +194,7 @@ try {
       return { registered: !!reg, active: !!reg?.active, scope: reg?.scope || null, cacheNames: await caches.keys() };
     });
     results.serviceWorkers.push({ viewport: viewport.name, ...sw });
-    if (!sw.registered || !sw.active || !sw.cacheNames.some((x) => x === "wordds-shell-v20")) failures.push("Service worker v20 not active at " + viewport.name);
+    if (!sw.registered || !sw.active || !sw.cacheNames.some((x) => x === "wordds-shell-v21")) failures.push("Service worker v20 not active at " + viewport.name);
     if (results.consoleErrors.some((x) => x.viewport === viewport.name)) failures.push("Browser console errors at " + viewport.name);
     if (results.failedApiResponses.some((x) => x.viewport === viewport.name)) failures.push("API request failure at " + viewport.name);
     if (results.brokenImages.some((x) => x.viewport === viewport.name)) failures.push("Broken visible image at " + viewport.name);

@@ -1653,6 +1653,7 @@ ok("service worker cache version matches the final app and stylesheet assets", (
 });
 
 
+import { searchStories as searchWholeWordStories, wholeWordMatch } from "../lib/search.mjs";
 import { migrateLegacy as migrateProjectsLegacy, readStore as readProjectsStore } from "../lib/projects-store.mjs";
 ok("projects migration preserves legacy keys, note-only stories, text and timestamps, and is idempotent", () => {
   const savedRaw = ["story-1", { storyId:"story-2", createdAt:"2026-12-01T00:00:00.000Z" }];
@@ -1675,6 +1676,19 @@ ok("projects migration preserves legacy keys, note-only stories, text and timest
   assert.deepEqual(second.counts.after,{projects:1,stories:3,notes:2});
 });
 
+ok("search uses whole-word matching across headline, summary and source", () => {
+  const rows = [
+    { id:1, headline:"Chip makers report growth", summary_60:"Demand expands.", source_name:"Daily Ledger" },
+    { id:2, headline:"Microchip exports increase", summary_60:"Chip fabrication improves.", source_name:"Market Wire" },
+    { id:3, headline:"Cloud platform launches", summary_60:"A new chip design ships.", source_name:"Chip Journal" },
+  ];
+  assert.equal(wholeWordMatch("Chip makers report growth","chip"),true);
+  assert.equal(wholeWordMatch("Microchip exports increase","chip"),false);
+  assert.equal(wholeWordMatch("Chip makers report growth","chi"),false);
+  assert.deepEqual(searchWholeWordStories(rows,"chip").map(s=>s.id),[1,3]);
+  assert.deepEqual(searchWholeWordStories(rows,"microchip").map(s=>s.id),[2]);
+  assert.deepEqual(searchWholeWordStories(rows,"journal").map(s=>s.id),[3]);
+});
 if (failed > 0) {
   console.error(`Frontend contract checks failed: ${failed}`);
   process.exitCode = 1;

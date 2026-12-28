@@ -56,3 +56,9 @@
 .note-composer{display:flex;gap:9px;position:sticky;bottom:10px;padding:10px 0;background:var(--white)}
 .note-composer input{flex:1;min-width:0}
 .note-composer button{min-width:48px;min-height:48px}
+
+/* Search and Settings: centered 720px content, empty search stays visually blank. */
+.simple-page{width:100%;max-width:720px;margin:0 auto}
+.simple-page .search-input{display:block;width:100%;height:48px;border-radius:999px}
+.simple-page .settings-row{width:100%;align-items:center;text-align:left;border:0;border-bottom:1px solid var(--border);background:transparent;color:var(--black);font-family:var(--font-body);font-weight:600}
+.simple-page .settings-row span{color:var(--muted);font-size:22px;font-weight:400}
