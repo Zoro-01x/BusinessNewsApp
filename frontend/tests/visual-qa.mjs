@@ -104,7 +104,7 @@ try {
     await page.locator(".story-row").first().waitFor({ state: "visible", timeout: 30000 });
     const firstStory = await page.locator(".story-row").first().locator(".story-title").innerText();
     const searchTerm = firstStory.split(/\s+/).map((x) => x.replace(/[^\p{L}\p{N}]/gu, "")).find((x) => x.length >= 4);
-    const partialTerm = searchTerm?.slice(0, -1);
+    const partialTerm = searchTerm?.slice(0, 2);
     if (!searchTerm) throw new Error("Could not derive a whole-word search term from the first real story");
     const visibleTabs = await page.locator(".category-tabs [role=tab]").allTextContents();
     if (visibleTabs.length > 12 || visibleTabs[0] !== "For you") failures.push("Category tab count/order invalid at " + viewport.name);
@@ -243,9 +243,10 @@ try {
     const emptySearchPath = "artifacts/wordds-visual-qa/search-empty-" + viewport.name + ".png";
     await page.screenshot({ path: emptySearchPath }); results.screenshots.push(emptySearchPath);
     await page.locator("#searchInput").fill(partialTerm);
-    await page.locator(".no-results").waitFor({ state: "visible" });
-    if (!(await page.locator(".no-results").innerText()).includes(`No stories match "${partialTerm}"`)) failures.push("Partial whole-word query did not return the expected no-results state at " + viewport.name);
+    await page.locator(".search-hint").waitFor({ state: "visible" });
+    if ((await page.locator(".search-hint").innerText()) !== "Keep typing. Search matches whole words.") failures.push("Incomplete search query hint incorrect at " + viewport.name);
     const partialResultCount = await page.locator(".story-row").count();
+    if (partialResultCount !== 0) failures.push("Incomplete two-character query unexpectedly returned story rows at " + viewport.name);
     await page.locator("#searchInput").fill(searchTerm);
     await page.locator(".story-row").first().waitFor({ state: "visible", timeout: 60000 });
     const matchingResultCount = await page.locator(".story-row").count();
