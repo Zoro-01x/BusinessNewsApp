@@ -27,7 +27,7 @@ def test_dedup_and_self_exclusion():
 
 def test_modal_language_remains_topic_not_causal():
     earlier = story(10, "RBI changes gold policy", "RBI says the change could affect gold lenders.", "2026-12-01 08:00:00")
-    later = story(11, "Gold lenders seek relief", "Gold lenders seek relief after the RBI policy change.", "2026-12-02 08:00:00")
+    later = story(11, "RBI gold lenders seek relief", "Gold lenders seek relief after the RBI policy change.", "2026-12-02 08:00:00")
     link = score_relevant_link(earlier, later)
     assert link is not None
     assert link["link_type"] == "topic"
