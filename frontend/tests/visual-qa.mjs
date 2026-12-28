@@ -157,6 +157,7 @@ try {
     const navSearch = viewport.mobile ? page.locator(".bottom-nav [data-action=search]") : page.locator(".desktop-nav [data-action=search]");
     await navSearch.click();
     await page.locator("#searchInput").waitFor({ state: "visible" });
+    await page.locator("#toast").waitFor({ state: "hidden", timeout: 5000 });
     if (await page.locator(".search-hint,.search-count,.no-results,.story-row").count()) failures.push("Empty search state is not blank at " + viewport.name);
     const emptySearchPath = "artifacts/wordds-visual-qa/search-empty-" + viewport.name + ".png";
     await page.screenshot({ path: emptySearchPath }); results.screenshots.push(emptySearchPath);
