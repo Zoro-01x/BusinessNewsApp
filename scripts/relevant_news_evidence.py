@@ -79,6 +79,8 @@ def main():
     (output / "relevant-news-production-response.json").write_bytes(raw_bytes)
     in_window = [row for row in raw if story_date(row) and story_date(row) >= cutoff]
     eligible_rows = [row for row in in_window if eligible(row, cutoff)]
+    for row in in_window:
+        row["entities"] = sorted(_named_entities(row))
     by_id = {str(row.get("id")): row for row in eligible_rows}
     sample = [by_id[str(story_id)] for story_id in FIXED_SAMPLE_IDS if str(story_id) in by_id]
     sample_ids = {str(row.get("id")) for row in sample}
@@ -142,7 +144,9 @@ def main():
     # measured against the production-equivalent 150-candidate pool above.
     upstream_examples, downstream_examples = [], []
     for current in sample:
-        full_links = build_relevant_news(current, in_window, limit=3)
+        current_entities = set(_named_entities(current))
+        example_candidates = [row for row in in_window if str(row.get("id")) != str(current.get("id")) and current_entities.intersection(row.get("entities", []))]
+        full_links = build_relevant_news(current, example_candidates, limit=3)
         for direction, items, store in (("upstream", full_links["upstream"], upstream_examples),
                                         ("downstream", full_links["downstream"], downstream_examples)):
             for item in items:
@@ -168,7 +172,9 @@ def main():
         for current in eligible_rows:
             if str(current.get("id")) in sample_id_set:
                 continue
-            full_links = build_relevant_news(current, in_window, limit=3)
+            current_entities = set(_named_entities(current))
+            example_candidates = [row for row in in_window if str(row.get("id")) != str(current.get("id")) and current_entities.intersection(row.get("entities", []))]
+            full_links = build_relevant_news(current, example_candidates, limit=3)
             for direction, items, store in (("upstream", full_links["upstream"], upstream_examples),
                                             ("downstream", full_links["downstream"], downstream_examples)):
                 for item in items:
