@@ -108,6 +108,17 @@ try {
 
     results.viewports.push({ name: viewport.name, firstStory });
 
+    // Mobile filter-sheet screenshot; desktop exposes the category rail in the feed shell.
+    if (viewport.mobile) {
+      await page.locator("[data-action=filter]").click();
+      await page.locator(".sheet").waitFor({ state: "visible" });
+      const filterPath = "artifacts/wordds-visual-qa/filter-" + viewport.name + ".png";
+      await page.screenshot({ path: filterPath }); results.screenshots.push(filterPath);
+      await page.locator(".sheet-backdrop[data-action=close-sheet]").click({ position: { x: 2, y: 2 } });
+    } else if (!(await page.locator(".category-rail").isVisible())) {
+      failures.push("Desktop category rail missing at " + viewport.name);
+    }
+
     // Feed screenshot.
     const feedPath = "artifacts/wordds-visual-qa/feed-" + viewport.name + ".png";
     await page.screenshot({ path: feedPath });
@@ -209,10 +220,10 @@ try {
     results.brokenImages.push(...broken.map((src) => ({ viewport: viewport.name, src })));
     const sw = await page.evaluate(async () => {
       const reg = await navigator.serviceWorker.getRegistration("/");
-      return { registered: !!reg, active: !!reg?.active, scope: reg?.scope || null, cacheNames: await caches.keys() };
+      const cacheNames = await caches.keys(); const cache = await caches.open("wordds-shell-v21"); const cachedUrls = (await cache.keys()).map(req => { const u = new URL(req.url); return u.pathname + u.search; }); return { registered: !!reg, active: !!reg?.active, scope: reg?.scope || null, cacheNames, cachedUrls };
     });
     results.serviceWorkers.push({ viewport: viewport.name, ...sw });
-    if (!sw.registered || !sw.active || !sw.cacheNames.some((x) => x === "wordds-shell-v21")) failures.push("Service worker v21 not active at " + viewport.name);
+    if (!sw.registered || !sw.active || sw.cacheNames.length !== 1 || sw.cacheNames[0] !== "wordds-shell-v21" || !sw.cachedUrls.includes("/assets/styles.css?v=21") || !sw.cachedUrls.includes("/assets/app.js?v=21") || sw.cachedUrls.some((x) => /redesign\\.css|styles\\.css\\?v=(?:18|20)|app\\.js\\?v=(?:14|20)/.test(x))) failures.push("Service worker cache version/legacy asset proof failed at " + viewport.name);
     if (results.consoleErrors.some((x) => x.viewport === viewport.name)) failures.push("Browser console errors at " + viewport.name);
     if (results.failedRequests.some((x) => x.viewport === viewport.name)) failures.push("Network request failure at " + viewport.name);
     if (results.failedApiResponses.some((x) => x.viewport === viewport.name)) failures.push("API request failure at " + viewport.name);
