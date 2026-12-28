@@ -108,7 +108,7 @@ def _named_entities(story):
         if normalized and normalized not in _ENTITY_STOP and normalized not in _COMMON_CAPITALIZED:
             found.add(normalized)
     for match in re.findall(
-        r"\\b(?:[A-Z][A-Za-z0-9&.'’()-]*)(?:\\s+[A-Z][A-Za-z0-9&.'’()-]*){1,3}\\b",
+        r"\b(?:[A-Z][A-Za-z0-9&.'’()-]*)(?:\s+[A-Z][A-Za-z0-9&.'’()-]*){1,3}\b",
         text,
     ):
         normalized = re.sub(r"[^a-z0-9]+", " ", match.casefold()).strip()
