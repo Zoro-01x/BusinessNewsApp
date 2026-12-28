@@ -177,6 +177,8 @@ try {
     await navSearch.click();
     await page.locator("#searchInput").waitFor({ state: "visible" });
     if (await page.locator(".search-hint,.search-count,.no-results,.story-row").count()) failures.push("Feed-to-search navigation did not show blank state at " + viewport.name);
+    // Settings is opened from Feed's header action, after returning from Search.
+    await page.locator(viewport.mobile ? ".bottom-nav [data-action=feed]" : ".desktop-nav [data-action=feed]").click();
     // Settings has exactly the two requested rows and no removed system/theme entries.
     await page.locator("[data-action=settings]").click();
     await page.locator(".settings-row").first().waitFor({ state: "visible" });
