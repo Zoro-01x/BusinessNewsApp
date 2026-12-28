@@ -19,7 +19,7 @@ import requests
 sys.path.insert(0, os.path.dirname(__file__))
 
 from config import get_section
-from database import db_connection, get_connection, has_story_pattern_columns
+from database import db_connection, get_connection, has_story_pattern_columns, save_story_evidence
 from editorial_quality import classify_business_feed
 from rss_taxonomy import TAXONOMY_VERSION, classify_rss
 from summarization import get_configured_summarizer, validate_summary_word_count
@@ -777,6 +777,18 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, fee
                     llm_classification = classification if feed_quality["eligible"] else {**classification, "category_slug": "uncategorized"}
                     image_url, image_source, image_fetched_at = resolve_story_image(entry, link, fetch_fallback=False)
 
+                    # Capture the full fetched source once for durable evidence review.
+                    evidence_text = ""
+                    evidence_reason = ""
+                    try:
+                        from llm_summarization import fetch_article_text
+                        evidence_text = fetch_article_text(link)
+                        if len(evidence_text) < 600:
+                            evidence_reason = "short_text" if evidence_text else "fetch_failed_or_paywalled"
+                    except Exception:
+                        evidence_reason = "fetch_failed"
+                    evidence_fetched_at = datetime.now(timezone.utc).isoformat()
+
                     summary_started = time.perf_counter()
                     summary_meta = None
                     try:
@@ -831,6 +843,16 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, fee
                         )
                     story_row = cursor.fetchone()
                     story_id = story_row[0] if story_row is not None else None
+                    if story_id is not None:
+                        evidence_record = save_story_evidence(
+                            conn, story_id, link, evidence_text, evidence_fetched_at,
+                            reason=evidence_reason, minimum_chars=600,
+                        )
+                        if evidence_record["evidence_status"] == "insufficient":
+                            _logger.warning(
+                                "[ingestion] evidence_insufficient story_id=%s reason=%s chars=%s",
+                                story_id, evidence_record["evidence_reason"], evidence_record["char_count"],
+                            )
                     if summary_text and summary_meta and story_id is not None:
                         from types import SimpleNamespace
                         from summarization import upsert_story_summary
