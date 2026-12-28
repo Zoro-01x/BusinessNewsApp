@@ -7,7 +7,7 @@ export function readStore(storage=localStorage){const raw=parse(storage.getItem(
 export function writeStore(store,storage=localStorage){storage.setItem(KEY,JSON.stringify({...store,version:VERSION}));}
 export function migrateLegacy(storage=localStorage){
  let s=readStore(storage);const before={projects:s.projects.length,stories:s.projectStories.length,notes:s.notes.length};
- if(s.migrationVersion>=1)return {store:s,migrated:false,counts:{before,after:{projects:s.projects.length,stories:s.projectStories.length,notes:s.notes.length}}};
+ if(s.migrationVersion>=1)return {store:s,migrated:false,counts:{before,after:{projects:s.projects.length,stories:s.projectStories.length,notes:s.notes.length},projects:s.projects.length,stories:s.projectStories.length,notes:s.notes.length}}};
  const savedRaw=parse(storage.getItem("bn.saved"),[]),notesRaw=parse(storage.getItem("bn.notes"),[]);
  const saved=Array.isArray(savedRaw)?savedRaw:(savedRaw&&typeof savedRaw==="object"?Object.keys(savedRaw).filter(k=>savedRaw[k]):[]);
  const legacyNotes=Array.isArray(notesRaw)?notesRaw:(notesRaw&&typeof notesRaw==="object"?Object.entries(notesRaw).flatMap(([storyId,value])=>(Array.isArray(value)?value:[value]).filter(Boolean).map(n=>typeof n==="string"?{storyId,text:n}:{storyId,...n})):[]);
@@ -20,7 +20,7 @@ export function migrateLegacy(storage=localStorage){
   for(const n of legacyNotes){const storyId=storyIdOf(n);s.notes.push({id:String(n.id||uid()),projectId:p.id,storyId:storyId||null,text:String(n.text??n.note??""),created:String(n.createdAt??n.created_at??n.created??new Date().toISOString())})}
  }
  s.migrationVersion=1;writeStore(s,storage);
- return {store:s,migrated:true,counts:{before,after:{projects:s.projects.length,stories:s.projectStories.length,notes:s.notes.length}}};
+ return {store:s,migrated:true,counts:{before,after:{projects:s.projects.length,stories:s.projectStories.length,notes:s.notes.length},projects:s.projects.length,stories:s.projectStories.length,notes:s.notes.length}}};
 }
 export function createProject(store,title){const name=String(title||"").trim();if(!name)throw new Error("Enter a project name.");const p={id:uid(),title:name,created:new Date().toISOString()};return {...store,projects:[...store.projects,p]}}
 export function addStory(store,projectId,storyId){const id=String(storyId);if(store.projectStories.some(x=>x.projectId===projectId&&String(x.storyId)===id))return store;return {...store,projectStories:[...store.projectStories,{projectId,storyId:id,added:new Date().toISOString()}]}}
