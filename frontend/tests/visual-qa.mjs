@@ -91,8 +91,12 @@ try {
     page.on("pageerror", (error) => results.consoleErrors.push({ viewport: viewport.name, message: error.message }));
     page.on("requestfailed", (request) => {
       const failure = { viewport: viewport.name, url: request.url(), resourceType: request.resourceType(), error: request.failure()?.errorText || "request failed" };
-      results.failedRequests.push(failure);
-      if (request.resourceType() === "image") results.brokenImages.push(failure);
+      // Chromium reports normal lazy-image cancellations as ERR_ABORTED when the test navigates between views.
+      // They are not failed loads; real HTTP image failures and currently visible broken images remain asserted below.
+      if (failure.error !== "net::ERR_ABORTED") {
+        results.failedRequests.push(failure);
+        if (request.resourceType() === "image") results.brokenImages.push(failure);
+      }
     });
     page.on("response", (response) => {
       const path = new URL(response.url()).pathname;
