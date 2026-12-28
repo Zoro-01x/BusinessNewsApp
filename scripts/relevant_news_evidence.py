@@ -12,7 +12,7 @@ from urllib.request import Request, urlopen
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 from editorial_quality import classify_business_feed  # noqa: E402
-from relevant_news import build_relevant_news, relevant_link_rejection_reason, score_relevant_link  # noqa: E402
+from relevant_news import build_relevant_news, relevant_link_rejection_reason, score_relevant_link, _named_entities  # noqa: E402
 
 API = "https://business-news-app.vercel.app/stories?limit=100"
 CANDIDATE_CAP = 150
@@ -64,6 +64,8 @@ def main():
     # The only corpus available to this read-only evidence job is the exact 100-row endpoint response.
     # Candidates mirror the API's 15-day retention, editorial guard, and 150-row cap.
     candidate_pool = [row for row in in_window if str(row.get("summary_60") or "").strip()][:CANDIDATE_CAP]
+    for candidate in candidate_pool:
+        candidate["entities"] = sorted(_named_entities(candidate))
     results = []
     rejection_totals = Counter()
     link_distribution = Counter()
