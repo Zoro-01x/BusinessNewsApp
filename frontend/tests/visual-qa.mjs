@@ -7,6 +7,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 const root = resolve("frontend");
 const apiBase = process.env.WORDDS_API_BASE || "https://business-news-app.vercel.app";
 const port = Number(process.env.VISUAL_QA_PORT || 4173);
+const baseUrl = process.env.BASE_URL || "http://127.0.0.1:" + port;
 const failures = [];
 const results = { apiBase, viewports: [], screenshots: [], detailMeasurements: [], serviceWorkers: [], consoleErrors: [], failedApiResponses: [], brokenImages: [], failedRequests: [], imageHttpFailures: [], navDiagnostics: [], projectsNavClicks: [] };
 
@@ -44,7 +45,7 @@ const server = createServer(async (req, res) => {
 });
 
 await mkdir("artifacts/wordds-visual-qa", { recursive: true });
-await new Promise((resolveListen) => server.listen(port, "127.0.0.1", resolveListen));
+if (!process.env.BASE_URL) await new Promise((resolveListen) => server.listen(port, "127.0.0.1", resolveListen));
 
 let browser;
 try {
@@ -66,7 +67,7 @@ try {
   for (const viewport of viewports) {
     const dc = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height }, deviceScaleFactor: 1 });
     const dp = await dc.newPage();
-    await dp.goto("http://127.0.0.1:" + port + "/app", { waitUntil: "networkidle", timeout: 60000 });
+    await dp.goto(baseUrl + "/app", { waitUntil: "networkidle", timeout: 60000 });
     await dp.locator(".story-row").first().waitFor({ state: "visible" });
     const target = await dp.locator(".story-row").evaluateAll(rows => rows.map(row => ({ id: row.dataset.story, chars: row.querySelector(".story-excerpt")?.innerText.length || 0 })).sort((a,b) => b.chars-a.chars)[0]);
     await dp.locator('.story-row[data-story="' + target.id + '"]').click();
@@ -96,7 +97,7 @@ try {
       if (response.request().resourceType() === "image" && response.status() >= 400) results.imageHttpFailures.push({ viewport: viewport.name, url: response.url(), status: response.status() });
     });
 
-    await page.goto("http://127.0.0.1:" + port + "/app", { waitUntil: "networkidle", timeout: 60000 });
+    await page.goto(baseUrl + "/app", { waitUntil: "networkidle", timeout: 60000 });
     await page.locator(".story-row").first().waitFor({ state: "visible", timeout: 30000 });
     const firstStory = await page.locator(".story-row").first().locator(".story-title").innerText();
     const searchTerm = firstStory.split(/\s+/).map((x) => x.replace(/[^\p{L}\p{N}]/gu, "")).find((x) => x.length >= 3);
@@ -234,7 +235,7 @@ try {
   failures.push(error.stack || String(error));
 } finally {
   if (browser) await browser.close();
-  await new Promise((resolveClose) => server.close(resolveClose));
+  if (!process.env.BASE_URL) await new Promise((resolveClose) => server.close(resolveClose));
   results.failures = failures;
   await writeFile("artifacts/wordds-visual-qa/results.json", JSON.stringify(results, null, 2));
   console.log(JSON.stringify(results, null, 2));
