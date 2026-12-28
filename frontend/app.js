@@ -19,7 +19,7 @@ function save(){writeStore(state.store)}
 function findStory(id){return state.stories.find(s=>String(s.id)===String(id))}
 async function ensureSearchCorpus(){if(state.searchLoaded)return;if(state.searchLoadPromise)return state.searchLoadPromise;state.searchLoading=true;state.searchLoadPromise=(async()=>{let offset=state.stories.length;const snapshot=state.snapshotMaxId??Math.max(0,...state.stories.map(s=>Number(s.id)||0));while(true){const data=await api("/stories?limit=500&offset="+offset+"&snapshot_max_id="+snapshot);const rows=Array.isArray(data)?data:(data.stories||[]);if(!rows.length)break;const known=new Set(state.stories.map(s=>String(s.id)));state.stories.push(...rows.filter(s=>!known.has(String(s.id))));offset+=rows.length;if(rows.length<500)break;}state.searchLoaded=true;})().finally(()=>{state.searchLoading=false;state.searchLoadPromise=null});return state.searchLoadPromise}
 
-async function loadStory(id){let s=findStory(id);if(s)return s;s=await api("/stories/"+encodeURIComponent(id));state.stories.push(s);return s}
+async function loadStory(id){const s=await api("/stories/"+encodeURIComponent(id));const index=state.stories.findIndex(row=>String(row.id)===String(id));if(index>=0)state.stories[index]={...state.stories[index],...s};else state.stories.push(s);return s}
 async function boot(){
  try{
   const migration=migrateLegacy();state.store=migration.store;state.migration=migration.counts;
