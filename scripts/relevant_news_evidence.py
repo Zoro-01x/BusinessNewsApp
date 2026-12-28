@@ -1,0 +1,153 @@
+#!/usr/bin/env python3
+"""Production-API relevance evidence gate; no database access or writes."""
+import argparse
+import json
+import sys
+import time
+from collections import Counter
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from urllib.request import Request, urlopen
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "backend"))
+from editorial_quality import classify_business_feed  # noqa: E402
+from relevant_news import build_relevant_news, relevant_link_rejection_reason, score_relevant_link  # noqa: E402
+
+API = "https://business-news-app.vercel.app/stories?limit=100"
+CANDIDATE_CAP = 150
+RETENTION_DAYS = 15
+
+
+def story_date(story):
+    value = story.get("published_at") or story.get("created_at") or ""
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
+def eligible(story, cutoff):
+    if not str(story.get("summary_60") or "").strip():
+        return False
+    dt = story_date(story)
+    if not dt or dt < cutoff:
+        return False
+    return classify_business_feed(story.get("headline"), story.get("summary_60"), story.get("source_url"), story.get("rss_category_slug"), story.get("rss_subcategory_slug"))["eligible"]
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--output-dir", default="artifacts/wordds-visual-qa")
+    args = parser.parse_args()
+    output = Path(args.output_dir)
+    output.mkdir(parents=True, exist_ok=True)
+    request = Request(API, headers={"Accept": "application/json", "Cache-Control": "no-cache", "User-Agent": "Wordds-Relevant-News-Evidence/1.0"})
+    started_fetch = time.perf_counter()
+    with urlopen(request, timeout=45) as response:
+        raw_bytes = response.read()
+        status = response.status
+        fetched_at = datetime.now(timezone.utc).isoformat()
+    raw = json.loads(raw_bytes)
+    if not isinstance(raw, list):
+        raise RuntimeError("Production endpoint did not return a story array")
+    (output / "relevant-news-production-response.json").write_bytes(raw_bytes)
+    cutoff = datetime.now(timezone.utc) - timedelta(days=RETENTION_DAYS)
+    in_window = [row for row in raw if story_date(row) and story_date(row) >= cutoff]
+    eligible_rows = [row for row in in_window if eligible(row, cutoff)]
+    sample = eligible_rows[:50]
+    # The only corpus available to this read-only evidence job is the exact 100-row endpoint response.
+    # Candidates mirror the API's 15-day retention, editorial guard, and 150-row cap.
+    candidate_pool = [row for row in in_window if str(row.get("summary_60") or "").strip()][:CANDIDATE_CAP]
+    results = []
+    rejection_totals = Counter()
+    link_distribution = Counter()
+    direction_counts = Counter()
+    causal_count = 0
+    upstream_examples, downstream_examples, zero_examples = [], [], []
+    for current in sample:
+        t0 = time.perf_counter()
+        links, meta = build_relevant_news(current, candidate_pool, limit=3, include_meta=True)
+        latency_ms = (time.perf_counter() - t0) * 1000
+        combined = links["upstream"] + links["downstream"]
+        # Count unique returned rows; build_relevant_news enforces self exclusion and per-direction cap.
+        unique = {str(item["id"]): item for item in combined}
+        combined = list(unique.values())
+        upstream = [item for item in combined if item.get("id") in {x.get("id") for x in links["upstream"]}]
+        downstream = [item for item in combined if item.get("id") in {x.get("id") for x in links["downstream"]}]
+        count = len(combined)
+        link_distribution["3+" if count >= 3 else str(count)] += 1
+        direction_counts["upstream"] += len(upstream)
+        direction_counts["downstream"] += len(downstream)
+        causal_count += sum(1 for item in combined if item.get("link_type") == "causal")
+        rejection_totals.update(meta.get("rejected_by_reason", {}))
+        results.append({"story_id": current.get("id"), "headline": current.get("headline"), "published_at": current.get("published_at") or current.get("created_at"),
+                        "link_count": count, "upstream_count": len(upstream), "downstream_count": len(downstream), "causal_count": sum(1 for item in combined if item.get("link_type") == "causal"),
+                        "latency_ms": round(latency_ms, 3), "rejected_by_reason": meta.get("rejected_by_reason", {}), "links": combined})
+        for direction, items, store in (("upstream", upstream, upstream_examples), ("downstream", downstream, downstream_examples)):
+            for item in items:
+                if len(store) >= 5:
+                    continue
+                other = next((x for x in candidate_pool if str(x.get("id")) == str(item.get("id"))), {})
+                store.append({"direction": direction, "sample_story_id": current.get("id"), "sample_headline": current.get("headline"),
+                              "sample_date": current.get("published_at") or current.get("created_at"), "candidate_story_id": other.get("id"),
+                              "candidate_headline": other.get("headline"), "candidate_date": other.get("published_at") or other.get("created_at"),
+                              "shared_anchor": item.get("evidence_terms", [None])[0], "rationale": item.get("curiosity_reason") or item.get("link_evidence")})
+        if count == 0 and len(zero_examples) < 5:
+            reasons = Counter()
+            for candidate in candidate_pool:
+                if str(candidate.get("id")) == str(current.get("id")):
+                    continue
+                reason = relevant_link_rejection_reason(current, candidate)
+                if reason == "no_chronological_upstream_downstream_relationship_evidence" and score_relevant_link(current, candidate):
+                    continue
+                reasons[reason] += 1
+            zero_examples.append({"story_id": current.get("id"), "headline": current.get("headline"), "date": current.get("published_at") or current.get("created_at"),
+                                  "dominant_rejection_reason": reasons.most_common(1)[0][0] if reasons else "no_candidates_in_retention_window", "rejection_counts": dict(reasons)})
+    count = len(sample)
+    latencies = [row["latency_ms"] for row in results]
+    report = {
+        "endpoint": API, "http_status": status, "fetched_at": fetched_at, "fetch_latency_ms": round((time.perf_counter() - started_fetch) * 1000, 3),
+        "raw_response_count": len(raw), "raw_sample_ids_dates": [{"id": x.get("id"), "published_at": x.get("published_at"), "created_at": x.get("created_at")} for x in raw],
+        "window_days": RETENTION_DAYS, "cutoff_utc": cutoff.isoformat(), "oldest_fetched_story_date": min((story_date(x) for x in raw if story_date(x)), default=None).isoformat() if any(story_date(x) for x in raw) else None,
+        "newest_fetched_story_date": max((story_date(x) for x in raw if story_date(x)), default=None).isoformat() if any(story_date(x) for x in raw) else None,
+        "fetched_corpus_is_full_15_day_window": len(raw) < 100, "candidate_pool_size_before_cap": len([x for x in in_window if str(x.get("summary_60") or "").strip()]),
+        "candidate_pool_size_used": len(candidate_pool), "candidate_cap": CANDIDATE_CAP, "sample_size": count, "eligible_stories_in_fetched_window": len(eligible_rows),
+        "coverage_at_least_1": {"count": sum(x["link_count"] >= 1 for x in results), "percent": round(100 * sum(x["link_count"] >= 1 for x in results) / count, 2) if count else 0},
+        "coverage_at_least_3": {"count": sum(x["link_count"] >= 3 for x in results), "percent": round(100 * sum(x["link_count"] >= 3 for x in results) / count, 2) if count else 0},
+        "link_count_distribution": {key: link_distribution.get(key, 0) for key in ("0", "1", "2", "3+")}, "upstream_links": direction_counts["upstream"],
+        "downstream_links": direction_counts["downstream"], "causal_links": causal_count, "rejection_reasons": dict(rejection_totals),
+        "latency_ms_per_story": {"mean": round(sum(latencies) / len(latencies), 3) if latencies else None, "median": round(sorted(latencies)[len(latencies)//2], 3) if latencies else None, "max": round(max(latencies), 3) if latencies else None},
+        "upstream_examples": upstream_examples, "downstream_examples": downstream_examples, "zero_link_examples": zero_examples, "per_story": results,
+        "limitations": [] if len(raw) >= 100 else ["Endpoint returned fewer than 100 stories; candidate corpus may be incomplete."],
+    }
+    if len(raw) >= 100:
+        report["limitations"].append("Endpoint is limited to the first 100 feed stories; cannot prove it contains the full retained 15-day corpus. Candidate pool is this 100-row API slice, not the entire database window.")
+    if len(sample) < 50:
+        report["limitations"].append(f"Only {len(sample)} eligible stories were present in the fetched 100-row 15-day window; the requested 50-story sample was not reached.")
+    (output / "relevant-news-evidence.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+    lines = ["# Relevant news production API evidence", "", f"Endpoint: {API}", f"Fetched rows: {len(raw)} | eligible in 15-day window: {len(eligible_rows)} | fixed sample: {len(sample)} | candidate pool used: {len(candidate_pool)} (cap {CANDIDATE_CAP})", f"Window cutoff UTC: {cutoff.isoformat()}", "", "| Metric | Result |", "|---|---:|", f"| Coverage ≥1 | {report['coverage_at_least_1']['count']}/{count} ({report['coverage_at_least_1']['percent']}%) |", f"| Coverage ≥3 | {report['coverage_at_least_3']['count']}/{count} ({report['coverage_at_least_3']['percent']}%) |", f"| Distribution 0 / 1 / 2 / 3+ | {link_distribution.get('0',0)} / {link_distribution.get('1',0)} / {link_distribution.get('2',0)} / {link_distribution.get('3+',0)} |", f"| Links upstream / downstream / causal | {direction_counts['upstream']} / {direction_counts['downstream']} / {causal_count} |", f"| Mean / median / max latency per story (ms) | {report['latency_ms_per_story']['mean']} / {report['latency_ms_per_story']['median']} / {report['latency_ms_per_story']['max']} |", "", "## Rejection reasons", "", "| Reason | Pair count |", "|---|---:|"]
+    lines += [f"| {k} | {v} |" for k,v in sorted(rejection_totals.items())] or ["| None | 0 |"]
+    for heading, examples in (("5 upstream examples", upstream_examples), ("5 downstream examples", downstream_examples), ("5 zero-link stories", zero_examples)):
+        lines += ["", "## " + heading, ""]
+        for ex in examples:
+            if "direction" in ex:
+                lines.append(f"- **{ex['direction']}** — {ex['sample_headline']} ({ex['sample_date']}) ↔ {ex['candidate_headline']} ({ex['candidate_date']}); anchor: {ex['shared_anchor']}; rationale: {ex['rationale']}")
+            else:
+                lines.append(f"- **{ex['headline']}** ({ex['date']}); dominant rejection: {ex['dominant_rejection_reason']}; pair reasons: {ex['rejection_counts']}")
+    if report["limitations"]:
+        lines += ["", "## Limitations", ""] + ["- " + x for x in report["limitations"]]
+    (output / "relevant-news-evidence.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print(json.dumps({k: report[k] for k in ("raw_response_count", "candidate_pool_size_used", "sample_size", "coverage_at_least_1", "coverage_at_least_3", "link_count_distribution", "upstream_links", "downstream_links", "causal_links", "latency_ms_per_story", "limitations")}, indent=2))
+    if count < 50 or len(upstream_examples) < 5 or len(downstream_examples) < 5 or len(zero_examples) < 5:
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
