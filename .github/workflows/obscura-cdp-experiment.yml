@@ -1,0 +1,77 @@
+name: Obscura CDP experiment
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [master]
+    paths:
+      - '.github/workflows/obscura-cdp-experiment.yml'
+      - 'frontend/tests/obscura-smoke.mjs'
+      - 'frontend/tests/visual-qa.mjs'
+permissions:
+  contents: read
+jobs:
+  obscura:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Playwright client
+        run: npm install --no-save --no-package-lock playwright
+      - name: Download Obscura rendering build and measure
+        shell: bash
+        run: |
+          set -euo pipefail
+          url=https://github.com/h4ckf0r0day/obscura/releases/download/v0.3.0/obscura-x86_64-linux.tar.gz
+          t0=$(date +%s%3N)
+          curl -fL --retry 2 "$url" -o /tmp/obscura.tar.gz
+          t1=$(date +%s%3N)
+          echo "DOWNLOAD_MS=$((t1-t0))" | tee -a "$GITHUB_STEP_SUMMARY"
+          stat -c 'ARCHIVE_BYTES=%s' /tmp/obscura.tar.gz | tee -a "$GITHUB_STEP_SUMMARY"
+          mkdir -p /tmp/obscura
+          t2=$(date +%s%3N)
+          tar -xzf /tmp/obscura.tar.gz -C /tmp/obscura
+          t3=$(date +%s%3N)
+          echo "EXTRACT_MS=$((t3-t2))" | tee -a "$GITHUB_STEP_SUMMARY"
+          du -sb /tmp/obscura | tee -a "$GITHUB_STEP_SUMMARY"
+          find /tmp/obscura -type f -name obscura -print -quit > /tmp/obscura-bin
+          test -s /tmp/obscura-bin
+          chmod +x "$(cat /tmp/obscura-bin)"
+      - name: Start Obscura and measure startup
+        shell: bash
+        run: |
+          set -euo pipefail
+          BIN="$(cat /tmp/obscura-bin)"
+          t0=$(date +%s%3N)
+          "$BIN" serve --port 9222 --allow-private-network >/tmp/obscura.log 2>&1 &
+          echo $! >/tmp/obscura.pid
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:9222/json/version >/tmp/obscura-version.json; then break; fi
+            sleep 1
+          done
+          t1=$(date +%s%3N)
+          cat /tmp/obscura-version.json
+          echo "SERVE_START_MS=$((t1-t0))" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Obscura smoke test (390x844 feed + filter real clicks)
+        run: node frontend/tests/obscura-smoke.mjs
+        env:
+          BROWSER_CDP_URL: ws://127.0.0.1:9222
+          WORDDS_API_BASE: https://business-news-app.vercel.app
+      - name: Full Wordds visual QA suite
+        if: success()
+        run: node frontend/tests/visual-qa.mjs
+        env:
+          BROWSER_CDP_URL: ws://127.0.0.1:9222
+          WORDDS_API_BASE: https://business-news-app.vercel.app
+      - name: Upload screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: obscura-visual-qa
+          path: |
+            artifacts/wordds-visual-qa
+            /tmp/obscura.log
+            /tmp/obscura-version.json
+          if-no-files-found: warn
