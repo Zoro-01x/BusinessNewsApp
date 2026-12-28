@@ -14,8 +14,11 @@ class StoryEvidenceTests(unittest.TestCase):
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA foreign_keys = ON")
         self.conn.execute("""CREATE TABLE stories (
-            id INTEGER PRIMARY KEY, headline TEXT NOT NULL, source_url TEXT UNIQUE NOT NULL
+            id INTEGER PRIMARY KEY, headline TEXT NOT NULL, source_url TEXT UNIQUE NOT NULL,
+            impact_tags TEXT DEFAULT '[]'
         )""")
+        self.conn.execute('CREATE TABLE industries (id INTEGER PRIMARY KEY, slug TEXT)')
+        self.conn.execute('CREATE TABLE story_industries (story_id INTEGER, industry_id INTEGER, UNIQUE(story_id, industry_id))')
         _apply_migrations(self.conn)
         self.conn.execute("INSERT INTO stories(id, headline, source_url) VALUES (1, 'Test', 'https://example.com/a')")
         self.conn.commit()
