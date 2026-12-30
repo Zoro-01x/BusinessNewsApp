@@ -5,18 +5,23 @@ on:
     branches: [master]
   push:
     branches: [master]
+  workflow_run:
+    workflows: ["Wordds Matchmaker backfill"]
+    branches: [master]
+    types: [completed]
 
 permissions:
   contents: read
 
 jobs:
   visual:
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
       WORDDS_API_BASE: https://business-news-app.vercel.app
-      BASE_URL: ${{ github.event_name == 'push' && 'https://business-news-app.vercel.app' || '' }}
-      EXPECT_BASE_URL: ${{ github.event_name == 'push' && 'https://business-news-app.vercel.app' || 'http://127.0.0.1:4173' }}
+      BASE_URL: ${{ github.event_name == 'pull_request' && '' || 'https://business-news-app.vercel.app' }}
+      EXPECT_BASE_URL: ${{ github.event_name == 'pull_request' && 'http://127.0.0.1:4173' || 'https://business-news-app.vercel.app' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -27,7 +32,7 @@ jobs:
           node-version: 20
 
       - name: Wait for production deployment to match this master commit
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' || github.event_name == 'workflow_run'
         shell: bash
         run: |
           set -euo pipefail
