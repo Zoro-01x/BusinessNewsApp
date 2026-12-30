@@ -336,6 +336,35 @@ class _OgImageParser(HTMLParser):
             self.image_url = attributes["content"].strip()
 
 
+
+def cap_image_width(url: str, max_width: int = 800) -> str:
+    """Cap `w`/`width` query params at `max_width` for newly ingested images.
+
+    RSS/OG images often ship multi-megabyte originals; the UI renders them
+    at <=220px. Rewriting the CDN width parameter at ingest time keeps the
+    stored URL useful for every consumer without touching other params.
+    URLs without a numeric width parameter are returned unchanged.
+    """
+    if not url:
+        return url
+    try:
+        parts = urlsplit(str(url))
+        pairs = parse_qsl(parts.query, keep_blank_values=True)
+    except Exception:
+        return url
+    changed = False
+    capped = []
+    for key, value in pairs:
+        if key in ("w", "width") and value.strip().isdigit() and int(value) > max_width:
+            capped.append((key, str(max_width)))
+            changed = True
+        else:
+            capped.append((key, value))
+    if not changed:
+        return url
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(capped), parts.fragment))
+
+
 def fetch_og_image(url: str) -> Optional[str]:
     """Fetch og:image from article HTML with one request and an 8 second timeout."""
     if not url:
@@ -354,7 +383,7 @@ def fetch_og_image(url: str) -> Optional[str]:
             return None
         absolute_url = urljoin(response.url or url, parser.image_url)
         if absolute_url.startswith(("http://", "https://")):
-            return absolute_url
+            return cap_image_width(absolute_url)
     except Exception:
         return None
     return None
@@ -393,7 +422,7 @@ def resolve_story_image(entry, article_url: str, fetch_fallback: bool = True) ->
     rss_image = extract_image_url(entry)
     if rss_image:
         resolved = urljoin(article_url, rss_image)
-        return resolved, "rss", _datetime_to_storage(datetime.now())
+        return cap_image_width(resolved), "rss", _datetime_to_storage(datetime.now())
 
     og_image = fetch_og_image(article_url) if fetch_fallback else None
     if og_image:

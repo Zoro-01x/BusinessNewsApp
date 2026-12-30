@@ -45,6 +45,27 @@ class CacheHeadersTests(unittest.TestCase):
         joined = " ".join((r.get("headline") or "") + " " + (r.get("summary_60") or "") for r in rows).lower()
         self.assertIn("squarespace", joined)
 
+    def test_security_headers_on_html_shell(self):
+        resp = self.client.get("/app")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.headers.get("x-content-type-options"), "nosniff")
+        self.assertEqual(resp.headers.get("x-frame-options"), "SAMEORIGIN")
+        self.assertIn("strict-origin-when-cross-origin", resp.headers.get("referrer-policy", ""))
+        self.assertIn("max-age=31536000", resp.headers.get("strict-transport-security", ""))
+        csp = resp.headers.get("content-security-policy", "")
+        self.assertIn("frame-ancestors 'self'", csp)
+        self.assertIn("default-src 'self'", csp)
+
+    def test_robots_txt_and_sitemap_xml(self):
+        robots = self.client.get("/robots.txt")
+        self.assertEqual(robots.status_code, 200)
+        self.assertIn("User-agent: *", robots.text)
+        self.assertIn("Sitemap:", robots.text)
+        sitemap = self.client.get("/sitemap.xml")
+        self.assertEqual(sitemap.status_code, 200)
+        self.assertIn("<urlset", sitemap.text)
+        self.assertIn("/app", sitemap.text)
+
     def test_financial_events_no_store(self):
         resp = self.client.get("/financial-events?limit=2")
         self.assertEqual(resp.status_code, 200)

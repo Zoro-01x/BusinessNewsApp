@@ -1,14 +1,39 @@
 // Re-trigger production build after correcting Pages path filter.
 // Wordds Pages production cutover trigger (no runtime behavior change).
 /* Wordds service worker — versioned shell with network-first story data. */
-const SHELL="wordds-shell-v23";
-const SHELL_ASSETS=["/app","/assets/styles.css?v=23","/assets/app.js?v=23","/assets/lib/projects-store.mjs","/assets/lib/search.mjs","/assets/lib/entity.mjs","/assets/lib/graph.mjs","/assets/lib/date.mjs","/assets/manifest.webmanifest","/assets/icon.svg"];
-self.addEventListener("install",event=>event.waitUntil(caches.open(SHELL).then(cache=>cache.addAll(SHELL_ASSETS)).then(()=>self.skipWaiting())));
-self.addEventListener("activate",event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==SHELL).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
-self.addEventListener("fetch",event=>{
- const req=event.request;if(req.method!=="GET")return;const url=new URL(req.url);
- if(url.origin===self.location.origin&&/^\/(stories|categories|industries|sources)/.test(url.pathname)){
-  event.respondWith(fetch(req).then(res=>{const copy=res.clone();caches.open(SHELL).then(c=>c.put(req,copy)).catch(()=>{});return res}).catch(()=>caches.match(req).then(hit=>hit||Response.error())));return;
- }
- if(url.origin===self.location.origin)event.respondWith(caches.match(req).then(hit=>hit||fetch(req).then(res=>{const copy=res.clone();caches.open(SHELL).then(c=>c.put(req,copy)).catch(()=>{});return res})));
+const SHELL="wordds-shell-v24";
+// Only assets the app actually imports are precached. The entity/graph/date
+// modules are unit-test-only and stay out of the shell (~36 KB saved).
+const SHELL_ASSETS=["/app", "/assets/styles.css?v=24", "/assets/app.js?v=24", "/assets/lib/projects-store.mjs", "/assets/lib/search.mjs", "/assets/lib/summary-clean.mjs", "/assets/lib/measurement.js", "/assets/lib/image-url.mjs", "/assets/manifest.webmanifest", "/assets/icon.svg"];
+self.addEventListener("install", event => event.waitUntil(
+  // Per-asset adds: one 404 must not kill the whole SW install.
+  caches.open(SHELL)
+    .then(cache => Promise.allSettled(SHELL_ASSETS.map(asset => cache.add(asset))))
+    .then(() => self.skipWaiting())
+));
+self.addEventListener("activate", event => event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== SHELL).map(k => caches.delete(k)))).then(() => self.clients.claim())));
+self.addEventListener("fetch", event => {
+  const req = event.request;
+  if (req.method !== "GET") return;
+  const url = new URL(req.url);
+  if (url.origin === self.location.origin && /^\/(stories|categories|industries|sources)/.test(url.pathname)) {
+    event.respondWith(fetch(req).then(res => { const copy = res.clone(); caches.open(SHELL).then(c => c.put(req, copy)).catch(() => {}); return res; }).catch(() => caches.match(req).then(hit => hit || Response.error())));
+    return;
+  }
+  if (url.origin === self.location.origin) {
+    event.respondWith(
+      caches.match(req).then(hit => hit || fetch(req).then(res => {
+        const copy = res.clone();
+        caches.open(SHELL).then(c => c.put(req, copy)).catch(() => {});
+        return res;
+      }).catch(async () => {
+        // Offline navigation: fall back to the cached app shell.
+        if (req.mode === "navigate") {
+          const shell = await caches.match("/app");
+          if (shell) return shell;
+        }
+        return Response.error();
+      }))
+    );
+  }
 });

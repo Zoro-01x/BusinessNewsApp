@@ -2,12 +2,73 @@ import { handleDirect } from "./_lib/direct-turso.js";
 import { stripSummaryJunk } from "./_lib/summary-clean.js";
 
 const DIRECT_PATH = path => path === "/stories" || path === "/categories" ||
-  path === "/sources" || /^\/stories\/\d+(?:\/connections)?$/.test(path);
+  path === "/sources" || path === "/industries" || /^\/stories\/\d+(?:\/connections)?$/.test(path);
+
+const CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com",
+  "img-src 'self' https: data:",
+  "connect-src 'self' https:",
+  "frame-ancestors 'self'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "object-src 'none'"
+].join("; ");
+
+const SECURITY_HEADERS = {
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "SAMEORIGIN",
+  "Strict-Transport-Security": "max-age=31536000; includeSubDomains"
+};
+
+function withSecurityHeaders(response, { csp = false } = {}) {
+  const headers = new Headers(response.headers);
+  for (const [name, value] of Object.entries(SECURITY_HEADERS)) headers.set(name, value);
+  if (csp) headers.set("Content-Security-Policy", CONTENT_SECURITY_POLICY);
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers
+  });
+}
+
+function jsonNotFound(detail = "Not found") {
+  return withSecurityHeaders(new Response(JSON.stringify({ detail }), {
+    status: 404,
+    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+  }));
+}
+
+function robotsResponse(origin) {
+  return withSecurityHeaders(new Response(
+    `User-agent: *\nAllow: /\n\nSitemap: ${origin}/sitemap.xml\n`,
+    { status: 200, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "public, max-age=86400" } }
+  ));
+}
+
+function sitemapResponse(origin) {
+  const body = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${origin}/app</loc></url>\n</urlset>\n`;
+  return withSecurityHeaders(new Response(body, {
+    status: 200,
+    headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "public, max-age=86400" }
+  }));
+}
+
+const STATIC_EXACT = new Set(["/", "/app", "/sw.js", "/robots.txt", "/sitemap.xml"]);
+const isStaticPath = path => STATIC_EXACT.has(path) || path.startsWith("/assets/");
 
 export async function onRequest(context) {
   const { request, env } = context;
   const url = new URL(request.url);
-  if (DIRECT_PATH(url.pathname)) {
+  const path = url.pathname;
+
+  if (path === "/robots.txt") return robotsResponse(url.origin);
+  if (path === "/sitemap.xml") return sitemapResponse(url.origin);
+
+  if (DIRECT_PATH(path)) {
     try {
       const response = await handleDirect(request, env);
       if (response.ok && (response.headers.get("Content-Type") || "").includes("application/json")) {
@@ -21,29 +82,39 @@ export async function onRequest(context) {
         const body = Array.isArray(payload) ? payload.map(clean) : clean(payload);
         const headers = new Headers(response.headers);
         headers.set("X-Direct-Turso-API", "summary-clean-v3");
-        return new Response(JSON.stringify(body), { status: response.status, statusText: response.statusText, headers });
+        return withSecurityHeaders(new Response(JSON.stringify(body), { status: response.status, statusText: response.statusText, headers }));
       }
-      return response;
+      return withSecurityHeaders(response);
     } catch (error) {
       // Never leak credentials or upstream response bodies in public errors.
       console.error("direct_turso_api_error", {
         path: url.pathname,
         message: String(error?.message || error).replace(/Bearer\s+\S+/ig, "Bearer [redacted]")
       });
-      return new Response(JSON.stringify({ detail: "Database request failed" }), {
+      return withSecurityHeaders(new Response(JSON.stringify({ detail: "Database request failed" }), {
         status: 502,
         headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
-      });
+      }));
     }
   }
   // The former Vercel reverse proxy is intentionally removed. Unported API
-  // routes return 404 rather than silently continuing to depend on Vercel.
-  if (url.pathname.startsWith("/stories") || [
-    "/categories", "/sources", "/industries", "/impact-dimensions",
+  // routes return a JSON 404 rather than silently continuing to depend on
+  // Vercel, and non-numeric story IDs get the same {detail} shape the
+  // single-story endpoint returns (clients call .json() on every API path).
+  if (path.startsWith("/stories") || [
+    "/categories", "/sources", "/impact-dimensions",
     "/financial-events", "/ops/status", "/health", "/stats", "/ingest"
-  ].includes(url.pathname) || url.pathname.startsWith("/api/") ||
-    url.pathname.startsWith("/moderation") || url.pathname.startsWith("/summarize")) {
-    return new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
+  ].includes(path) || path.startsWith("/api/") ||
+    path.startsWith("/moderation") || path.startsWith("/summarize")) {
+    if (/^\/stories\/[^/]+$/.test(path)) return jsonNotFound("Story not found");
+    return jsonNotFound("Not found");
   }
-  return context.next();
+  // Unknown non-API paths are a real 404: only the known static shell/asset
+  // paths fall through to Pages static serving, so broken links are visible
+  // instead of being masked by the SPA shell.
+  if (!isStaticPath(path)) return jsonNotFound("Not found");
+
+  const response = await context.next();
+  const contentType = response.headers.get("Content-Type") || "";
+  return withSecurityHeaders(response, { csp: contentType.includes("text/html") });
 }

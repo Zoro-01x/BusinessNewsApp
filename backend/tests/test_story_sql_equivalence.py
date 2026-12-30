@@ -193,6 +193,23 @@ class StorySqlEquivalenceTests(unittest.TestCase):
         self.assertTrue(oldest)
         self.assertNotEqual([row["id"] for row in newest], [row["id"] for row in oldest])
 
+    def test_pagination_pages_are_disjoint_full_and_carry_headers(self):
+        page0 = self.client.get("/stories?limit=10&offset=0")
+        page1 = self.client.get("/stories?limit=10&offset=10")
+        self.assertEqual(page0.status_code, 200)
+        self.assertEqual(page1.status_code, 200)
+        rows0, rows1 = page0.json(), page1.json()
+        self.assertEqual(len(rows0), 10)
+        self.assertEqual(len(rows1), 10)
+        ids0 = [row["id"] for row in rows0]
+        ids1 = [row["id"] for row in rows1]
+        self.assertEqual(len(set(ids0) & set(ids1)), 0, "pages must be disjoint")
+        self.assertGreater(int(page0.headers["x-total-count"]), 20)
+        self.assertEqual(page0.headers["x-feed-offset"], "0")
+        self.assertEqual(page1.headers["x-feed-offset"], "10")
+        self.assertEqual(page0.headers["x-feed-limit"], "10")
+        self.assertGreaterEqual(int(page1.headers["x-feed-processed-count"]), 20)
+
     def test_saved_id_filter_returns_only_requested_stories(self):
         first = self.client.get("/stories?limit=1").json()
         self.assertTrue(first)

@@ -48,3 +48,222 @@ test("summary cleaner removes skip-link and source entity prefixes",()=>{
   ]);
   assert.equal(stripSummaryJunk("| WIRED Skip to main content Comment Loader Save Story Save this story Comment Loader Save Story Save this story trying to be truly private online. Experts say device makers need stronger privacy controls."),"trying to be truly private online. Experts say device makers need stronger privacy controls.");
 });
+
+/* ---------- mocked-Turso pagination (chunked accumulation) ---------- */
+import { handleDirect } from "../functions/_lib/direct-turso.js";
+
+const SUMMARY_27 = "The company reported stronger quarterly revenue as market demand improved across regions with disciplined cost control and steady hiring plans for the coming year ahead today overall";
+function uniqueWord(i) {
+  let n = i + 1, s = "";
+  do { s = String.fromCharCode(97 + ((n - 1) % 26)) + s; n = Math.floor((n - 1) / 26); } while (n > 0);
+  return "Story" + s;
+}
+function makeMockRow(i, overrides = {}) {
+  const published = new Date(Date.UTC(2026, 11, 31, 12, 0, 0) - i * 60000).toISOString().slice(0, 19).replace("T", " ");
+  return {
+    id: i,
+    headline: `${uniqueWord(i)} reports revenue growth for company operations amid market demand today`,
+    summary_60: SUMMARY_27,
+    source_url: `https://example.com/story/${i}`,
+    source_name: "Reuters",
+    author: "",
+    published_at: published,
+    created_at: published,
+    category_id: null,
+    industry_id: null,
+    tags: "[]",
+    impact_tags: "[]",
+    image_url: `https://images.example.com/${i}.jpg?w=1600`,
+    is_breaking: 0,
+    moderation_status: "approved",
+    rss_category_slug: "business-economy",
+    rss_subcategory_slug: "stocks",
+    category_name: null,
+    category_slug: null,
+    industry_name: null,
+    industry_slug: null,
+    content: "x".repeat(5000),
+    ...overrides
+  };
+}
+
+let mockRows = [];
+let mockCalls = [];
+let mockScenario = { qWords: [], cats: null };
+const MOCK_COLS = ["id","headline","summary_60","source_url","source_name","author","published_at","category_id","industry_id","tags","impact_tags","image_url","is_breaking","moderation_status","created_at","rss_category_slug","rss_subcategory_slug","category_name","category_slug","industry_name","industry_slug"];
+
+function toCell(v) {
+  if (v === null || v === undefined) return { type: "null" };
+  if (Number.isInteger(v)) return { type: "integer", value: String(v) };
+  return { type: "text", value: String(v) };
+}
+function pipeline(cols, objects) {
+  return {
+    ok: true,
+    json: async () => ({
+      results: [{
+        type: "execute",
+        response: { result: { cols: cols.map(name => ({ name })), rows: objects.map(o => cols.map(c => toCell(o[c]))) } }
+      }]
+    })
+  };
+}
+function mockFiltered(args) {
+  let rows = mockRows.filter(r => r.moderation_status === "approved" && r.id <= args[0] && String(r.summary_60 || "").trim());
+  if (mockScenario.cats) rows = rows.filter(r => mockScenario.cats.includes(r.rss_category_slug));
+  if (mockScenario.qWords.length) {
+    rows = rows.filter(r => mockScenario.qWords.every(w =>
+      [r.headline, r.summary_60, r.source_name].some(f => String(f || "").toLowerCase().includes(w))));
+  }
+  return rows;
+}
+function byDateDesc(a, b) {
+  return String(b.published_at || b.created_at).localeCompare(String(a.published_at || a.created_at)) || b.id - a.id;
+}
+function mockOrdered(rows, sql) {
+  const out = [...rows];
+  if (sql.includes("WHEN rss_subcategory_slug='startups'")) {
+    const pr = r => r.rss_subcategory_slug === "startups" ? 2 : ({"business-economy":0,"markets-finance":1,"technology":2,"india-national":3,"world-international":4}[r.rss_category_slug] ?? 5);
+    out.sort((a, b) => pr(a) - pr(b) || byDateDesc(a, b));
+  } else if (mockScenario.qWords.length) {
+    const score = r => mockScenario.qWords.reduce((n, w) =>
+      n + (String(r.headline || "").toLowerCase().includes(w) ? 12 : 0)
+        + (String(r.summary_60 || "").toLowerCase().includes(w) ? 11 : 0)
+        + (String(r.source_name || "").toLowerCase().includes(w) ? 11 : 0), 0);
+    out.sort((a, b) => score(b) - score(a) || byDateDesc(a, b));
+  } else {
+    out.sort(byDateDesc);
+  }
+  return out;
+}
+async function mockTursoFetch(url, init) {
+  assert.ok(String(url).includes("/v2/pipeline"), url);
+  const stmt = JSON.parse(init.body).requests[0].stmt;
+  const sql = stmt.sql;
+  const args = (stmt.args || []).map(a => a.type === "null" ? null : a.type === "integer" ? Number(a.value) : a.value);
+  mockCalls.push({ sql, args });
+  if (sql.includes("COUNT(*) AS total_count")) {
+    return pipeline(["total_count"], [{ total_count: mockFiltered(args).length }]);
+  }
+  if (sql.includes("MAX(id)")) {
+    return pipeline(["max_id"], [{ max_id: mockRows.reduce((m, r) => Math.max(m, r.id), 0) }]);
+  }
+  if (sql.includes("GROUP BY slug") && sql.includes("rss_subcategory_slug")) {
+    const counts = {};
+    for (const r of mockRows) {
+      const slug = r.rss_subcategory_slug || "uncategorized";
+      counts[slug] = (counts[slug] || 0) + 1;
+    }
+    return pipeline(["slug", "story_count"], Object.entries(counts).map(([slug, story_count]) => ({ slug, story_count })));
+  }
+  if (sql.includes("FROM ranked")) {
+    const [lim, off] = args.slice(-2);
+    return pipeline(MOCK_COLS, mockOrdered(mockFiltered(args), sql).slice(off, off + lim));
+  }
+  if (sql.includes("WHERE s.id=?")) {
+    const row = mockRows.find(r => r.id === args[0]);
+    return pipeline([...MOCK_COLS, "impact_dim_slugs"], row ? [{ ...row, impact_dim_slugs: "" }] : []);
+  }
+  throw new Error("unmocked SQL: " + sql.slice(0, 120));
+}
+async function withMockTurso(fn) {
+  const original = globalThis.fetch;
+  globalThis.fetch = mockTursoFetch;
+  try { return await fn(); } finally { globalThis.fetch = original; }
+}
+const testEnv = { BUSINESSNEWS_DB: "turso", TURSO_URL: "https://db.example.com", TURSO_TOKEN: "test-token" };
+
+test("mocked Turso pagination: pages are disjoint and full, total=40", async () => {
+  mockRows = Array.from({ length: 40 }, (_, i) => {
+    const id = i + 1;
+    return id % 4 === 0 ? makeMockRow(id, { headline: `How to plan a holiday trip number ${id} with family guides` }) : makeMockRow(id);
+  });
+  mockScenario = { qWords: [], cats: null };
+  mockCalls = [];
+  await withMockTurso(async () => {
+    const page = async (offset) => {
+      const res = await handleDirect(new Request(`https://wordds.pages.dev/stories?limit=10&offset=${offset}&snapshot_max_id=40`), testEnv);
+      assert.equal(res.status, 200);
+      return { rows: await res.json(), headers: res.headers };
+    };
+    const p0 = await page(0), p1 = await page(10), p2 = await page(20);
+    for (const [p, off] of [[p0, 0], [p1, 10], [p2, 20]]) {
+      assert.equal(p.rows.length, 10, `offset ${off} full page`);
+      assert.equal(p.headers.get("X-Total-Count"), "40");
+      assert.equal(p.headers.get("X-Feed-Offset"), String(off));
+      assert.equal(p.headers.get("X-Feed-Limit"), "10");
+      assert.ok(Number(p.headers.get("X-Feed-Processed-Count")) >= 10);
+      assert.ok(p.rows.every(r => !("content" in r)), "list payloads are slim (no article body)");
+    }
+    const ids = [p0, p1, p2].flatMap(p => p.rows.map(r => r.id));
+    assert.equal(new Set(ids).size, 30, "pages disjoint, irrelevant rows consumed from processed prefix");
+  });
+});
+
+test("mocked Turso pagination: deep offset accumulates multiple SQL chunks", async () => {
+  mockRows = Array.from({ length: 600 }, (_, i) => {
+    const id = i + 1;
+    return id % 10 === 0 ? makeMockRow(id, { headline: `How to plan a holiday trip number ${id} with family guides` }) : makeMockRow(id);
+  });
+  mockScenario = { qWords: [], cats: null };
+  mockCalls = [];
+  await withMockTurso(async () => {
+    const res = await handleDirect(new Request("https://wordds.pages.dev/stories?limit=40&offset=500&snapshot_max_id=600"), testEnv);
+    assert.equal(res.status, 200);
+    const rows = await res.json();
+    assert.equal(rows.length, 40, "deep page is full after chunk accumulation");
+    assert.equal(res.headers.get("X-Total-Count"), "600");
+    assert.equal(res.headers.get("X-Feed-Processed-Count"), "540");
+    const chunkCalls = mockCalls.filter(c => c.sql.includes("LIMIT ? OFFSET ?"));
+    assert.ok(chunkCalls.length >= 2, `expected >=2 chunk queries, got ${chunkCalls.length}`);
+    assert.equal(chunkCalls[1].args.at(-1), 500, "second chunk continues at SQL offset 500");
+  });
+});
+
+test("mocked Turso q: LIKE substring filtering in SQL before LIMIT finds late matches", async () => {
+  mockRows = Array.from({ length: 40 }, (_, i) => {
+    const id = i + 1;
+    return (id >= 31 && id <= 38)
+      ? makeMockRow(id, { headline: `Modi addresses business leaders at summit session ${id} today` })
+      : makeMockRow(id);
+  });
+  mockScenario = { qWords: ["modi"], cats: null };
+  mockCalls = [];
+  await withMockTurso(async () => {
+    const res = await handleDirect(new Request("https://wordds.pages.dev/stories?q=Modi&limit=5&snapshot_max_id=40"), testEnv);
+    assert.equal(res.status, 200);
+    const rows = await res.json();
+    assert.equal(rows.length, 5, "q=Modi&limit=5 no longer returns []");
+    assert.ok(rows.every(r => String(r.headline).toLowerCase().includes("modi")));
+    assert.equal(res.headers.get("X-Total-Count"), "8");
+    assert.ok(mockCalls.some(c => c.sql.includes("lower(s.headline) LIKE")), "q is filtered in SQL");
+  });
+});
+
+test("mocked Turso /industries returns the Python {name, slug, story_count} shape", async () => {
+  mockRows = [
+    makeMockRow(1, { rss_subcategory_slug: "stocks" }),
+    makeMockRow(2, { rss_subcategory_slug: "stocks" }),
+    makeMockRow(3, { rss_subcategory_slug: "stocks" }),
+    makeMockRow(4, { rss_subcategory_slug: "ai" }),
+    makeMockRow(5, { rss_subcategory_slug: "ai" }),
+    makeMockRow(6, { rss_subcategory_slug: "" })
+  ];
+  mockScenario = { qWords: [], cats: null };
+  mockCalls = [];
+  await withMockTurso(async () => {
+    const res = await handleDirect(new Request("https://wordds.pages.dev/industries"), testEnv);
+    assert.equal(res.status, 200);
+    const rows = await res.json();
+    assert.deepEqual(rows.find(r => r.slug === "stocks"), { name: "Stocks", slug: "stocks", story_count: 3 });
+    assert.deepEqual(rows.find(r => r.slug === "ai"), { name: "AI", slug: "ai", story_count: 2 });
+    assert.deepEqual(rows.at(-1), { name: "Uncategorized", slug: "uncategorized", story_count: 1 });
+    assert.ok(rows.every(r => typeof r.name === "string" && typeof r.slug === "string" && typeof r.story_count === "number"));
+  });
+});
+
+test("list column list is explicit and excludes the article body", () => {
+  assert.ok(!__test.LIST_COLUMNS.split(",").includes("s.content"));
+  assert.ok(__test.LIST_COLUMNS.includes("s.summary_60"));
+  assert.equal(__test.escapeLike("50%_off"), "50\\%\\_off");
+});
