@@ -96,7 +96,7 @@ test("feed and story interaction remain non-blocking when sendBeacon fails", asy
     observe() {}
     disconnect() {}
   };
-  const client = await import("../../frontend/lib/measurement.js?collector-down-test");
+  const client = await import("../../../frontend/lib/measurement.js?collector-down-test");
   client.startFeedMeasurement();
   callback([{target: node, isIntersecting: true, intersectionRatio: 0.5}]);
   assert.doesNotThrow(() => client.flushFeedImpressions());
