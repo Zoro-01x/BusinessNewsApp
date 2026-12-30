@@ -60,3 +60,17 @@ SELECT i.story_id, i.visitors AS impression_visitors,
 FROM impressions i
 LEFT JOIN opens o USING (story_id)
 ORDER BY i.story_id;
+
+-- Production reporting verification status: supply IDs confirmed against the canonical
+-- Wordds feed in the confirmed_story_ids CTE. IDs absent from that list are explicitly
+-- labelled unverified. Keep them in raw storage, but never include them in story metrics.
+WITH confirmed_story_ids(story_id) AS (
+  VALUES (910000001), (910000002)
+)
+SELECT e.story_id,
+       CASE WHEN c.story_id IS NULL THEN 'unverified' ELSE 'confirmed' END AS verification_status,
+       COUNT(*) AS raw_event_count
+FROM events e
+LEFT JOIN confirmed_story_ids c ON c.story_id = e.story_id
+GROUP BY e.story_id, verification_status
+ORDER BY e.story_id;
