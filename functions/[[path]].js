@@ -20,7 +20,7 @@ export async function onRequest(context) {
         };
         const body = Array.isArray(payload) ? payload.map(clean) : clean(payload);
         const headers = new Headers(response.headers);
-        headers.set("X-Direct-Turso-API", "summary-clean-v2");
+        headers.set("X-Direct-Turso-API", "summary-clean-v3");
         return new Response(JSON.stringify(body), { status: response.status, statusText: response.statusText, headers });
       }
       return response;
