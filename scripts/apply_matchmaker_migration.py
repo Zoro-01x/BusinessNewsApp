@@ -10,9 +10,54 @@ from database import db_connection
 from matchmaker import ensure_matchmaker_schema
 
 
+ROOT_MIGRATIONS = ROOT / "migrations"
+
+
+def apply_sql_file(conn, path):
+    sql = Path(path).read_text(encoding="utf-8")
+    for statement in sql.split(";"):
+        statement = statement.strip()
+        if statement:
+            conn.execute(statement)
+
+
+def apply_source_health_migration(conn):
+    apply_sql_file(conn, ROOT_MIGRATIONS / "0006_source_health.sql")
+    disabled_urls = (
+        "https://www.business-standard.com/rss/latest.rss",
+        "https://feeds.reuters.com/reuters/businessNews",
+        "https://feeds.reuters.com/reuters/technologyNews",
+        "https://feeds.bbci.co.uk/news/entertainment_and_arts/rss.xml",
+        "https://variety.com/feed/",
+        "https://deadline.com/feed/",
+        "https://www.hollywoodreporter.com/tv/tv-news/feed/",
+        "https://feeds.bbci.co.uk/news/health/rss.xml",
+        "https://feeds.bbci.co.uk/sport/rss.xml?edition=uk",
+        "https://feeds.bbci.co.uk/news/science_and_environment/rss.xml",
+        "https://www.theguardian.com/lifeandstyle/rss",
+    )
+    placeholders = ",".join("?" for _ in disabled_urls)
+    remaining = conn.execute(
+        f"SELECT COUNT(*) FROM sources WHERE rss_url IN ({placeholders}) AND enabled <> 0",
+        disabled_urls,
+    ).fetchone()[0]
+    bloomberg = conn.execute(
+        "SELECT rss_url FROM sources WHERE name = 'Bloomberg' LIMIT 1"
+    ).fetchone()
+    if remaining:
+        raise RuntimeError("Source health migration left disabled sources enabled")
+    if not bloomberg or bloomberg[0] != "https://feeds.bloomberg.com/technology/news.rss":
+        raise RuntimeError("Bloomberg Technology RSS replacement was not applied")
+
+
+def apply_source_health_rollback(conn):
+    apply_sql_file(conn, ROOT_MIGRATIONS / "rollback_0006_source_health.sql")
+
+
 def main():
     with db_connection() as conn:
         ensure_matchmaker_schema(conn)
+        apply_source_health_migration(conn)
         tables = {
             row[0] for row in conn.execute(
                 "SELECT name FROM sqlite_master WHERE type = 'table' "
@@ -43,6 +88,12 @@ def main():
         "status": "verified",
         "tables": ["story_index_notes", "story_connections"],
         "existing_story_rows_changed": 0,
+    }, separators=(",", ":")))
+    print("SOURCE_HEALTH " + json.dumps({
+        "status": "verified",
+        "disabled_urls": 11,
+        "bloomberg_feed": "https://feeds.bloomberg.com/technology/news.rss",
+        "rollback": "migrations/rollback_0006_source_health.sql",
     }, separators=(",", ":")))
 
 
