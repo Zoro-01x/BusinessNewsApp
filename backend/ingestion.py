@@ -717,6 +717,7 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, fee
             if reference_data is None:
                 reference_data = load_reference_data(conn)
 
+            matchmaker_budget = metrics.setdefault("matchmaker_budget", {"neurons": 0.0})
             for entry in entries:
                 try:
                     title = (entry.get("title") or "").strip()
@@ -849,6 +850,20 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, fee
                             cursor.execute(
                                 "INSERT OR IGNORE INTO story_industries (story_id, industry_id) VALUES (?, ?)",
                                 (story_id, industry_id),
+                            )
+
+                    # Matchmaker runs only after the final headline, summary, and taxonomy exist.
+                    # It is isolated from ingestion success: a judgment failure never blocks reading.
+                    if story_id is not None and moderation_status == "approved":
+                        try:
+                            from matchmaker import process_story
+                            matchmaker_result = process_story(conn, story_id, budget=matchmaker_budget)
+                            metrics["matchmaker_neurons"] = round(float(matchmaker_budget.get("neurons", 0.0)), 3)
+                            metrics["matchmaker_links"] = int(metrics.get("matchmaker_links", 0)) + int(matchmaker_result.get("links", 0))
+                        except Exception as match_exc:
+                            _logger.warning(
+                                "[matchmaker] story=%s failed type=%s reason=%s",
+                                story_id, type(match_exc).__name__, _safe_entry_error(match_exc),
                             )
 
                     articles_processed += 1
