@@ -11,7 +11,7 @@ on:
       - "backend/turso_conn.py"
       - "migrations/**"
       - "scripts/*matchmaker*"
-      - "tests/test_matchmaker.py"
+      - "tests/test_matchmaker.py tests/test_turso_conn.py"
       - "tests/test_turso_conn.py"
       - ".github/workflows/matchmaker-tests.yml"
   push:
