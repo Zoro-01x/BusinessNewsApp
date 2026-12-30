@@ -865,7 +865,7 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, fee
                     # Matchmaker runs only after the story header and summary
                     # are stored. A failed call leaves the story pending and
                     # the pending index row is retried by the bounded backfill.
-                    if story_id is not None and summary_text:
+                    if story_id is not None:
                         match_started = time.perf_counter()
                         metrics["matchmaker_attempted"] += 1
                         try:
