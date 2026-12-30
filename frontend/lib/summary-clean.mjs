@@ -6,6 +6,13 @@ const BOILERPLATE = [
 export function cleanSummaryText(input, author = "") {
   let value = String(input || "").replace(/\s+/g, " ").trim();
   if (!value) return "";
+  let previous;
+  do {
+    previous = value;
+    value = value
+      .replace(/^(?:skip\s+(?:navigation|to\s+content)\b[\s|•·—–-]*)+/i, "")
+      .replace(/^(?:【entity-[^】]+】[\s|•·—–-]*)+/i, "");
+  } while (value !== previous);
   value = value.replace(/^Illustration:\s*Binay Sinha\s*/i, "");
   value = value.replace(/^(?:illustration|photo(?:graph)?|image|graphic)\s*:\s*(?:by\s+)?[\p{Lu}][\p{L}.'’ -]{1,70}?(?=\s+[A-Z][a-z]|[|:—–,]|$)[|:—–,]?\s*/u, "").trim();
   const byline = String(author || "").replace(/^by\s+/i, "").trim();
