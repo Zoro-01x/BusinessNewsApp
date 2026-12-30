@@ -47,11 +47,15 @@ impressions AS (
   GROUP BY story_id
 ),
 opens AS (
-  SELECT story_id, COUNT(DISTINCT visitor_id) AS visitors
-  FROM events
-  WHERE event_type = 'story_open'
-    AND story_id IN (SELECT story_id FROM confirmed_story_ids)
-  GROUP BY story_id
+  SELECT i.story_id, COUNT(DISTINCT i.visitor_id) AS visitors
+  FROM events i
+  JOIN events o
+    ON o.story_id = i.story_id
+   AND o.visitor_id = i.visitor_id
+   AND o.event_type = 'story_open'
+  WHERE i.event_type = 'impression'
+    AND i.story_id IN (SELECT story_id FROM confirmed_story_ids)
+  GROUP BY i.story_id
 )
 SELECT i.story_id, i.visitors AS impression_visitors,
        COALESCE(o.visitors, 0) AS opening_visitors,
