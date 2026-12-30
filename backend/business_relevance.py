@@ -1,9 +1,13 @@
 """Deterministic business-news relevance gate.
 
-The RSS taxonomy classifies topics; it is not a publication allowlist. This
-module applies the product's narrower business-news scope before persistence.
+The RSS taxonomy can classify topics from both headline and description, but
+description-only keyword matches must never turn an entertainment, lifestyle,
+sports, or general-politics headline into business news. Publication relevance
+is therefore re-evaluated from the headline itself.
 """
 import re
+
+from rss_taxonomy import classify_rss
 
 BUSINESS_CATEGORY_SLUGS = frozenset({
     "business-economy",
@@ -13,10 +17,7 @@ BUSINESS_CATEGORY_SLUGS = frozenset({
     "world-international",
 })
 
-# Headline-only exclusions are intentionally narrow and evidence-derived.
-# They prevent broad description keywords (for example "AI" or "market") from
-# promoting entertainment, personal lifestyle, travel reviews and consumer
-# how-to articles into the business feed.
+# Headline-only exclusions are evidence-derived and deliberately conservative.
 _NON_BUSINESS_HEADLINE_PATTERNS = (
     r"^\s*\d+\s+things\s+to\s+know\s+about\b",
     r"^\s*how\s+to\b",
@@ -36,25 +37,69 @@ _NON_BUSINESS_HEADLINE_PATTERNS = (
     r"\bstray animals\b",
 )
 
-_COMPILED_EXCLUSIONS = tuple(re.compile(pattern, re.IGNORECASE) for pattern in _NON_BUSINESS_HEADLINE_PATTERNS)
+_COMPILED_EXCLUSIONS = tuple(
+    re.compile(pattern, re.IGNORECASE)
+    for pattern in _NON_BUSINESS_HEADLINE_PATTERNS
+)
+
+# Uncategorized corporate stories may be admitted only when the headline
+# itself names a concrete business actor, activity, or financial outcome.
 _UNCATEGORIZED_BUSINESS_SIGNAL = re.compile(
     r"\b(?:ceo|cfo|company|companies|firm|firms|corporate|employee|employees|"
     r"client|clients|founder|co-founder|revenue|earnings|profit|sales|shareholders?|"
-    r"merger|acquisition|workforce|enterprise|retailer|retail)\b",
+    r"merger|acquisition|workforce|enterprise|retailer|retail|investor|investors|"
+    r"investment|funding|startup|startups|bankruptcy|bankruptcies|billionaire|"
+    r"donation|pledge|restaurant)\b",
+    re.IGNORECASE,
+)
+
+# General politics/geopolitics is not automatically business news. These
+# explicit headline signals indicate a commercial/economic consequence.
+_BUSINESS_IMPACT_SIGNAL = re.compile(
+    r"\b(?:business|company|companies|corporate|firm|firms|ceo|cfo|employee|"
+    r"employees|jobs|hiring|layoffs|revenue|earnings|profit|sales|shares|stocks?|"
+    r"market|markets|investor|investors|investment|funding|startup|startups|"
+    r"merger|acquisition|trade|tariff|tariffs|sanction|sanctions|export|exports|"
+    r"import|imports|oil|energy|gas|supply|shipping|manufacturing|factory|"
+    r"semiconductor|chip|chips|inflation|gdp|economy|economic|bank|banks|rbi|"
+    r"interest rate|currency|tax|taxes|budget|capital|credit|debt|bond|bonds|"
+    r"finance|financial|retail|retailer|real estate|property|billion|million)\b",
     re.IGNORECASE,
 )
 
 
 def business_relevance_reason(title, classification):
-    """Return a stable rejection reason, or None when the story is in scope."""
-    category = str((classification or {}).get("category_slug") or "").strip().casefold()
+    """Return a stable rejection reason, or None when the headline is in scope."""
     headline = str(title or "").strip()
-    if category == "uncategorized" and _UNCATEGORIZED_BUSINESS_SIGNAL.search(headline):
-        category = "business-economy"
-    if category not in BUSINESS_CATEGORY_SLUGS:
-        return "category_not_business_scope"
+    if not headline:
+        return "empty_headline"
+
     if any(pattern.search(headline) for pattern in _COMPILED_EXCLUSIONS):
         return "non_business_headline"
+
+    # Reclassify the headline without its description. This prevents incidental
+    # words such as "AI", "market", or "economic" in publisher copy from
+    # overriding what the article is actually about.
+    headline_classification = classify_rss(headline, "")
+    category = str(
+        headline_classification.get("category_slug") or ""
+    ).strip().casefold()
+
+    # Keep direct corporate stories even if the taxonomy has not yet learned
+    # their entity/category keyword.
+    if category == "uncategorized" and _UNCATEGORIZED_BUSINESS_SIGNAL.search(headline):
+        category = "business-economy"
+
+    if category not in BUSINESS_CATEGORY_SLUGS:
+        return "headline_not_business_scope"
+
+    # A country/person headline is not business-relevant merely because it
+    # classifies as World or India. Require an explicit commercial/economic
+    # consequence in the headline itself.
+    if category in {"world-international", "india-national"}:
+        if not _BUSINESS_IMPACT_SIGNAL.search(headline):
+            return "no_explicit_business_impact_in_headline"
+
     return None
 
 
