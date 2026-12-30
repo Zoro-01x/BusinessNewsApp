@@ -157,7 +157,8 @@ def _retry_pending_story_pipeline(summary_budget, run_deadline, limit: int = 3) 
     with db_connection() as conn:
         rows = conn.execute(
             """SELECT s.id, s.headline, s.summary_60, s.content, s.source_url,
-                      s.source_name, s.rss_category_slug, n.updated_at
+                      s.source_name, s.rss_category_slug, s.created_at AS story_created_at,
+                      n.created_at AS index_created_at, n.updated_at
                FROM stories s
                JOIN story_index_notes n ON n.story_id = s.id
                WHERE s.moderation_status = 'pending'
@@ -171,6 +172,7 @@ def _retry_pending_story_pipeline(summary_budget, run_deadline, limit: int = 3) 
     for row in rows:
         story_id = int(row["id"])
         headline = str(row["headline"] or "")
+        retry_count = int(str(row["updated_at"] or "") > str(row["index_created_at"] or ""))
         reason = business_relevance_reason(
             headline, {"category_slug": row["rss_category_slug"] or ""}
         )
@@ -229,8 +231,28 @@ def _retry_pending_story_pipeline(summary_budget, run_deadline, limit: int = 3) 
                     )
                     conn.commit()
                 metrics["pending_retry_summary_unavailable"] += 1
+                if retry_count >= 1:
+                    with db_connection() as conn:
+                        conn.execute(
+                            "UPDATE stories SET moderation_status = 'rejected' WHERE id = ? AND moderation_status = 'pending'",
+                            (story_id,),
+                        )
+                        conn.execute(
+                            "UPDATE story_index_notes SET updated_at = CURRENT_TIMESTAMP WHERE story_id = ?",
+                            (story_id,),
+                        )
+                        conn.commit()
+                else:
+                    with db_connection() as conn:
+                        conn.execute(
+                            "UPDATE story_index_notes SET updated_at = CURRENT_TIMESTAMP WHERE story_id = ?",
+                            (story_id,),
+                        )
+                        conn.commit()
                 print("PENDING_STORY_RETRY " + json.dumps({
-                    "story_id": story_id, "status": "summary_unavailable",
+                    "story_id": story_id,
+                    "status": "summary_unavailable_failed_twice_rejected" if retry_count >= 1 else "summary_unavailable",
+                    "retry_count": retry_count + 1,
                 }, sort_keys=True, separators=(",", ":")))
                 continue
 
