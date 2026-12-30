@@ -14,7 +14,7 @@ WHERE rss_url IN (
   'https://www.theguardian.com/lifeandstyle/rss'
 );
 
--- Correct the Bloomberg Technology RSS path; the replacement was live-checked (HTTP 200, 20 items).
+-- Correct the Bloomberg Technology RSS path and the replacement was live-checked (HTTP 200, 20 items).
 UPDATE sources
 SET rss_url = 'https://feeds.bloomberg.com/technology/news.rss'
 WHERE rss_url = 'https://feeds.bloomberg.com/bloomberg/technology';
