@@ -677,6 +677,10 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, fee
     metrics.setdefault("dedup_ms", 0)
     metrics.setdefault("summary_ms", 0)
     metrics.setdefault("db_ms", 0)
+    metrics.setdefault("matchmaker_ms", 0)
+    metrics.setdefault("matchmaker_attempted", 0)
+    metrics.setdefault("matchmaker_completed", 0)
+    metrics.setdefault("matchmaker_failed", 0)
     process_started = time.perf_counter()
 
     with db_connection() as conn:
@@ -713,7 +717,11 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, fee
             entries = _newest_entries(feed.entries, max_entries)
             beyond_cap = max(0, len(feed.entries) - len(entries))
             examined = len(entries)
-            moderation_status = "approved" if _auto_approve() else "pending"
+            # New stories stay pending until the Matchmaker has written their
+            # persistent index note. Auto-approved stories are released only
+            # after that step succeeds.
+            publish_after_matchmaker = _auto_approve()
+            moderation_status = "pending"
             if reference_data is None:
                 reference_data = load_reference_data(conn)
 
@@ -853,6 +861,33 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, fee
 
                     articles_processed += 1
                     conn.commit()
+
+                    # Matchmaker runs only after the story header and summary
+                    # are stored. A failed call leaves the story pending and
+                    # the pending index row is retried by the bounded backfill.
+                    if story_id is not None and summary_text:
+                        match_started = time.perf_counter()
+                        metrics["matchmaker_attempted"] += 1
+                        try:
+                            from matchmaker import match_story
+                            match_result = match_story(
+                                conn, story_id,
+                                publish_after_matchmaker=publish_after_matchmaker,
+                            )
+                            if match_result.get("status") in {"complete", "already_complete"}:
+                                metrics["matchmaker_completed"] += 1
+                            else:
+                                metrics["matchmaker_failed"] += 1
+                        except Exception as match_exc:
+                            metrics["matchmaker_failed"] += 1
+                            _logger.warning(
+                                "[ingestion] matchmaker deferred story_id=%s error_type=%s",
+                                story_id, type(match_exc).__name__,
+                            )
+                        finally:
+                            metrics["matchmaker_ms"] += int(
+                                (time.perf_counter() - match_started) * 1000
+                            )
 
                 except Exception as exc:
                     errors += 1
