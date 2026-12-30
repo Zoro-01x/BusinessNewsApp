@@ -93,7 +93,7 @@ jobs:
           const connections = await get("/stories/26246/connections");
           const initialPool = await get("/stories?limit=100&offset=0");
           const initialIds = new Set((initialPool.data || []).map(x=>String(x.id)));
-          const oldCandidate = rows.slice().reverse().find(x=>!initialIds.has(String(x.id)));
+          const oldCandidate = (stories.data || []).slice().reverse().find(x=>!initialIds.has(String(x.id)));
           const oldSaved = oldCandidate ? await get("/stories/" + encodeURIComponent(oldCandidate.id)) : {response:{status:0},data:null};
           const categoryAudit = await Promise.all((categories.data || []).map(async category => {
             const response = await get("/stories?category=" + encodeURIComponent(category.slug) + "&limit=500&offset=0");
