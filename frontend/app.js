@@ -1,8 +1,6 @@
 import {migrateLegacy,readStore,writeStore,createProject,addStory,addNote,projectStories,projectNotes} from "./lib/projects-store.mjs";
 import {searchStories} from "./lib/search.mjs";
 import {cleanSummaryText} from "./lib/summary-clean.mjs";
-import {candidateTerms,entityTermExclusions,matchStories} from "./lib/entity.mjs";
-import {buildGraph} from "./lib/graph.mjs";
 import {startFeedMeasurement,flushFeedImpressions,trackStoryOpen} from "./lib/measurement.js";
 
 const API=localStorage.getItem("bn.api")||(location.protocol==="http:"||location.protocol==="https:"?location.origin:"https://business-news-app.vercel.app");
@@ -37,18 +35,6 @@ function storyRow(s,opts={}){const hasImage=Boolean(s.image_url);return '<articl
 function filtered(){let rows=state.stories;if(state.activeCategory)rows=rows.filter(s=>(s.rss_category_slug||s.category_slug)===state.activeCategory);if(state.categoryTicks.size)rows=rows.filter(s=>state.categoryTicks.has(s.rss_category_slug||s.category_slug));if(state.source)rows=rows.filter(s=>s.source_name===state.source);if(state.range){const days=state.range==="today"?1:Number(state.range);rows=rows.filter(s=>{const d=dateValue(s.published_at||s.created_at);return d&&Date.now()-d.getTime()<=days*86400000})}return rows}
 function renderFeed(){const rows=filtered();const date=new Intl.DateTimeFormat("en-IN",{day:"numeric",month:"long",year:"numeric",timeZone:"Asia/Kolkata"}).format(new Date());const rail=feedCategories();app.innerHTML='<div class="feed-layout"><aside class="category-rail" aria-label="Categories"><button data-category="" aria-current="'+(!state.activeCategory&&!state.categoryTicks.size?'true':'false')+'">For you</button>'+rail.map(c=>'<label class="rail-option"><span>'+esc(c.name)+'</span><input type="checkbox" data-rail-category="'+esc(c.slug)+'" '+(state.categoryTicks.has(c.slug)?'checked':'')+'></label>').join("")+'</aside><section class="feed-column"><h1 class="feed-heading">Business news</h1><p class="subheading">'+date+'</p>'+tabs()+'<div id="feedRows">'+(rows.length?rows.map(s=>storyRow(s)).join(""):'<p class="state">No stories match the current filters.</p>')+'</div></section></div>';$("#feedHeaderActions").hidden=false;startFeedMeasurement()}
 function backHeader(){return '<div class="back-row"><button class="back-button" data-action="back" aria-label="Back">←</button><div class="back-logo">wordds<span>.</span></div></div>'}
-function related(s){
- const exclusions=entityTermExclusions({term:"",aliases:[]});const terms=[...candidateTerms(s,exclusions)].sort((a,b)=>b.length-a.length);
- for(const term of terms.slice(0,8)){
-  const matched=matchStories(state.stories,{type:"topic",term});
-  if(!matched.some(x=>String(x.story.id)===String(s.id)))continue;
-  const graph=buildGraph(matched,{entity:{term},corpus:state.stories,maxNodes:30});
-  const links=graph.storyLinks.filter(l=>String(l.source)===String(s.id)||String(l.target)===String(s.id)).sort((a,b)=>b.strength-a.strength);
-  const ids=links.map(l=>String(l.source)===String(s.id)?l.target:l.source);
-  const result=ids.map(findStory).filter(Boolean).slice(0,3);if(result.length)return result;
- }
- return [];
-}
 async function renderDetail(id){
  const s=await loadStory(id);state.storyId=String(id);state.returnView=state.returnView||"feed";
  let relatedStories=[];
