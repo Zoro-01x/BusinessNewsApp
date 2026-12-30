@@ -25,12 +25,13 @@ class MatchmakerTests(unittest.TestCase):
                 headline TEXT,
                 summary_60 TEXT,
                 published_at TEXT,
-                moderation_status TEXT
+                moderation_status TEXT,
+                rss_category_slug TEXT DEFAULT 'business-economy'
             )"""
         )
         ensure_matchmaker_schema(self.conn)
         self.conn.execute(
-            "INSERT INTO stories VALUES (1, ?, ?, ?, ?)",
+            "INSERT INTO stories (id, headline, summary_60, published_at, moderation_status) VALUES (1, ?, ?, ?, ?)",
             (
                 "Central bank raises benchmark rate",
                 "The central bank raised the benchmark rate by 25 basis points, increasing borrowing costs for small firms.",
@@ -53,7 +54,7 @@ class MatchmakerTests(unittest.TestCase):
             ),
         )
         self.conn.execute(
-            "INSERT INTO stories VALUES (2, ?, ?, ?, ?)",
+            "INSERT INTO stories (id, headline, summary_60, published_at, moderation_status) VALUES (2, ?, ?, ?, ?)",
             (
                 "Manufacturers delay equipment purchases",
                 "Small manufacturers report delayed equipment purchases as financing costs rise after lenders tighten credit.",
@@ -182,7 +183,9 @@ class MatchmakerTests(unittest.TestCase):
                 headline TEXT,
                 summary_60 TEXT,
                 published_at TEXT,
-                created_at TEXT
+                created_at TEXT,
+                moderation_status TEXT DEFAULT 'approved',
+                rss_category_slug TEXT DEFAULT 'business-economy'
             )"""
         )
         ensure_matchmaker_schema(conn)

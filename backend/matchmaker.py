@@ -14,6 +14,7 @@ from urllib.parse import quote
 
 import requests
 
+from business_relevance import is_business_relevant
 from config import get_section
 
 _logger = logging.getLogger("businessnewsapp.matchmaker")
@@ -279,11 +280,15 @@ def _validate_payload(payload, current_id, current_evidence, candidate_map, note
 def match_story(conn, story_id, publish_after_matchmaker=False, model_call=None):
     """Index one finished story and save only evidence-validated connections."""
     story = conn.execute(
-        "SELECT id, headline, summary_60, published_at FROM stories WHERE id = ?",
+        "SELECT id, headline, summary_60, published_at, rss_category_slug FROM stories WHERE id = ?",
         (int(story_id),),
     ).fetchone()
     if not story:
         return {"status": "missing_story", "connections": 0}
+    if not is_business_relevant(
+        story["headline"], {"category_slug": story["rss_category_slug"] or ""}
+    ):
+        return {"status": "irrelevant_story", "connections": 0}
     evidence = _story_evidence(story)
     existing = conn.execute(
         "SELECT status, publish_after_matchmaker FROM story_index_notes WHERE story_id = ?",
@@ -304,7 +309,7 @@ def match_story(conn, story_id, publish_after_matchmaker=False, model_call=None)
         return {"status": "summary_missing", "connections": 0}
 
     candidates = conn.execute(
-        """SELECT s.id, s.headline, s.summary_60, n.force_changed,
+        """SELECT s.id, s.headline, s.summary_60, s.rss_category_slug, n.force_changed,
                   n.directly_affected, n.unstated_affected,
                   n.founder_decision_touched, n.hedge_level, n.note_date
            FROM story_index_notes n
@@ -318,6 +323,10 @@ def match_story(conn, story_id, publish_after_matchmaker=False, model_call=None)
     for row in candidates:
         candidate_id = int(row["id"])
         candidate_evidence = _story_evidence(row)
+        if not is_business_relevant(
+            row["headline"], {"category_slug": row["rss_category_slug"] or ""}
+        ):
+            continue
         candidate_map[candidate_id] = {"evidence": candidate_evidence}
         candidate_payload.append({
             "story_id": candidate_id,
@@ -403,14 +412,21 @@ def backfill_matchmaker(limit=50, model_call=None):
     with db_connection() as conn:
         ensure_matchmaker_schema(conn)
         rows = conn.execute(
-            """SELECT s.id, s.headline FROM stories s
-               WHERE TRIM(COALESCE(s.summary_60, '')) <> ''
+            """SELECT s.id, s.headline, s.rss_category_slug FROM stories s
+               WHERE s.moderation_status = 'approved'
+                 AND TRIM(COALESCE(s.summary_60, '')) <> ''
                ORDER BY COALESCE(NULLIF(s.published_at, ''), s.created_at) DESC, s.id DESC
                LIMIT ?""",
-            (safe_limit,),
+            (min(500, safe_limit * 5),),
         ).fetchall()
-        story_ids = [int(row["id"]) for row in rows]
-    headlines = {int(row["id"]): str(row["headline"] or "") for row in rows}
+        eligible_rows = [
+        row for row in rows
+        if is_business_relevant(
+            row["headline"], {"category_slug": row["rss_category_slug"] or ""}
+        )
+    ][:safe_limit]
+    story_ids = [int(row["id"]) for row in eligible_rows]
+    headlines = {int(row["id"]): str(row["headline"] or "") for row in eligible_rows}
 
     completed = failed = connections = 0
     story_results = []

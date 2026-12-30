@@ -7,9 +7,11 @@ import json
 
 from config import get_section
 from database import db_connection
-from ingestion import _known_normalized_hashes, ensure_story_content, fetch_rss_feed, ingest_feed, load_reference_data  # compatibility import; no preload calls
+from ingestion import _known_normalized_hashes, clean_rss_article_text, ensure_story_content, fetch_rss_feed, ingest_feed, load_reference_data  # compatibility import; no preload calls
 from rss_taxonomy import TAXONOMY_VERSION, classify_rss
-from summarization import get_configured_summarizer, upsert_story_summary, validate_summary_word_count
+from business_relevance import business_relevance_reason
+from matchmaker import match_story
+from summarization import clean_summary_text, get_configured_summarizer, upsert_story_summary, validate_summary_word_count
 from llm_summarization import SummaryRunBudget
 
 _logger = logging.getLogger("businessnewsapp.poller")
@@ -140,6 +142,176 @@ def _upgrade_extractive_summaries(summary_budget, run_deadline, limit: int = 5) 
 
 
 
+def _retry_pending_story_pipeline(summary_budget, run_deadline, limit: int = 3) -> dict:
+    """Retry old pending business stories after their first summary/index attempt failed."""
+    metrics = {
+        "pending_retry_selected": 0,
+        "pending_retry_summarized": 0,
+        "pending_retry_completed": 0,
+        "pending_retry_failed": 0,
+        "pending_retry_rejected": 0,
+        "pending_retry_summary_unavailable": 0,
+    }
+    if limit <= 0 or time.perf_counter() >= run_deadline:
+        return metrics
+    with db_connection() as conn:
+        rows = conn.execute(
+            """SELECT s.id, s.headline, s.summary_60, s.content, s.source_url,
+                      s.source_name, s.rss_category_slug, s.created_at AS story_created_at,
+                      n.created_at AS index_created_at, n.updated_at
+               FROM stories s
+               JOIN story_index_notes n ON n.story_id = s.id
+               WHERE s.moderation_status = 'pending'
+                 AND n.status = 'pending'
+                 AND n.updated_at <= datetime('now', '-10 minutes')
+               ORDER BY n.updated_at ASC, s.id ASC
+               LIMIT ?""",
+            (min(5, max(0, int(limit))),),
+        ).fetchall()
+    metrics["pending_retry_selected"] = len(rows)
+    for row in rows:
+        story_id = int(row["id"])
+        headline = str(row["headline"] or "")
+        retry_count = int(str(row["updated_at"] or "") > str(row["index_created_at"] or ""))
+        reason = business_relevance_reason(
+            headline, {"category_slug": row["rss_category_slug"] or ""}
+        )
+        if reason:
+            with db_connection() as conn:
+                conn.execute(
+                    "UPDATE stories SET moderation_status = 'rejected' WHERE id = ? AND moderation_status = 'pending'",
+                    (story_id,),
+                )
+                conn.execute(
+                    "UPDATE story_index_notes SET updated_at = CURRENT_TIMESTAMP WHERE story_id = ?",
+                    (story_id,),
+                )
+                conn.commit()
+            metrics["pending_retry_rejected"] += 1
+            print("PENDING_STORY_RETRY " + json.dumps({
+                "story_id": story_id, "status": "rejected_non_business", "reason": reason,
+            }, sort_keys=True, separators=(",", ":")))
+            continue
+
+        summary = str(row["summary_60"] or "").strip()
+        if not summary:
+            content = str(row["content"] or "").strip()
+            if not content:
+                content = ensure_story_content(story_id)
+            content = clean_rss_article_text(content, headline)
+            if content:
+                summary, metadata = summary_budget.summarize(
+                    headline,
+                    content,
+                    str(row["source_name"] or ""),
+                    str(row["source_url"] or ""),
+                    hard_deadline=run_deadline,
+                    classification={"category_slug": row["rss_category_slug"] or ""},
+                )
+                summary = validate_summary_word_count(
+                    clean_summary_text(summary, headline=headline)
+                )
+                if summary:
+                    from types import SimpleNamespace
+                    with db_connection() as conn:
+                        upsert_story_summary(
+                            conn, story_id, summary,
+                            SimpleNamespace(
+                                model_name=metadata.get("model_name", "extractive-summarizer-v3"),
+                                model_version=metadata.get("model_version", "v3"),
+                            ),
+                        )
+                        conn.commit()
+                    metrics["pending_retry_summarized"] += 1
+            if not summary:
+                with db_connection() as conn:
+                    conn.execute(
+                        "UPDATE story_index_notes SET updated_at = CURRENT_TIMESTAMP WHERE story_id = ?",
+                        (story_id,),
+                    )
+                    conn.commit()
+                metrics["pending_retry_summary_unavailable"] += 1
+                if retry_count >= 1:
+                    with db_connection() as conn:
+                        conn.execute(
+                            "UPDATE stories SET moderation_status = 'rejected' WHERE id = ? AND moderation_status = 'pending'",
+                            (story_id,),
+                        )
+                        conn.execute(
+                            "UPDATE story_index_notes SET updated_at = CURRENT_TIMESTAMP WHERE story_id = ?",
+                            (story_id,),
+                        )
+                        conn.commit()
+                    metrics["pending_retry_rejected"] += 1
+                else:
+                    with db_connection() as conn:
+                        conn.execute(
+                            "UPDATE story_index_notes SET updated_at = CURRENT_TIMESTAMP WHERE story_id = ?",
+                            (story_id,),
+                        )
+                        conn.commit()
+                print("PENDING_STORY_RETRY " + json.dumps({
+                    "story_id": story_id,
+                    "status": "summary_unavailable_failed_twice_rejected" if retry_count >= 1 else "summary_unavailable",
+                    "retry_count": retry_count + 1,
+                }, sort_keys=True, separators=(",", ":")))
+                continue
+
+        if time.perf_counter() >= run_deadline:
+            metrics["pending_retry_failed"] += 1
+            break
+        try:
+            with db_connection() as conn:
+                result = match_story(conn, story_id)
+                conn.commit()
+                conn.execute(
+                    "UPDATE story_index_notes SET updated_at = CURRENT_TIMESTAMP WHERE story_id = ?",
+                    (story_id,),
+                )
+                conn.commit()
+            status = str(result.get("status") or "unknown")
+            if status in {"complete", "already_complete"}:
+                metrics["pending_retry_completed"] += 1
+            else:
+                metrics["pending_retry_failed"] += 1
+                if retry_count >= 1:
+                    with db_connection() as conn:
+                        conn.execute(
+                            "UPDATE stories SET moderation_status = 'rejected' WHERE id = ? AND moderation_status = 'pending'",
+                            (story_id,),
+                        )
+                        conn.commit()
+                    metrics["pending_retry_rejected"] += 1
+                    status = status + "_failed_twice_rejected"
+            print("PENDING_STORY_RETRY " + json.dumps({
+                "story_id": story_id, "status": status,
+                "retry_count": retry_count + 1,
+                "connections": int(result.get("connections", 0)),
+            }, sort_keys=True, separators=(",", ":")))
+        except Exception as exc:
+            with db_connection() as conn:
+                if retry_count >= 1:
+                    conn.execute(
+                        "UPDATE stories SET moderation_status = 'rejected' WHERE id = ? AND moderation_status = 'pending'",
+                        (story_id,),
+                    )
+                conn.execute(
+                    "UPDATE story_index_notes SET updated_at = CURRENT_TIMESTAMP WHERE story_id = ?",
+                    (story_id,),
+                )
+                conn.commit()
+            metrics["pending_retry_failed"] += 1
+            if retry_count >= 1:
+                metrics["pending_retry_rejected"] += 1
+            print("PENDING_STORY_RETRY " + json.dumps({
+                "story_id": story_id,
+                "status": "exception_failed_twice_rejected" if retry_count >= 1 else "exception",
+                "retry_count": retry_count + 1,
+                "error_type": type(exc).__name__,
+            }, sort_keys=True, separators=(",", ":")))
+    return metrics
+
+
 def poll_once(job_id=None, run_maintenance: bool = True, source_limit: int = 5, entry_limit: int = 10, soft_budget_seconds: int = 210, phase_timings=None, process_started_at=None) -> dict:
     """Process oldest-due enabled sources serially within a soft deadline."""
     started = time.perf_counter()
@@ -155,6 +327,9 @@ def poll_once(job_id=None, run_maintenance: bool = True, source_limit: int = 5, 
         "summary_ms": 0, "db_ms": 0,
         "matchmaker_ms": 0, "matchmaker_attempted": 0,
         "matchmaker_completed": 0, "matchmaker_failed": 0,
+        "pending_retry_selected": 0, "pending_retry_summarized": 0,
+        "pending_retry_completed": 0, "pending_retry_failed": 0,
+        "pending_retry_rejected": 0, "pending_retry_summary_unavailable": 0,
         "deadline_hit": False,
     }
     summary_budget = SummaryRunBudget()
@@ -238,8 +413,12 @@ def poll_once(job_id=None, run_maintenance: bool = True, source_limit: int = 5, 
         ):
             totals[key] += source_metrics[key]
 
-    # New stories have priority. Upgrade only with remaining shared LLM budget
-    # and before the poller's soft run deadline.
+    # New stories have priority; then retry bounded, older pending business stories.
+    try:
+        totals.update(_retry_pending_story_pipeline(summary_budget, deadline, limit=3))
+    except Exception as exc:
+        _logger.warning("[poller] pending story retry failed error_type=%s", type(exc).__name__)
+    # Upgrade only with remaining shared LLM budget and before the poller's soft run deadline.
     if phase_timings is not None and process_started_at is not None:
         phase_timings["upgrade_phase_start"] = int((time.perf_counter() - process_started_at) * 1000)
     try:
@@ -275,13 +454,27 @@ def poll_once(job_id=None, run_maintenance: bool = True, source_limit: int = 5, 
                 "SELECT MIN(created_at) FROM stories WHERE moderation_status = 'pending' "
                 "AND (summary_60 IS NULL OR TRIM(summary_60) = '')"
             ).fetchone()[0]
-            pending_index = conn.execute(
+            pending_index_total = conn.execute(
                 "SELECT COUNT(*) FROM story_index_notes WHERE status = 'pending'"
+            ).fetchone()[0]
+            pending_index = conn.execute(
+                "SELECT COUNT(*) FROM story_index_notes n JOIN stories s ON s.id = n.story_id "
+                "WHERE n.status = 'pending' AND s.moderation_status = 'pending'"
             ).fetchone()[0]
             oldest_pending_index = conn.execute(
                 "SELECT MIN(s.created_at) FROM story_index_notes n "
-                "JOIN stories s ON s.id = n.story_id WHERE n.status = 'pending'"
+                "JOIN stories s ON s.id = n.story_id "
+                "WHERE n.status = 'pending' AND s.moderation_status = 'pending'"
             ).fetchone()[0]
+            pending_sample = conn.execute(
+                """SELECT s.id, s.headline, s.rss_category_slug, s.created_at,
+                          n.created_at AS index_created_at, n.updated_at AS index_updated_at,
+                          LENGTH(TRIM(COALESCE(s.summary_60, ''))) AS summary_chars,
+                          LENGTH(TRIM(COALESCE(s.content, ''))) AS content_chars
+                   FROM stories s JOIN story_index_notes n ON n.story_id = s.id
+                   WHERE s.moderation_status = 'pending' AND n.status = 'pending'
+                   ORDER BY n.updated_at ASC, s.id ASC LIMIT 20"""
+            ).fetchall()
             latest_rows = conn.execute(
                 "SELECT id, headline, published_at, created_at, moderation_status "
                 "FROM stories ORDER BY created_at DESC, id DESC LIMIT 20"
@@ -309,7 +502,9 @@ def poll_once(job_id=None, run_maintenance: bool = True, source_limit: int = 5, 
         print("INGESTION_SNAPSHOT " + json.dumps({
             "pending_without_summary": int(pending_summary or 0),
             "pending_matchmaker_index": int(pending_index or 0),
+            "pending_matchmaker_index_total": int(pending_index_total or 0),
             "oldest_pending_matchmaker_created_at_utc": oldest_pending_index,
+            "pending_story_sample": [dict(row) for row in pending_sample],
             "oldest_pending_without_summary_created_at_utc": oldest_pending_summary,
             "stories_created_24h": int(created_24h or 0),
             "longest_created_at_gap_hours_last_48h": round(gap_hours, 2),
