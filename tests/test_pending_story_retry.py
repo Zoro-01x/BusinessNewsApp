@@ -59,7 +59,7 @@ class PendingStoryRetryTests(unittest.TestCase):
         self.conn.execute(
             """INSERT INTO stories
                VALUES (1, ?, '', ?, 'https://example.com/1', 'Example', 'business-economy', 'pending', '2026-12-30 10:00:00')""",
-            ("Supplier costs rise", "Supplier costs rose, forcing operators to reconsider margins, contracts and inventory decisions across the business."),
+            ("Business suppliers report rising costs", "Supplier costs rose, forcing operators to reconsider margins, contracts and inventory decisions across the business."),
         )
         self.conn.execute(
             """INSERT INTO story_index_notes VALUES (1, 'pending', 1, '2026-12-30 10:00:00', '2026-12-30 10:00:00')"""
