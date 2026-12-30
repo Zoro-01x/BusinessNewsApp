@@ -8,9 +8,11 @@ on:
       - "backend/matchmaker.py"
       - "backend/ingestion.py"
       - "backend/poller.py"
+      - "backend/turso_conn.py"
       - "migrations/**"
       - "scripts/*matchmaker*"
       - "tests/test_matchmaker.py"
+      - "tests/test_turso_conn.py"
       - ".github/workflows/matchmaker-tests.yml"
   push:
     branches: [feat/wordds-stateless-matchmaker]
@@ -39,6 +41,6 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
       - name: Compile changed Python modules
-        run: python -m py_compile backend/matchmaker.py backend/ingestion.py backend/poller.py scripts/apply_matchmaker_migration.py scripts/matchmaker_backfill.py scripts/rollback_matchmaker_migration.py tests/test_matchmaker.py
+        run: python -m py_compile backend/matchmaker.py backend/ingestion.py backend/poller.py backend/turso_conn.py scripts/apply_matchmaker_migration.py scripts/matchmaker_backfill.py scripts/rollback_matchmaker_migration.py tests/test_matchmaker.py
       - name: Run Matchmaker tests
         run: python -m unittest discover -s tests -p "test_matchmaker.py" -v
