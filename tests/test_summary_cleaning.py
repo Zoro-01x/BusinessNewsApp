@@ -1,0 +1,58 @@
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend"))
+
+from ingestion import clean_rss_article_text
+from summarization import MockSummarizer, clean_summary_text, validate_summary_word_count
+
+
+class SummaryCleaningTests(unittest.TestCase):
+    def setUp(self):
+        self.headline = "RBI survey: Banks see vendor concentration as major AI risk"
+        self.contaminated = (
+            self.headline
+            + " | Today News View Market Dashboard "
+            + self.headline
+            + " The RBI flags banks' growing dependence on a handful of AI vendors, "
+            + "warning that concentration risks could expose multiple lenders to "
+            + "simultaneous disruptions, vulnerabilities and operational failures."
+        )
+
+    def test_removes_duplicate_headline_and_publisher_navigation(self):
+        cleaned = clean_summary_text(self.contaminated, headline=self.headline)
+        self.assertNotIn(self.headline.casefold(), cleaned.casefold())
+        self.assertNotIn("Today News View Market Dashboard", cleaned)
+        self.assertTrue(cleaned.startswith("The RBI flags"))
+        self.assertGreaterEqual(len(cleaned.split()), 25)
+
+    def test_short_honest_summary_survives_validation(self):
+        cleaned = clean_summary_text(self.contaminated, headline=self.headline)
+        self.assertEqual(validate_summary_word_count(cleaned), cleaned)
+
+    def test_rss_content_cleaner_removes_html_chrome_and_duplicate_headline(self):
+        raw = (
+            "<nav>Today News View Market Dashboard</nav><h1>" + self.headline
+            + "</h1><p>" + self.headline + "</p><p>The RBI flags banks' growing "
+            + "dependence on a handful of AI vendors, warning of operational risks.</p>"
+        )
+        cleaned = clean_rss_article_text(raw, self.headline)
+        self.assertNotIn("Today News View Market Dashboard", cleaned)
+        self.assertNotIn(self.headline.casefold(), cleaned.casefold())
+        self.assertTrue(cleaned.startswith("The RBI flags"))
+
+    def test_extractive_summary_can_be_short_when_source_is_short(self):
+        source = (
+            "The RBI flags banks' growing dependence on a handful of AI vendors, "
+            "warning that concentration risks could expose multiple lenders to "
+            "simultaneous disruptions, vulnerabilities and operational failures."
+        )
+        summary = MockSummarizer().summarize(self.headline, source)
+        self.assertTrue(summary)
+        self.assertGreaterEqual(len(summary.split()), 25)
+        self.assertNotIn(self.headline.casefold(), summary.casefold())
+
+
+if __name__ == "__main__":
+    unittest.main()

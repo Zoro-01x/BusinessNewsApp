@@ -30,7 +30,8 @@ class StoryConnectionsEndpointTests(unittest.TestCase):
                 moderation_status TEXT,
                 impact_dim_slugs TEXT,
                 tags TEXT,
-                impact_tags TEXT
+                impact_tags TEXT,
+                rss_category_slug TEXT
             )"""
         )
         self.conn.execute(
@@ -48,13 +49,13 @@ class StoryConnectionsEndpointTests(unittest.TestCase):
         self.conn.executemany(
             """INSERT INTO stories
                (id, headline, summary_60, source_url, source_name, published_at,
-                created_at, image_url, moderation_status)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                created_at, image_url, moderation_status, rss_category_slug)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             [
-                (1, "Current story", "Current summary with enough useful words.", "https://example.com/1", "Source A", "2026-12-30", "2026-12-30", None, "approved"),
-                (2, "Affects current story", "An approved story with useful supporting detail.", "https://example.com/2", "Source B", "2026-12-29", "2026-12-29", None, "approved"),
-                (3, "Affected by current story", "Another approved story with useful supporting detail.", "https://example.com/3", "Source C", "2026-12-28", "2026-12-28", None, "approved"),
-                (4, "Pending story", "This story is not public yet and must stay hidden.", "https://example.com/4", "Source D", "2026-12-27", "2026-12-27", None, "pending"),
+                (1, "Current story", "Current summary with enough useful words.", "https://example.com/1", "Source A", "2026-12-30", "2026-12-30", None, "approved", "technology"),
+                (2, "Affects current story", "An approved story with useful supporting detail.", "https://example.com/2", "Source B", "2026-12-29", "2026-12-29", None, "approved", "technology"),
+                (3, "Affected by current story", "Another approved story with useful supporting detail.", "https://example.com/3", "Source C", "2026-12-28", "2026-12-28", None, "approved", "technology"),
+                (4, "Pending story", "This story is not public yet and must stay hidden.", "https://example.com/4", "Source D", "2026-12-27", "2026-12-27", None, "pending", "entertainment"),
             ],
         )
         self.conn.executemany(

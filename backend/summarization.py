@@ -36,9 +36,14 @@ Article:
 Summary:"""
 
 
-def clean_summary_text(text: str, author: str = "") -> str:
-    """Remove illustration/photo credits, explicit bylines, and article-page chrome."""
+def clean_summary_text(text: str, author: str = "", headline: str = "") -> str:
+    """Remove duplicated headlines, publisher navigation chrome, and metadata."""
     value = re.sub(r"\s+", " ", str(text or "")).strip()
+    value = re.sub(r"(?i)\bToday\s+News\s+View\s+Market\s+Dashboard\b", " ", value)
+    title = str(headline or "").strip()
+    if title and len(title.split()) >= 3:
+        value = re.sub(re.escape(title), " ", value, flags=re.IGNORECASE)
+    value = re.sub(r"^[\s|:—–-]+", "", value)
     value = re.sub(r"(?i)^Illustration:\s*Binay Sinha\s*", "", value)
     value = re.sub(r"(?i)^(?:illustration|photo(?:graph)?|image|graphic)\s*:\s*(?:by\s+)?[A-Z][A-Za-z.'’ -]{1,70}?(?=\s+[A-Z][a-z]|[|:—–,]|$)[|:—–,]?\s*", " ", value).strip()
     byline = re.sub(r"(?i)^by\s+", "", str(author or "")).strip()
@@ -137,7 +142,7 @@ class MockSummarizer:
 
     def summarize(self, headline: str, content: str, source_name: str = "") -> str:
         """Select source-order sentences up to 65 words, targeting at least 55."""
-        text = clean_summary_text(self._clean(content))
+        text = clean_summary_text(self._clean(content), headline=headline)
         sentences = [
             sentence for sentence in self._split_sentences(text)
             if not self._is_junk(sentence) and not self._is_quote_led(sentence)
@@ -167,8 +172,8 @@ class MockSummarizer:
                 break
             # Below 45 words, skip an oversized sentence and try shorter later ones.
 
-        summary = clean_summary_text(" ".join(selected))
-        return summary if len(summary.split()) >= 40 else ""
+        summary = clean_summary_text(" ".join(selected), headline=headline)
+        return summary if len(summary.split()) >= 25 else ""
 
     def get_info(self) -> Dict[str, Any]:
         return {
@@ -307,7 +312,7 @@ def validate_summary_word_count(summary: str, max_words: int = SUMMARY_MAX_WORDS
     the count. An unfinished tail is discarded; no punctuation is invented.
     """
     summary = clean_summary_text(summary)
-    if len(summary.split()) < 40:
+    if len(summary.split()) < 25:
         return ""
     cap = min(int(max_words), SUMMARY_MAX_WORDS)
     words = summary.split()

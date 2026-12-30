@@ -21,6 +21,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from config import get_section
 from database import db_connection, get_connection
 from rss_taxonomy import TAXONOMY_VERSION, classify_rss
+from business_relevance import business_relevance_reason
 from summarization import clean_summary_text, get_configured_summarizer, validate_summary_word_count
 
 _logger = logging.getLogger("businessnewsapp.ingestion")
@@ -619,6 +620,55 @@ def classify_impacts(title: str, content: str, conn, reference_data=None) -> Lis
     return [slug for slug, _ in scored[:5]]
 
 
+class _RSSArticleText(HTMLParser):
+    SKIP = {"script", "style", "nav", "header", "footer", "aside", "form", "noscript"}
+    BLOCK = {"p", "article", "main", "section", "h1", "h2", "h3", "br", "li"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.skip_depth = 0
+        self.parts = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag in self.SKIP:
+            self.skip_depth += 1
+        elif not self.skip_depth and tag in self.BLOCK:
+            self.parts.append(" ")
+
+    def handle_endtag(self, tag):
+        if tag in self.SKIP and self.skip_depth:
+            self.skip_depth -= 1
+        elif not self.skip_depth and tag in self.BLOCK:
+            self.parts.append(" ")
+
+    def handle_data(self, data):
+        if not self.skip_depth and data.strip():
+            self.parts.append(data.strip())
+
+
+def clean_rss_article_text(raw_text: str, headline: str = "") -> str:
+    """Strip RSS HTML chrome and duplicated leading headlines before classification/summarization."""
+    raw = str(raw_text or "")
+    parser = _RSSArticleText()
+    try:
+        parser.feed(raw)
+        parser.close()
+        text = " ".join(parser.parts) if parser.parts else raw
+    except Exception:
+        text = re.sub(r"<[^>]+>", " ", raw)
+    text = re.sub(r"(?i)\bToday\s+News\s+View\s+Market\s+Dashboard\b", " ", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    title = str(headline or "").strip()
+    if title and len(title.split()) >= 3:
+        prefix = re.compile(r"^\s*" + re.escape(title) + r"(?:\s*(?:\||[—–:])\s*|\s+)?", re.IGNORECASE)
+        for _ in range(2):
+            cleaned = prefix.sub("", text, count=1).strip()
+            if cleaned == text:
+                break
+            text = cleaned
+    return re.sub(r"\s+", " ", text).strip()
+
+
 def extract_entry_content(entry) -> str:
     """Prefer RSS full-content fields; fall back to description/summary."""
     def value_text(value):
@@ -681,6 +731,7 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, fee
     metrics.setdefault("matchmaker_attempted", 0)
     metrics.setdefault("matchmaker_completed", 0)
     metrics.setdefault("matchmaker_failed", 0)
+    metrics.setdefault("business_relevance_rejected", 0)
     process_started = time.perf_counter()
 
     with db_connection() as conn:
@@ -729,7 +780,7 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, fee
                 try:
                     title = (entry.get("title") or "").strip()
                     link = (entry.get("link") or "").strip()
-                    description = extract_entry_content(entry)
+                    description = clean_rss_article_text(extract_entry_content(entry), title)
                     published = parse_published_date(entry)
                     author = entry.get("author") or ""
 
@@ -779,6 +830,15 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, fee
                         continue
 
                     classification = classify_rss(title, description)
+                    relevance_reason = business_relevance_reason(title, classification)
+                    if relevance_reason:
+                        invalid_skipped += 1
+                        metrics["business_relevance_rejected"] += 1
+                        _logger.info(
+                            "[ingestion] business_relevance_rejected source=%s reason=%s headline_hash=%s",
+                            source_name, relevance_reason, hash_text(title)[:12],
+                        )
+                        continue
                     image_url, image_source, image_fetched_at = resolve_story_image(entry, link, fetch_fallback=False)
 
                     summary_started = time.perf_counter()
@@ -796,7 +856,7 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, fee
                             )
                     except Exception:
                         summary_text = ""
-                    summary_text = clean_summary_text(summary_text, author)
+                    summary_text = clean_summary_text(summary_text, author, title)
                     metrics["summary_ms"] += int((time.perf_counter() - summary_started) * 1000)
                     # No headline-as-summary fallback: an empty summary_60
                     # keeps the story eligible for the poller's later

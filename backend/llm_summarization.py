@@ -166,9 +166,13 @@ def fetch_article_text(url, opener=None):
         return ""
 
 
-def clean_summary_text(text):
-    """Remove publisher metadata and incomplete author/source fragments."""
+def clean_summary_text(text, headline=""):
+    """Remove publisher metadata, duplicated headlines and incomplete fragments."""
     value = re.sub(r"\s+", " ", str(text or "")).strip()
+    value = re.sub(r"(?i)\bToday\s+News\s+View\s+Market\s+Dashboard\b", " ", value)
+    title = str(headline or "").strip()
+    if title and len(title.split()) >= 3:
+        value = re.sub(re.escape(title), " ", value, flags=re.IGNORECASE)
     value = re.sub(r"(?i)\(\s*image\s*:\s*[^)]*\)", " ", value).strip()
     value = re.sub(
         r"(?i)^[A-Z][A-Za-z.'’-]*(?:\s+[A-Z][A-Za-z.'’-]*){1,3}\s+\d+\s+min\s+read\b",
@@ -223,7 +227,7 @@ def validate_llm_summary(summary, title=""):
     """Return a valid summary or empty string; never repair invalid model output."""
     if not isinstance(summary, str):
         return ""
-    text = clean_summary_text(summary).strip('"“”')
+    text = clean_summary_text(summary, headline=title).strip('"“”')
     if _is_quote_led_summary(text):
         return ""
     if not text or _word_count(text) < max(40, MIN_WORDS) or _word_count(text) > MAX_WORDS:

@@ -1,0 +1,50 @@
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend"))
+
+from business_relevance import is_business_relevant
+
+
+class BusinessRelevanceTests(unittest.TestCase):
+    def test_rejects_non_business_taxonomy_categories(self):
+        for category in ("entertainment", "lifestyle", "health", "science", "sports", "politics-governance"):
+            with self.subTest(category=category):
+                self.assertFalse(is_business_relevant("A headline", {"category_slug": category}))
+
+    def test_rejects_known_non_business_headlines_even_when_misclassified(self):
+        examples = [
+            "Comedian Chris Spencer Signs With SMAC Entertainment",
+            "I spend half my year in Florida — and the other half living in a campervan on my mom's property",
+            "‘La Bola Negra’ Becomes the Second Highest-Grossing Spanish Movie of All Time",
+            "‘Harry Potter’ Series Is Prioritizing Kindness Messages",
+            "How to get the AI pop-ups in your Google Docs to go away",
+            "I got my kids interested in hobbies I like, including crochet",
+            "7 mistakes to avoid when meeting someone new, according to etiquette experts",
+            "I ranked 13 fast-food double cheeseburgers",
+            "I paid nearly $1,000 to travel on Amtrak in business class",
+            "SwitchBot’s new AI Art Frame made me rethink color E Ink",
+            "See what Cuba looked like before the Castros, when tourists flocked to Havana",
+            "13 times US presidents conducted military operations without congressional authorization",
+        ]
+        for headline in examples:
+            with self.subTest(headline=headline):
+                self.assertFalse(is_business_relevant(headline, {"category_slug": "technology"}))
+
+    def test_keeps_business_and_operator_decision_stories(self):
+        examples = [
+            ("RBI survey: Banks see vendor concentration as major AI risk", "business-economy"),
+            ("Cameo’s CEO built a multimillion-dollar celebrity shoutout business", "markets-finance"),
+            ("Google Gemini AI code breach is being investigated by the FBI", "technology"),
+            ("Where investors see opportunity in commercial real estate in 2027", "business-economy"),
+            ("Restaurant bankruptcies hit record high in 2026", "business-economy"),
+            ("Nvidia funded an explosion of AI companies — now it might leave them hanging", "technology"),
+        ]
+        for headline, category in examples:
+            with self.subTest(headline=headline):
+                self.assertTrue(is_business_relevant(headline, {"category_slug": category}))
+
+
+if __name__ == "__main__":
+    unittest.main()
