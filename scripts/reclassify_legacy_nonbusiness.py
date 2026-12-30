@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend"))
 
 from business_relevance import business_relevance_reason
 from database import db_connection
+from summarization import clean_summary_text
 
 
 def reclassify_latest_stories(conn, limit=50):
@@ -22,11 +23,13 @@ def reclassify_latest_stories(conn, limit=50):
             previous_moderation_status TEXT NOT NULL,
             reason TEXT NOT NULL,
             headline TEXT NOT NULL,
+            previous_summary_60 TEXT,
+            summary_changed INTEGER NOT NULL DEFAULT 0,
             reclassified_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         )"""
     )
     rows = conn.execute(
-        """SELECT id, headline, rss_category_slug, moderation_status
+        """SELECT id, headline, rss_category_slug, moderation_status, summary_60, author
            FROM stories
            ORDER BY COALESCE(NULLIF(published_at, ''), created_at) DESC, id DESC
            LIMIT ?""",
@@ -34,6 +37,7 @@ def reclassify_latest_stories(conn, limit=50):
     ).fetchall()
 
     changed = []
+    summaries_cleaned = 0
     for row in rows:
         status = str(row["moderation_status"] or "")
         if status not in {"approved", "pending"}:
@@ -42,36 +46,58 @@ def reclassify_latest_stories(conn, limit=50):
             row["headline"],
             {"category_slug": row["rss_category_slug"] or ""},
         )
-        if not reason:
+        previous_summary = str(row["summary_60"] or "")
+        cleaned_summary = clean_summary_text(
+            previous_summary,
+            author=str(row["author"] or ""),
+            headline=str(row["headline"] or ""),
+        )
+        summary_changed = cleaned_summary != previous_summary
+        if not reason and not summary_changed:
             continue
+        backup_reason = reason or "summary_cleaned_only"
         conn.execute(
             """INSERT OR IGNORE INTO story_relevance_reclassification_backup
-               (story_id, previous_moderation_status, reason, headline)
-               VALUES (?, ?, ?, ?)""",
-            (int(row["id"]), status, reason, str(row["headline"] or "")),
+               (story_id, previous_moderation_status, reason, headline,
+                previous_summary_60, summary_changed)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (
+                int(row["id"]), status, backup_reason, str(row["headline"] or ""),
+                previous_summary if summary_changed else None, 1 if summary_changed else 0,
+            ),
         )
-        cursor = conn.execute(
-            "UPDATE stories SET moderation_status = 'rejected' WHERE id = ? AND moderation_status = ?",
-            (int(row["id"]), status),
-        )
-        if cursor.rowcount:
-            changed.append({
-                "id": int(row["id"]),
-                "headline": str(row["headline"] or ""),
-                "previous_status": status,
-                "reason": reason,
-            })
+        status_changed = bool(reason)
+        if status_changed:
+            conn.execute(
+                "UPDATE stories SET moderation_status = 'rejected' WHERE id = ? AND moderation_status = ?",
+                (int(row["id"]), status),
+            )
+        if summary_changed:
+            conn.execute(
+                "UPDATE stories SET summary_60 = ? WHERE id = ?",
+                (cleaned_summary, int(row["id"])),
+            )
+            summaries_cleaned += 1
+        changed.append({
+            "id": int(row["id"]),
+            "headline": str(row["headline"] or ""),
+            "previous_status": status,
+            "reason": reason,
+            "summary_cleaned": summary_changed,
+        })
     conn.commit()
     return {
         "scanned": len(rows),
-        "reclassified": len(changed),
+        "reclassified": sum(1 for item in changed if item["reason"]),
+        "summaries_cleaned": summaries_cleaned,
+        "changed": len(changed),
         "stories": changed,
     }
 
 
 def rollback_reclassification(conn):
     rows = conn.execute(
-        """SELECT story_id, previous_moderation_status
+        """SELECT story_id, previous_moderation_status, previous_summary_60, summary_changed
            FROM story_relevance_reclassification_backup
            ORDER BY story_id"""
     ).fetchall()
@@ -82,6 +108,11 @@ def rollback_reclassification(conn):
             (row["previous_moderation_status"], int(row["story_id"])),
         )
         restored += max(0, cursor.rowcount)
+        if int(row["summary_changed"] or 0):
+            conn.execute(
+                "UPDATE stories SET summary_60 = ? WHERE id = ?",
+                (row["previous_summary_60"], int(row["story_id"])),
+            )
     conn.execute("DROP TABLE story_relevance_reclassification_backup")
     conn.commit()
     return {"restored": restored, "backup_rows": len(rows)}
