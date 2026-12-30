@@ -1,7 +1,11 @@
 """Deterministic tests for Wordds Matchmaker evidence and persistence gates."""
 import json
 import sqlite3
+import sys
 import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend"))
 
 from matchmaker import ensure_matchmaker_schema, match_story
 
