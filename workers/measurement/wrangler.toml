@@ -1,0 +1,10 @@
+name = "wordds-measurement-preview"
+main = "src/index.js"
+compatibility_date = "2026-12-24"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "wordds-measurement-preview"
+database_id = "347b2c4a-bd6c-4cdd-8336-23a62ec61974"
+migrations_dir = "migrations"
