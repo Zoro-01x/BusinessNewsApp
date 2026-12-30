@@ -15,6 +15,7 @@ BUSINESS_CATEGORY_SLUGS = frozenset({
     "technology",
     "india-national",
     "world-international",
+    "politics-governance",
 })
 
 # Headline-only exclusions are evidence-derived and deliberately conservative.
@@ -109,7 +110,7 @@ def business_relevance_reason(title, classification):
     # A country/person headline is not business-relevant merely because it
     # classifies as World or India. Require an explicit commercial/economic
     # consequence in the headline itself.
-    if category in {"world-international", "india-national"}:
+    if category in {"world-international", "india-national", "politics-governance"}:
         if not _BUSINESS_IMPACT_SIGNAL.search(headline):
             return "no_explicit_business_impact_in_headline"
 
