@@ -2,6 +2,26 @@ const ALLOWED_ORIGINS = new Set([
   "https://business-news-app.vercel.app",
   "https://businessnews-preview.pages.dev"
 ]);
+
+function isAllowedOrigin(origin) {
+  if (ALLOWED_ORIGINS.has(origin)) return true;
+  if (typeof origin !== "string" ||
+      !origin.startsWith("https://business-news-app-") ||
+      !origin.endsWith(".vercel.app")) return false;
+  try {
+    const url = new URL(origin);
+    const host = url.hostname;
+    const previewName = host.slice("business-news-app-".length, -".vercel.app".length);
+    return url.protocol === "https:" &&
+      url.origin === origin &&
+      host.startsWith("business-news-app-") &&
+      host.endsWith(".vercel.app") &&
+      previewName.length > 0 &&
+      /^[a-z0-9-]+$/i.test(previewName);
+  } catch {
+    return false;
+  }
+}
 const MAX_BODY_BYTES = 16 * 1024;
 const MAX_BATCH = 50;
 const MAX_EVENTS_PER_VISITOR_IST_DAY = 120;
@@ -34,7 +54,7 @@ function response(body, status, origin, extra = {}) {
     "Vary": "Origin",
     ...extra
   });
-  if (origin && ALLOWED_ORIGINS.has(origin)) {
+  if (origin && isAllowedOrigin(origin)) {
     headers.set("Access-Control-Allow-Origin", origin);
     headers.set("Access-Control-Allow-Methods", "POST, OPTIONS");
     headers.set("Access-Control-Allow-Headers", "Content-Type");
@@ -45,7 +65,7 @@ function response(body, status, origin, extra = {}) {
 
 export async function handleRequest(request, env, now = new Date()) {
   const origin = request.headers.get("Origin");
-  if (!origin || !ALLOWED_ORIGINS.has(origin)) return response("", 403, null);
+  if (!origin || !isAllowedOrigin(origin)) return response("", 403, null);
   if (request.method === "OPTIONS") return response(null, 204, origin);
   if (request.method !== "POST" || new URL(request.url).pathname !== "/events") return response("", 404, origin);
 
