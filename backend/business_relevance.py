@@ -87,7 +87,7 @@ def business_relevance_reason(title, classification):
 
     # Keep direct corporate stories even if the taxonomy has not yet learned
     # their entity/category keyword.
-    if category == "uncategorized" and _UNCATEGORIZED_BUSINESS_SIGNAL.search(headline):
+    if category in {"uncategorized", "lifestyle", "entertainment"} and _UNCATEGORIZED_BUSINESS_SIGNAL.search(headline):
         category = "business-economy"
 
     if category not in BUSINESS_CATEGORY_SLUGS:
