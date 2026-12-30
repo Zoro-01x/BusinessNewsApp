@@ -19,6 +19,8 @@ Unconfirmed story IDs remain in raw events. Story-level reporting must use a can
 
 ## Preview setup
 
+Preview endpoint: `https://wordds-measurement-preview.schristiann85.workers.dev/events` (workers.dev enabled for this Worker only; Worker preview URLs disabled).
+
 Create a dedicated D1 database named `wordds-measurement-preview`, apply `migrations/0001_events.sql`, set its ID in `wrangler.toml`, then deploy this Worker to its own `workers.dev` hostname. This is a preview resource, not a production route. Never change a billing plan or upgrade.
 
 ## Test
