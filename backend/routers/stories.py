@@ -593,3 +593,64 @@ async def get_story(story_id: int):
         story["industry_slug"] = industry_slug
         story["industry_name"] = SUBCATEGORY_NAMES[industry_slug]
     return story
+
+
+@router.get("/stories/{story_id}/connections", response_model=List[dict])
+async def get_story_connections(story_id: int):
+    """Return the site's persisted Matchmaker connections for a public story.
+
+    Incoming and outgoing connections are deliberately mixed: the reader sees
+    affected and affecting stories together, without directional labels.
+    """
+    with db_connection() as conn:
+        story = conn.execute(
+            "SELECT id FROM stories WHERE id = ? AND moderation_status = 'approved'",
+            (story_id,),
+        ).fetchone()
+        if not story:
+            raise HTTPException(status_code=404, detail="Story not found")
+
+        table = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'story_connections'"
+        ).fetchone()
+        if not table:
+            return []
+
+        rows = conn.execute(
+            """SELECT sc.id AS connection_id,
+                      sc.why_it_matters_hook,
+                      sc.shared_force,
+                      sc.relationship_type,
+                      sc.hedge_level,
+                      related.id,
+                      related.headline,
+                      related.summary_60,
+                      related.source_url,
+                      related.source_name,
+                      related.published_at,
+                      related.created_at,
+                      related.image_url
+               FROM story_connections sc
+               JOIN stories related
+                 ON related.id = CASE
+                     WHEN sc.from_story_id = ? THEN sc.to_story_id
+                     ELSE sc.from_story_id
+                 END
+               WHERE (sc.from_story_id = ? OR sc.to_story_id = ?)
+                 AND related.moderation_status = 'approved'
+               ORDER BY sc.created_at DESC, sc.id DESC
+               LIMIT 3""",
+            (story_id, story_id, story_id),
+        ).fetchall()
+
+    result = []
+    seen = set()
+    for row in rows:
+        related = dict(row)
+        related_id = int(related["id"])
+        if related_id in seen:
+            continue
+        seen.add(related_id)
+        hydrated = _hydrate_story(related)
+        result.append(hydrated)
+    return result
