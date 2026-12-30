@@ -1,0 +1,10 @@
+name = "wordds-measurement-production"
+main = "src/production.js"
+compatibility_date = "2026-12-24"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "wordds-measurement-production"
+database_id = "6e449fb2-84b1-4e61-9bd9-3b7e90d657c4"
+migrations_dir = "migrations"

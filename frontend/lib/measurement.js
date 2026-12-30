@@ -1,4 +1,4 @@
-const COLLECTOR_URL = "https://wordds-measurement-preview.schristiann85.workers.dev/events";
+const COLLECTOR_URL = "https://wordds-measurement-production.schristiann85.workers.dev/events";
 const STORAGE_KEY = "wordds.measurement.visitor.v1";
 const MAX_BATCH = 50;
 
