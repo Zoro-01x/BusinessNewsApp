@@ -242,6 +242,7 @@ def _retry_pending_story_pipeline(summary_budget, run_deadline, limit: int = 3) 
                             (story_id,),
                         )
                         conn.commit()
+                    metrics["pending_retry_rejected"] += 1
                 else:
                     with db_connection() as conn:
                         conn.execute(
@@ -280,6 +281,7 @@ def _retry_pending_story_pipeline(summary_budget, run_deadline, limit: int = 3) 
                             (story_id,),
                         )
                         conn.commit()
+                    metrics["pending_retry_rejected"] += 1
                     status = status + "_failed_twice_rejected"
             print("PENDING_STORY_RETRY " + json.dumps({
                 "story_id": story_id, "status": status,
@@ -299,6 +301,8 @@ def _retry_pending_story_pipeline(summary_budget, run_deadline, limit: int = 3) 
                 )
                 conn.commit()
             metrics["pending_retry_failed"] += 1
+            if retry_count >= 1:
+                metrics["pending_retry_rejected"] += 1
             print("PENDING_STORY_RETRY " + json.dumps({
                 "story_id": story_id,
                 "status": "exception_failed_twice_rejected" if retry_count >= 1 else "exception",
