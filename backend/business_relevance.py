@@ -23,7 +23,7 @@ _NON_BUSINESS_HEADLINE_PATTERNS = (
     r"^\s*how\s+to\b",
     r"\bcomedian\b",
     r"\bcampervan\b",
-    r"\b(?:movie|movies|film|cinema|box office|West End|Harry Potter|Jumanji|Dune)\b",
+    r"\b(?:movie|movies|films?|cinema|box office|West End|Harry Potter|Jumanji|Dune)\b",
     r"\b(?:actor|actress|star)\b.*\b(?:concert|series|controversy|controversial|producer|cast)\b",
     r"\b(?:netflix|hbo|disney\+?|prime video|apple tv\+?)\b.*\b(?:series|show|hit|season|episode|streaming)\b",
     r"\bmockumentary\b",
@@ -36,6 +36,8 @@ _NON_BUSINESS_HEADLINE_PATTERNS = (
     r"\blooked like before\b",
     r"\bpresidents?\s+conducted\s+military\s+operations\b",
     r"\bstray animals\b",
+    r"\bpushing through burnout\b",
+    r"\bfinancial future faking\b|\bdivorce attorney\b",
 )
 
 _COMPILED_EXCLUSIONS = tuple(
@@ -46,7 +48,8 @@ _COMPILED_EXCLUSIONS = tuple(
 # Uncategorized corporate stories may be admitted only when the headline
 # itself names a concrete business actor, activity, or financial outcome.
 _UNCATEGORIZED_BUSINESS_SIGNAL = re.compile(
-    r"\b(?:business|manufacturer|manufacturers|supplier|suppliers|equipment|borrowing|costs|"
+    r"\b(?:business|manufacturer|manufacturers|supplier|suppliers|equipment|borrowing|"
+    r"price|prices|pricing|subscription|subscriptions|inflation|"
     r"ceo|cfo|company|companies|firm|firms|corporate|employee|employees|"
     r"client|clients|founder|co-founder|revenue|earnings|profit|sales|shareholders?|"
     r"merger|acquisition|workforce|enterprise|retailer|retail|investor|investors|"
