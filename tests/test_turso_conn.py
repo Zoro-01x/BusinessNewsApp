@@ -1,6 +1,10 @@
 """Regression tests for the Turso SQLite compatibility adapter."""
 
+import sys
 import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend"))
 
 from turso_conn import TursoConnection
 
