@@ -45,7 +45,7 @@ class MatchmakerTests(unittest.TestCase):
                 founder_decision_touched, hedge_level, note_date)
                VALUES (1, 'complete', ?, ?, ?, ?, ?, ?)""",
             (
-                "Benchmark borrowing costs increased",
+                "Banks increase borrowing costs for small manufacturers",
                 json.dumps(["small firms"]),
                 json.dumps(["equipment buyers"]),
                 "Whether to delay capital spending",
@@ -56,7 +56,7 @@ class MatchmakerTests(unittest.TestCase):
         self.conn.execute(
             "INSERT INTO stories (id, headline, summary_60, published_at, moderation_status) VALUES (2, ?, ?, ?, ?)",
             (
-                "Manufacturers delay equipment purchases",
+                "Manufacturers delay equipment purchases as supplier costs rise",
                 "Small manufacturers report delayed equipment purchases as financing costs rise after lenders tighten credit.",
                 "2026-12-30",
                 "pending",
@@ -191,7 +191,7 @@ class MatchmakerTests(unittest.TestCase):
         ensure_matchmaker_schema(conn)
         conn.execute(
             "INSERT INTO stories (id, headline, summary_60, published_at, created_at) VALUES (1, ?, ?, ?, ?)",
-            ("A real business story", "A sufficiently long summary about financing costs and business decisions.", "2026-12-30", "2026-12-30"),
+            ("A company reports rising business costs", "A sufficiently long summary about financing costs and business decisions.", "2026-12-30", "2026-12-30"),
         )
         conn.commit()
 
