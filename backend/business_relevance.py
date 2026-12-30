@@ -20,7 +20,6 @@ BUSINESS_CATEGORY_SLUGS = frozenset({
 
 # Headline-only exclusions are evidence-derived and deliberately conservative.
 _NON_BUSINESS_HEADLINE_PATTERNS = (
-    r"^\s*\d+\s+things\s+to\s+know\s+about\b",
     r"^\s*how\s+to\b",
     r"\bcomedian\b",
     r"\bcampervan\b",
@@ -82,7 +81,7 @@ _BUSINESS_IMPACT_SIGNAL = re.compile(
 )
 
 
-def business_relevance_reason(title, classification):
+def business_relevance_reason(title, classification, evidence_text=""):
     """Return a stable rejection reason, or None when the headline is in scope."""
     headline = str(title or "").strip()
     if not headline:
@@ -91,13 +90,21 @@ def business_relevance_reason(title, classification):
     if any(pattern.search(headline) for pattern in _COMPILED_EXCLUSIONS):
         return "non_business_headline"
 
-    # Reclassify the headline without its description. This prevents incidental
-    # words such as "AI", "market", or "economic" in publisher copy from
-    # overriding what the article is actually about.
+    # Source/summary evidence may resolve ambiguous business-policy or
+    # technology headlines, but never overrides explicit non-business exclusions.
     headline_classification = classify_rss(headline, "")
-    category = str(
-        headline_classification.get("category_slug") or ""
-    ).strip().casefold()
+    category = str(headline_classification.get("category_slug") or "").strip().casefold()
+    evidence = str(evidence_text or "").strip()
+    if evidence and category in {"uncategorized", "world-international", "india-national", "politics-governance"}:
+        context = classify_rss(headline, evidence[:5000])
+        context_category = str(context.get("category_slug") or "").strip().casefold()
+        corroboration = (
+            bool(re.search(r"\b(?:company|companies|firm|firms|ceo|cfo|founder|executive|employee|workers?)\b", evidence, re.I)),
+            bool(re.search(r"\b(?:industry|technology|artificial intelligence|ai|energy|geothermal|grid|delivery|manufacturing|semiconductor|chip)\b", evidence, re.I)),
+            bool(re.search(r"\b(?:revenue|earnings|profit|sales|subsidy|subsidies|wage|labor|labour|investment|market|economy|economic|trade|tariff)\b", evidence, re.I)),
+        )
+        if context_category in BUSINESS_CATEGORY_SLUGS and sum(corroboration) >= 2:
+            category = context_category
 
     # Keep direct corporate stories even if the taxonomy has not yet learned
     # their entity/category keyword.
