@@ -32,6 +32,8 @@ class BusinessRelevanceTests(unittest.TestCase):
             "The 100 Most-Watched Primetime Telecasts of 2026",
             "‘Emily In Paris’: How Netflix’s Global Hit Became A Cultural And Economic Phenomenon",
             "They learned the hard way that pushing through burnout doesn't work. Here's what helped them recover.",
+            "RECLab Prizes: Spanish Films to Track in 2027",
+            "Student debt and housing costs make Gen Z vulnerable to financial future faking, a divorce attorney says",
         ]
         for headline in examples:
             with self.subTest(headline=headline):
@@ -79,6 +81,7 @@ class BusinessRelevanceTests(unittest.TestCase):
             ("Where investors see opportunity in commercial real estate in 2027", "business-economy"),
             ("Restaurant bankruptcies hit record high in 2026", "business-economy"),
             ("Nvidia funded an explosion of AI companies — now it might leave them hanging", "technology"),
+            ("Streaming inflation is soaring as services increase subscription prices", "entertainment"),
         ]
         for headline, category in examples:
             with self.subTest(headline=headline):
