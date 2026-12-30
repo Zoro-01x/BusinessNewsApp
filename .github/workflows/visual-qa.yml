@@ -82,31 +82,48 @@ jobs:
             let data; try { data = JSON.parse(text); } catch { data = text; }
             return { response, data };
           };
-          const stories = await get("/stories?limit=100&offset=0");
+          const started = performance.now();
+          const stories = await get("/stories?limit=100&offset=0&sort=recent");
+          const requestMs = Math.round(performance.now() - started);
           const marker = stories.response.headers.get("x-direct-turso-api");
           const categories = await get("/categories");
           const sources = await get("/sources");
           const story = await get("/stories/26246");
           const connections = await get("/stories/26246/connections");
+          const oldSaved = await get("/stories/9965");
+          const categoryAudit = await Promise.all((categories.data || []).map(async category => {
+            const response = await get("/stories?category=" + encodeURIComponent(category.slug) + "&limit=500&offset=0");
+            return {slug:category.slug,name:category.name,expected:Number(category.story_count)||0,status:response.response.status,count:Array.isArray(response.data)?response.data.length:0};
+          }));
+          const populatedMissing = categoryAudit.filter(x=>x.expected>0&&x.count===0);
           const checks = [
-            ["stories", stories.response.status === 200 && Array.isArray(stories.data)],
+            ["stories", stories.response.status === 200 && Array.isArray(stories.data) && stories.data.length === 100],
             ["categories", categories.response.status === 200 && Array.isArray(categories.data)],
             ["sources", sources.response.status === 200 && Array.isArray(sources.data)],
-            ["story-26246", story.response.status === 200 && !!story.data?.headline],
+            ["story-26246", story.response.status === 200 && !!story.data?.headline && Object.hasOwn(story.data,"content")],
             ["connections-26246", connections.response.status === 200 && Array.isArray(connections.data)],
-            ["direct-turso-marker", !!marker]
+            ["old-saved-story-9965", oldSaved.response.status === 200 && !!oldSaved.data?.headline],
+            ["direct-turso-marker", !!marker],
+            ["populated-categories", populatedMissing.length===0]
           ];
-          console.log("ENDPOINTS", JSON.stringify({ statuses: { stories: stories.response.status, categories: categories.response.status, sources: sources.response.status, story26246: story.response.status, connections26246: connections.response.status }, counts: { stories: stories.data?.length, categories: categories.data?.length, sources: sources.data?.length, connections26246: connections.data?.length }, marker, story26246Title: story.data?.headline, connectionTitles: connections.data?.map(x => x.headline || x.title) }));
-          const rows = (stories.data || []).slice().sort((a,b) => Date.parse(b.created_at || b.createdAt || 0) - Date.parse(a.created_at || a.createdAt || 0)).slice(0,50);
-          const junk = /^(?:illustration|photo(?:graph)?|image|graphic)\s*:|^Subrata\s+Panda\b|^(?:Bloomberg|Getty Images|Reuters)\s*(?:[:|—-])/i;
-          const summaryFlags = rows.filter(x => junk.test(String(x.summary_60 || x.summary || ""))).map(x => ({id:x.id,headline:x.headline,summary:(x.summary_60||x.summary||"").slice(0,100)}));
-          const leak = /\b(?:campervan|harry\s+potter|box\s+office|netflix\s+(?:film|movie)|spanish\s+cinema|french\s+box\s+office|comedian|celebrity|golf.{0,30}bahamas|championship\s+quiz|food\s+rankings?)\b/i;
-          const leakageCandidates = rows.filter(x => leak.test(String(x.headline || ""))).map(x => ({id:x.id,headline:x.headline}));
-          const newest = rows[0];
-          const created = newest?.created_at || newest?.createdAt || null;
-          console.log("LATEST_50", JSON.stringify({sampled:rows.length,newest:{id:newest?.id,headline:newest?.headline,created_at:created,created_ist:created?new Date(created).toLocaleString("en-IN",{timeZone:"Asia/Kolkata",hour12:false}):null,age_minutes:created?Math.round((Date.now()-Date.parse(created))/60000):null},summaryJunkPrefixCount:summaryFlags.length,summaryJunkFlags:summaryFlags,leakageCandidateCount:leakageCandidates.length,leakageCandidates,allTitles:rows.map(x=>({id:x.id,headline:x.headline}))}));
-          const failed = checks.filter(([,ok]) => !ok);
-          if (failed.length) { console.error("FAILED_CHECKS", JSON.stringify(failed.map(([name])=>name))); process.exit(1); }
+          console.log("ENDPOINTS", JSON.stringify({statuses:{stories:stories.response.status,categories:categories.response.status,sources:sources.response.status,story26246:story.response.status,connections26246:connections.response.status,oldSaved9965:oldSaved.response.status},counts:{stories:stories.data?.length,categories:categories.data?.length,sources:sources.data?.length,connections26246:connections.data?.length},marker,story26246Title:story.data?.headline,detailContentBytes:new TextEncoder().encode(String(story.data?.content||"")).length,connectionTitles:connections.data?.map(x=>x.headline||x.title),oldSavedTitle:oldSaved.data?.headline,categoryAudit,populatedMissing}));
+          const rows=stories.data||[];
+          const junk=/^(?:(?:skip\\s+(?:navigation|to\\s+content)\\b)|(?:【entity-[^】]+】)|(?:illustration|photo(?:graph)?|image|graphic)\\s*:|Subrata\\s+Panda\\b|(?:Bloomberg|Getty Images|Reuters)\\s*(?:[:|—-]))/i;
+          const summaryFlags=rows.filter(x=>junk.test(String(x.summary_60||""))).map(x=>({id:x.id,headline:x.headline,prefix:String(x.summary_60||"").slice(0,140)}));
+          const leak=/\\b(?:campervan|harry\\s+potter|box\\s+office|netflix\\s+(?:film|movie)|spanish\\s+cinema|french\\s+box\\s+office|comedian|celebrity|golf.{0,30}bahamas|championship\\s+quiz|food\\s+rankings?)\\b/i;
+          const leakageCandidates=rows.filter(x=>leak.test(String(x.headline||""))).map(x=>({id:x.id,headline:x.headline,summaryPrefix:String(x.summary_60||"").slice(0,120)}));
+          const oldApi=await fetch("https://businessnews-preview.pages.dev/stories?limit=100&offset=0&sort=recent",{headers:{Accept:"application/json"}});
+          const oldRows=oldApi.ok?await oldApi.json():[];
+          const oldById=new Map(oldRows.map(x=>[String(x.id),x]));
+          const beforeAfter=rows.map(x=>({id:x.id,headline:x.headline,before:oldById.get(String(x.id))?.summary_60||"",after:x.summary_60||""})).filter(x=>x.before&&x.after&&x.before!==x.after).slice(0,5);
+          const payload={beforeBytes:Number(stories.response.headers.get("x-feed-payload-bytes-before")||0),afterBytes:Number(stories.response.headers.get("x-feed-payload-bytes-after")||0)};
+          const newest=rows[0],created=newest?.created_at||null;
+          console.log("LATEST_100_AUDIT",JSON.stringify({sampled:rows.length,requestMs,payloadBytes:payload,payloadReductionPercent:payload.beforeBytes?Math.round((1-payload.afterBytes/payload.beforeBytes)*1000)/10:null,newest:{id:newest?.id,headline:newest?.headline,created_at:created,created_ist:created?new Date(created.replace(" ","T")+"Z").toLocaleString("en-IN",{timeZone:"Asia/Kolkata",hour12:false}):null,age_minutes:created?Math.round((Date.now()-Date.parse(created.replace(" ","T")+"Z"))/60000):null},summaryJunkPrefixCount:summaryFlags.length,summaryJunkFlags:summaryFlags,leakageCandidateCount:leakageCandidates.length,leakageCandidates,beforeAfterExamples:beforeAfter,allTitlesAndSummaryPrefixes:rows.map(x=>({id:x.id,headline:x.headline,summaryPrefix:String(x.summary_60||"").slice(0,180)}))}));
+          const failed=checks.filter(([,ok])=>!ok);
+          if(failed.length){console.error("FAILED_CHECKS",JSON.stringify(failed.map(([name])=>name)));process.exit(1);}
+          if(summaryFlags.length){console.error("SUMMARY_JUNK_PREFIXES",JSON.stringify(summaryFlags));process.exit(1);}
+          if(payload.afterBytes>=payload.beforeBytes||!payload.beforeBytes){console.error("FEED_PAYLOAD_NOT_REDUCED",JSON.stringify(payload));process.exit(1);}
+          if(!beforeAfter.length)console.log("SUMMARY_BEFORE_AFTER: no production summary changed between rollback and new deployment; no examples to fabricate.");
           NODE
 
       - name: Install Playwright
