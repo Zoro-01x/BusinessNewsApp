@@ -389,42 +389,102 @@ def match_story(conn, story_id, publish_after_matchmaker=False, model_call=None)
 
 
 def backfill_matchmaker(limit=50, model_call=None):
-    """Backfill at most 50 newest stories that already have summaries."""
+    """Index the latest bounded story sample and report coverage/evidence for audit."""
     safe_limit = max(0, min(50, int(limit)))
     if safe_limit == 0:
-        return {"selected": 0, "completed": 0, "failed": 0, "connections": 0}
+        return {
+            "selected": 0, "completed": 0, "failed": 0, "connections": 0,
+            "story_ids": [], "story_results": [],
+            "coverage": {"one_plus": 0, "one_plus_pct": 0.0, "three_plus": 0, "three_plus_pct": 0.0},
+            "connection_sample": [],
+        }
     from database import db_connection
 
     with db_connection() as conn:
         ensure_matchmaker_schema(conn)
         rows = conn.execute(
             """SELECT s.id FROM stories s
-               LEFT JOIN story_index_notes n ON n.story_id = s.id
                WHERE TRIM(COALESCE(s.summary_60, '')) <> ''
-                 AND (n.story_id IS NULL OR n.status <> 'complete')
-               ORDER BY s.published_at DESC, s.id DESC LIMIT ?""",
+               ORDER BY COALESCE(NULLIF(s.published_at, ''), s.created_at) DESC, s.id DESC
+               LIMIT ?""",
             (safe_limit,),
         ).fetchall()
         story_ids = [int(row["id"]) for row in rows]
+
     completed = failed = connections = 0
+    story_results = []
     for current_id in story_ids:
         try:
             with db_connection() as conn:
                 result = match_story(conn, current_id, model_call=model_call)
+                count_row = conn.execute(
+                    "SELECT COUNT(*) FROM story_connections WHERE from_story_id = ? OR to_story_id = ?",
+                    (current_id, current_id),
+                ).fetchone()
+                connection_count = int(count_row[0] or 0)
             if result["status"] in {"complete", "already_complete"}:
                 completed += 1
                 connections += int(result.get("connections", 0))
             else:
                 failed += 1
+            story_results.append({
+                "story_id": current_id,
+                "status": result["status"],
+                "connection_count": connection_count,
+            })
         except Exception as exc:
             failed += 1
+            story_results.append({
+                "story_id": current_id,
+                "status": "failed",
+                "connection_count": 0,
+                "error_type": type(exc).__name__,
+            })
             _logger.warning(
                 "MATCHMAKER_FAILED story_id=%s error_type=%s",
                 current_id, type(exc).__name__,
             )
+
+    sample_ids = [item["story_id"] for item in story_results]
+    connection_sample = []
+    if sample_ids:
+        placeholders = ",".join("?" for _ in sample_ids)
+        with db_connection() as conn:
+            rows = conn.execute(
+                f"""SELECT c.id AS connection_id,
+                           c.from_story_id, c.to_story_id,
+                           sf.headline AS from_headline,
+                           st.headline AS to_headline,
+                           c.why_it_matters_hook, c.shared_force,
+                           c.relationship_type, c.evidence_from_story,
+                           c.evidence_to_story, c.founder_decision_touched,
+                           c.hedge_level
+                    FROM story_connections c
+                    JOIN stories sf ON sf.id = c.from_story_id
+                    JOIN stories st ON st.id = c.to_story_id
+                    WHERE c.from_story_id IN ({placeholders})
+                       OR c.to_story_id IN ({placeholders})
+                    ORDER BY c.created_at DESC, c.id DESC
+                    LIMIT 50""",
+                tuple(sample_ids + sample_ids),
+            ).fetchall()
+            connection_sample = [dict(row) for row in rows]
+
+    one_plus = sum(1 for item in story_results if item["connection_count"] >= 1)
+    three_plus = sum(1 for item in story_results if item["connection_count"] >= 3)
+    denominator = len(story_results)
     return {
-        "selected": len(story_ids),
+        "selected": denominator,
         "completed": completed,
         "failed": failed,
         "connections": connections,
+        "story_ids": sample_ids,
+        "story_results": story_results,
+        "coverage": {
+            "one_plus": one_plus,
+            "one_plus_pct": round(one_plus * 100 / denominator, 1) if denominator else 0.0,
+            "three_plus": three_plus,
+            "three_plus_pct": round(three_plus * 100 / denominator, 1) if denominator else 0.0,
+        },
+        "connection_sample": connection_sample,
     }
