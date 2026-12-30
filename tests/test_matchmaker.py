@@ -1,13 +1,15 @@
 """Deterministic tests for Wordds Matchmaker evidence and persistence gates."""
 import json
+import os
 import sqlite3
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend"))
 
-from matchmaker import ensure_matchmaker_schema, match_story
+from matchmaker import _cloudflare_generate, ensure_matchmaker_schema, match_story
 
 
 class MatchmakerTests(unittest.TestCase):
@@ -150,6 +152,23 @@ class MatchmakerTests(unittest.TestCase):
             "SELECT status FROM story_index_notes WHERE story_id = 2"
         ).fetchone()[0]
         self.assertEqual(status, "complete")
+
+    def test_cloudflare_request_explicitly_disables_reasoning(self):
+        response = Mock()
+        response.json.return_value = {
+            "success": True,
+            "result": {"choices": [{"message": {"content": "{}"}}]},
+        }
+        with patch.dict(os.environ, {
+            "CLOUDFLARE_API_TOKEN": "test-token",
+            "CLOUDFLARE_ACCOUNT_ID": "test-account",
+        }):
+            with patch("matchmaker.requests.post", return_value=response) as post:
+                output = _cloudflare_generate("test prompt")
+        self.assertEqual(output, "{}")
+        request_body = post.call_args.kwargs["json"]
+        self.assertEqual(request_body["reasoning_effort"], "none")
+        self.assertEqual(request_body["chat_template_kwargs"], {"enable_thinking": False})
 
 
 if __name__ == "__main__":
