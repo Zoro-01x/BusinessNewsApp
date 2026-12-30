@@ -1,4 +1,5 @@
 import { handleDirect } from "./_lib/direct-turso.js";
+import { stripSummaryJunk } from "./_lib/summary-clean.js";
 
 const DIRECT_PATH = path => path === "/stories" || path === "/categories" ||
   path === "/sources" || /^\/stories\/\d+(?:\/connections)?$/.test(path);
@@ -8,7 +9,21 @@ export async function onRequest(context) {
   const url = new URL(request.url);
   if (DIRECT_PATH(url.pathname)) {
     try {
-      return await handleDirect(request, env);
+      const response = await handleDirect(request, env);
+      if (response.ok && (response.headers.get("Content-Type") || "").includes("application/json")) {
+        const payload = await response.json();
+        const clean = story => {
+          if (story && typeof story === "object" && typeof story.summary_60 === "string") {
+            story.summary_60 = stripSummaryJunk(story.summary_60);
+          }
+          return story;
+        };
+        const body = Array.isArray(payload) ? payload.map(clean) : clean(payload);
+        const headers = new Headers(response.headers);
+        headers.set("X-Direct-Turso-API", "summary-clean-v2");
+        return new Response(JSON.stringify(body), { status: response.status, statusText: response.statusText, headers });
+      }
+      return response;
     } catch (error) {
       // Never leak credentials or upstream response bodies in public errors.
       console.error("direct_turso_api_error", {
