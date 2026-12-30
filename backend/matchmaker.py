@@ -403,13 +403,14 @@ def backfill_matchmaker(limit=50, model_call=None):
     with db_connection() as conn:
         ensure_matchmaker_schema(conn)
         rows = conn.execute(
-            """SELECT s.id FROM stories s
+            """SELECT s.id, s.headline FROM stories s
                WHERE TRIM(COALESCE(s.summary_60, '')) <> ''
                ORDER BY COALESCE(NULLIF(s.published_at, ''), s.created_at) DESC, s.id DESC
                LIMIT ?""",
             (safe_limit,),
         ).fetchall()
         story_ids = [int(row["id"]) for row in rows]
+    headlines = {int(row["id"]): str(row["headline"] or "") for row in rows}
 
     completed = failed = connections = 0
     story_results = []
@@ -429,6 +430,7 @@ def backfill_matchmaker(limit=50, model_call=None):
                 failed += 1
             story_results.append({
                 "story_id": current_id,
+                "headline": headlines.get(current_id, ""),
                 "status": result["status"],
                 "connection_count": connection_count,
             })
@@ -436,6 +438,7 @@ def backfill_matchmaker(limit=50, model_call=None):
             failed += 1
             story_results.append({
                 "story_id": current_id,
+                "headline": headlines.get(current_id, ""),
                 "status": "failed",
                 "connection_count": 0,
                 "error_type": type(exc).__name__,
@@ -454,7 +457,9 @@ def backfill_matchmaker(limit=50, model_call=None):
                 f"""SELECT c.id AS connection_id,
                            c.from_story_id, c.to_story_id,
                            sf.headline AS from_headline,
+                           sf.summary_60 AS from_summary,
                            st.headline AS to_headline,
+                           st.summary_60 AS to_summary,
                            c.why_it_matters_hook, c.shared_force,
                            c.relationship_type, c.evidence_from_story,
                            c.evidence_to_story, c.founder_decision_touched,
