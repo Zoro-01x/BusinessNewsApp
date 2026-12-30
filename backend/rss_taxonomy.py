@@ -91,7 +91,7 @@ TAXONOMY: List[Tuple[str, str, List[str], List[Tuple[str, str]], int]] = [
 UNCATEGORIZED = "Uncategorized"
 
 # Bump whenever scoring/keywords change so stored classifications refresh.
-TAXONOMY_VERSION = 3
+TAXONOMY_VERSION = 4
 
 
 def slugify(name: str) -> str:
