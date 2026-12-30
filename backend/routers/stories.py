@@ -634,3 +634,17 @@ async def get_story_connections(story_id: int):
                 "founder_decision": link["founder_decision"],
             })
         return result
+
+@router.post("/stories/{story_id}/connections/{connection_id}/click")
+async def record_connection_click(story_id: int, connection_id: int):
+    """Record a click on a displayed connection; only valid pair IDs can be updated."""
+    with db_connection() as conn:
+        cursor = conn.execute(
+            """UPDATE story_connection_notes SET clicked_at = CURRENT_TIMESTAMP
+               WHERE id = ? AND (from_story_id = ? OR to_story_id = ?)""",
+            (connection_id, story_id, story_id),
+        )
+        conn.commit()
+        if getattr(cursor, "rowcount", 0) == 0:
+            raise HTTPException(status_code=404, detail="Connection not found")
+    return {"ok": True}
