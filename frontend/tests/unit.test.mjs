@@ -1591,7 +1591,7 @@ ok("final Wordds shell exposes only Feed, Projects and Search navigation", () =>
 ok("styles.css is the sole light-only visual source and uses the approved palette", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
-  assert.match(html, /styles\.css\?v=22/);
+  assert.match(html, /styles\.css\?v=23/);
   assert.doesNotMatch(html, /redesign\.css/);
   for (const token of ["--white:#FFFFFF","--black:#000000","--ink:#374151","--muted:#6B7280","--surface:#F3F4F6","--border:#E5E7EB","--dot:#1E40AF"]) assert.ok(css.includes(token), token);
   assert.match(css, /font-family:Nunito/);
@@ -1606,8 +1606,10 @@ ok("styles.css is the sole light-only visual source and uses the approved palett
 ok("final app implements all requested screens and persisted Matchmaker related news", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
   for (const marker of ["function renderFeed","function renderDetail","function renderProjects","function renderProject","function renderSearch","function renderSettings","Relevant news","Copy prompt for AI","See prompt","Report a problem","About Wordds"]) assert.ok(app.includes(marker), marker);
-  assert.match(app, /import \{buildGraph\} from "\.\/lib\/graph\.mjs"/);
-  assert.match(app, /buildGraph\(matched/);
+  assert.match(app, /api\("\/stories\/"\+encodeURIComponent\(id\)\+"\/connections"\)/);
+  assert.match(app, /why_it_matters_hook/);
+  assert.match(app, /relatedStories\.length/);
+  assert.doesNotMatch(app, /buildGraph\(matched/);
   assert.doesNotMatch(app, /\bUpstream\b|\bDownstream\b|Why it matters|Copy link|\bListen\b|themeToggle|Financial Status|My notes/);
 });
 
@@ -1645,10 +1647,10 @@ ok("service worker cache version matches the final app and stylesheet assets", (
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
   assert.match(sw, /wordds-shell-v23/);
-  assert.match(sw, /styles\.css\?v=22/);
-  assert.match(sw, /app\.js\?v=22/);
+  assert.match(sw, /styles\.css\?v=23/);
+  assert.match(sw, /app\.js\?v=23/);
   assert.doesNotMatch(sw, /redesign\.css/);
-  assert.match(html, /app\.js\?v=22/);
+  assert.match(html, /app\.js\?v=23/);
   assert.match(html, /serviceWorker\.register\("\/sw\.js"\)/);
   assert.match(sw, /SHELL_ASSETS=\["\/app"/);
 });
