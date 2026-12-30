@@ -54,6 +54,7 @@ TAXONOMY: List[Tuple[str, str, List[str], List[Tuple[str, str]], int]] = [
     ("Business & Economy", "RBI / Banking", ["rbi", "repo rate", "mpc", "reserve bank", "interest rate", "bank", "npa", "sbi", "hdfc bank", "icici", "loan", "emi", "fd rate"], [], 1),
     ("Business & Economy", "Startups", ["startup", "unicorn", "funding", "series a", "series b", "venture capital", "angel investor", "ipo-bound startup"], [], 2),
     ("Business & Economy", "Jobs", ["jobs", "unemployment", "hiring", "layoff", "layoffs", "retrenchment", "payroll", "epfo", "jobless"], [("job vacancy ad", "Education")], 2),
+    ("Business & Economy", "Corporate / Business", ["ceo", "cfo", "company", "companies", "firm", "firms", "corporate", "employee", "employees", "client", "clients", "founder", "co-founder", "revenue", "earnings", "profit", "sales", "shareholders", "merger", "acquisition", "workforce", "enterprise", "retailer", "retail"], [], 2),
     ("Business & Economy", "Real Estate", ["real estate", "property prices", "housing", "builder", "rera", "rent", "commercial property"], [], 2),
     ("Business & Economy", "Agriculture Business", ["msp", "crop", "farmer", "mandi", "wheat", "rice", "sugar", "cotton", "onion price", "monsoon crop"], [("recipe with wheat", "Lifestyle")], 2),
     ("Markets & Finance", "Stocks", ["sensex", "nifty", "stock market", "share price", "bse", "nse", "fii", "dii", "bull market", "bear market", "market crash"], [], 1),
