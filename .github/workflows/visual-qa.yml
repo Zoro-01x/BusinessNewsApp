@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      WORDDS_API_BASE: https://business-news-app.vercel.app
+      WORDDS_API_BASE: https://wordds.pages.dev
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -34,7 +34,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          BASE_URL=https://business-news-app.vercel.app
+          BASE_URL=https://wordds.pages.dev
           EXPECTED_SHELL=$(sed -n 's/.*const SHELL="\([^"]*\)".*/\1/p' frontend/sw.js)
           EXPECTED_CSS=$(sed -n 's/.*href="\/assets\/styles.css?v=\([^"]*\)".*/\1/p' frontend/index.html)
           EXPECTED_JS=$(sed -n 's/.*src="\/assets\/app.js?v=\([^"]*\)".*/\1/p' frontend/index.html)
