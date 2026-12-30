@@ -273,12 +273,26 @@ def _retry_pending_story_pipeline(summary_budget, run_deadline, limit: int = 3) 
                 metrics["pending_retry_completed"] += 1
             else:
                 metrics["pending_retry_failed"] += 1
+                if retry_count >= 1:
+                    with db_connection() as conn:
+                        conn.execute(
+                            "UPDATE stories SET moderation_status = 'rejected' WHERE id = ? AND moderation_status = 'pending'",
+                            (story_id,),
+                        )
+                        conn.commit()
+                    status = status + "_failed_twice_rejected"
             print("PENDING_STORY_RETRY " + json.dumps({
                 "story_id": story_id, "status": status,
+                "retry_count": retry_count + 1,
                 "connections": int(result.get("connections", 0)),
             }, sort_keys=True, separators=(",", ":")))
         except Exception as exc:
             with db_connection() as conn:
+                if retry_count >= 1:
+                    conn.execute(
+                        "UPDATE stories SET moderation_status = 'rejected' WHERE id = ? AND moderation_status = 'pending'",
+                        (story_id,),
+                    )
                 conn.execute(
                     "UPDATE story_index_notes SET updated_at = CURRENT_TIMESTAMP WHERE story_id = ?",
                     (story_id,),
@@ -286,7 +300,9 @@ def _retry_pending_story_pipeline(summary_budget, run_deadline, limit: int = 3) 
                 conn.commit()
             metrics["pending_retry_failed"] += 1
             print("PENDING_STORY_RETRY " + json.dumps({
-                "story_id": story_id, "status": "exception",
+                "story_id": story_id,
+                "status": "exception_failed_twice_rejected" if retry_count >= 1 else "exception",
+                "retry_count": retry_count + 1,
                 "error_type": type(exc).__name__,
             }, sort_keys=True, separators=(",", ":")))
     return metrics
