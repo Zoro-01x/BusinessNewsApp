@@ -25,7 +25,8 @@ class MatchmakerTests(unittest.TestCase):
                 headline TEXT,
                 summary_60 TEXT,
                 published_at TEXT,
-                moderation_status TEXT
+                moderation_status TEXT,
+                rss_category_slug TEXT DEFAULT 'business-economy'
             )"""
         )
         ensure_matchmaker_schema(self.conn)
@@ -182,7 +183,9 @@ class MatchmakerTests(unittest.TestCase):
                 headline TEXT,
                 summary_60 TEXT,
                 published_at TEXT,
-                created_at TEXT
+                created_at TEXT,
+                moderation_status TEXT DEFAULT 'approved',
+                rss_category_slug TEXT DEFAULT 'business-economy'
             )"""
         )
         ensure_matchmaker_schema(conn)
