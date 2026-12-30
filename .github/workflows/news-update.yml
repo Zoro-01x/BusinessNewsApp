@@ -51,12 +51,6 @@ jobs:
           TURSO_URL: ${{ secrets.TURSO_URL }}
           TURSO_TOKEN: ${{ secrets.TURSO_TOKEN }}
         run: python scripts/apply_matchmaker_migration.py
-      - name: Reclassify latest 50 legacy non-business stories
-        env:
-          BUSINESSNEWS_DB: turso
-          TURSO_URL: ${{ secrets.TURSO_URL }}
-          TURSO_TOKEN: ${{ secrets.TURSO_TOKEN }}
-        run: python scripts/reclassify_legacy_nonbusiness.py --limit 50
       - name: Run one ingestion pass
         env:
           BUSINESSNEWS_DB: turso
