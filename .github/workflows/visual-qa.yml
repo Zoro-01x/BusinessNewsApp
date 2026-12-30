@@ -20,6 +20,8 @@ jobs:
     timeout-minutes: 20
     env:
       WORDDS_API_BASE: https://wordds.pages.dev
+      BASE_URL: https://wordds.pages.dev
+      EXPECT_BASE_URL: https://wordds.pages.dev
     steps:
       - name: Checkout
         uses: actions/checkout@v4
