@@ -64,6 +64,27 @@ test("wrong origin is rejected without CORS permission", async () => {
   assert.equal(result.headers.get("Access-Control-Allow-Origin"), null);
 });
 
+test("this project's Vercel preview origin is accepted", async () => {
+  const previewOrigin = "https://business-news-app-git-feat-wordds-measurement-worker-aariv2.vercel.app";
+  const result = await handleRequest(request(valid, previewOrigin), {DB: fakeDb()});
+  assert.equal(result.status, 204);
+  assert.equal(result.headers.get("Access-Control-Allow-Origin"), previewOrigin);
+});
+
+test("Vercel preview CORS rejects evil and lookalike origins", async () => {
+  const rejected = [
+    "https://evil.vercel.app",
+    "https://business-news-app-evil.com",
+    "https://business-news-app.vercel.app.evil.com",
+    "https://business-news-app-.vercel.app"
+  ];
+  for (const badOrigin of rejected) {
+    const result = await handleRequest(request(valid, badOrigin), {DB: fakeDb()});
+    assert.equal(result.status, 403, badOrigin);
+    assert.equal(result.headers.get("Access-Control-Allow-Origin"), null, badOrigin);
+  }
+});
+
 test("D1 failure is swallowed and request remains successful", async () => {
   const result = await handleRequest(request(valid), {DB: fakeDb({fail: true})});
   assert.equal(result.status, 204);
