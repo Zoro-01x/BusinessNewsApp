@@ -9,7 +9,7 @@ function relevant(s) {
   const evidence=String(s.summary_60||"")+" "+String(s.content||"");
   if(["uncategorized","world-international","india-national","politics-governance"].includes(c)) {
     const corroboration=[/\\b(?:company|companies|firm|firms|ceo|cfo|founder|executive|employee|workers?)\\b/i.test(evidence),/\\b(?:industry|technology|artificial intelligence|ai|energy|geothermal|grid|delivery|manufacturing|semiconductor|chip)\\b/i.test(evidence),/\\b(?:revenue|earnings|profit|sales|subsidy|subsidies|wage|labor|labour|investment|market|economy|economic|trade|tariff)\\b/i.test(evidence)];
-    if(corroboration.filter(Boolean).length>=2 && !["world-international","india-national","politics-governance"].includes(c)) return true;
+    if(corroboration.filter(Boolean).length>=2) return true;
   }
   if(!BUSINESS.has(c)) return (c==="uncategorized"||c==="lifestyle"||c==="entertainment")&&DIRECT.test(h);
   if(["world-international","india-national","politics-governance"].includes(c)&&!IMPACT.test(h))return false;
@@ -49,7 +49,7 @@ function arg(v){if(v===null||v===undefined)return {type:"null"};if(typeof v==="n
 function cell(c){if(!c||c.type==="null")return null;if(c.type==="integer")return Number(c.value);if(c.type==="float")return Number(c.value);return c.value}
 async function query(env,sql,params=[]){
  const raw=String(env.TURSO_URL||"").replace(/^libsql:\/\//,"").replace(/^https?:\/\//,"").replace(/\/$/,"");
- if(!raw||!env.TURSO_TOKEN)throw new Error("Cloudflare production Turso bindings missing");
+ if(String(env.BUSINESSNEWS_DB||"").toLowerCase()!=="turso"||!raw||!env.TURSO_TOKEN)throw new Error("Cloudflare production Turso bindings missing");
  const r=await fetch("https://"+raw+"/v2/pipeline",{method:"POST",headers:{Authorization:"Bearer "+env.TURSO_TOKEN,"Content-Type":"application/json"},body:JSON.stringify({requests:[{type:"execute",stmt:{sql,args:params.map(arg)}},{type:"close"}]})});
  if(!r.ok)throw new Error("Turso HTTP "+r.status);
  const j=await r.json(),result=j.results?.[0]?.response?.result;if(j.results?.some(x=>x.type==="error"))throw new Error(j.results.find(x=>x.type==="error").error?.message||"Turso query error");
