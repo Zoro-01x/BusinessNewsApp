@@ -6,7 +6,9 @@ on:
     paths:
       - ".github/workflows/news-update.yml"
       - "backend/turso_conn.py"
+      - "backend/matchmaker.py"
       - "scripts/apply_matchmaker_migration.py"
+      - "scripts/matchmaker_backfill.py"
   schedule:
     - cron: "7 * * * *" # hourly fallback until the Cloudflare dispatcher is deployed
   workflow_dispatch:
