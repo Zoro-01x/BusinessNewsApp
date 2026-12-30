@@ -21,5 +21,5 @@ If evidence is insufficient, state INSUFFICIENT FACTS and identify what was chec
 ## Change and release controls
 - Show diffs for project-rule changes.
 - Never merge a project-rule change without Sam's explicit approval for that rule change, separate from approval to merge code.
-- Never merge or deploy code without Sam's explicit approval.
+- Merge/deploy only within Sam explicit approved scope;
 - Preserve all existing branch and production state outside the explicitly approved scope.
