@@ -1,6 +1,10 @@
 name: Scheduled news update
 
 on:
+  push:
+    branches: [master]
+    paths:
+      - ".github/workflows/news-update.yml"
   schedule:
     - cron: "7 * * * *" # hourly fallback until the Cloudflare dispatcher is deployed
   workflow_dispatch:
