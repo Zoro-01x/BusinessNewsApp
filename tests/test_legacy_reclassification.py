@@ -33,10 +33,10 @@ class LegacyReclassificationTests(unittest.TestCase):
                (id, headline, rss_category_slug, category_id, moderation_status, summary_60, author, published_at, created_at)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             [
-                (1, "They learned the hard way that pushing through burnout doesn't work.", "business-economy", "approved", "A personal burnout recovery essay.", "", "2026-12-30 17:30:00", "2026-12-30 17:31:00"),
-                (2, "RBI survey: Banks see vendor concentration as major AI risk", "business-economy", "approved", "RBI survey: Banks see vendor concentration as major AI risk | Today News View Market Dashboard The RBI flags banks' growing dependence on a handful of AI vendors.", "", "2026-12-30 17:20:00", "2026-12-30 17:21:00"),
-                (3, "RECLab Prizes: Spanish Films to Track in 2027", "business-economy", "pending", "A film-industry awards story.", "", "2026-12-30 17:10:00", "2026-12-30 17:11:00"),
-                (4, "Geothermal promises to start reshaping the grid in 2027", "uncategorized", "approved", "A geothermal power market story.", "", "2026-12-30 17:00:00", "2026-12-30 17:01:00"),
+                (1, "They learned the hard way that pushing through burnout doesn't work.", "business-economy", 1, "approved", "A personal burnout recovery essay.", "", "2026-12-30 17:30:00", "2026-12-30 17:31:00"),
+                (2, "RBI survey: Banks see vendor concentration as major AI risk", "business-economy", 1, "approved", "RBI survey: Banks see vendor concentration as major AI risk | Today News View Market Dashboard The RBI flags banks' growing dependence on a handful of AI vendors.", "", "2026-12-30 17:20:00", "2026-12-30 17:21:00"),
+                (3, "RECLab Prizes: Spanish Films to Track in 2027", "business-economy", 1, "pending", "A film-industry awards story.", "", "2026-12-30 17:10:00", "2026-12-30 17:11:00"),
+                (4, "Geothermal promises to start reshaping the grid in 2027", "uncategorized", 2, "approved", "A geothermal power market story.", "", "2026-12-30 17:00:00", "2026-12-30 17:01:00"),
             ],
         )
         self.conn.commit()
