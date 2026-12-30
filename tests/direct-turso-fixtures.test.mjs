@@ -6,6 +6,10 @@ test("summary hydration removes metadata and rejects short summaries",()=>{
   const s=__test.hydrate({id:1,headline:"Company raises funding",summary_60:"Illustration: Binay Sinha Company raises funding. The company plans to expand operations across three regions and hire more staff as demand increases.",source_url:"https://example.com/a",image_url:"javascript:alert(1)",tags:"[]",impact_tags:"[]"});
   assert.equal(s.image_url,null);
   assert.ok(!s.summary_60.startsWith("Illustration:"));
+  const nav=__test.cleanSummary("| Today News View Market Dashboard The RBI flags banks dependence on AI vendors, warning that concentration risks could expose lenders to disruptions and operational failures.", "", "RBI survey: Banks see vendor concentration as major AI risk");
+  assert.ok(nav.startsWith("The RBI flags"));
+  const credit=__test.cleanSummary("Bloomberg/Getty Images Meta AI chief Alexandr Wang drew backlash over his private remarks about humans and AI. Critics and defenders have weighed in on the remarks and their implications for technology companies.", "", "Meta AI chief Alexandr Wang’s provocative remarks set off an online firestorm");
+  assert.ok(credit.startsWith("Meta AI chief"));
 });
 test("business relevance keeps clear economy stories and blocks lifestyle leakage",()=>{
   assert.equal(__test.relevant({headline:"Geothermal reshaping grid investment",rss_category_slug:"business-economy"}),true);
