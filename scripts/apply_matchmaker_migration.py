@@ -54,10 +54,19 @@ def apply_source_health_rollback(conn):
     apply_sql_file(conn, ROOT_MIGRATIONS / "rollback_0006_source_health.sql")
 
 
+def apply_corporate_pending_migration(conn):
+    apply_sql_file(conn, ROOT_MIGRATIONS / "0007_corporate_pending_reclassification.sql")
+    rows = conn.execute(
+        "SELECT id, rss_category_slug, rss_subcategory_slug FROM stories WHERE id IN (26345, 26351)"
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
 def main():
     with db_connection() as conn:
         ensure_matchmaker_schema(conn)
         apply_source_health_migration(conn)
+        corporate_rows = apply_corporate_pending_migration(conn)
         tables = {
             row[0] for row in conn.execute(
                 "SELECT name FROM sqlite_master WHERE type = 'table' "
@@ -94,6 +103,10 @@ def main():
         "disabled_urls": 11,
         "bloomberg_feed": "https://feeds.bloomberg.com/technology/news.rss",
         "rollback": "migrations/rollback_0006_source_health.sql",
+    }, separators=(",", ":")))
+    print("CORPORATE_PENDING_RECLASSIFICATION " + json.dumps({
+        "stories": corporate_rows,
+        "rollback": "migrations/rollback_0007_corporate_pending_reclassification.sql",
     }, separators=(",", ":")))
 
 
