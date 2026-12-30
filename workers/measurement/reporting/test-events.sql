@@ -5,7 +5,7 @@ WITH test_visitors(visitor_id) AS (
          ('00000000-0000-4000-8000-000000000002')
 ),
 test_story_ids(story_id) AS (
-  VALUES (910000001), (910000002)
+  VALUES (910000001)
 ),
 daily AS (
   SELECT visitor_id, event_day_ist,
@@ -37,7 +37,7 @@ SELECT
 -- Production reports must populate confirmed_story_ids only from canonical Wordds feed data;
 -- all other story IDs stay labelled unverified and are excluded from story-level metrics.
 WITH confirmed_story_ids(story_id) AS (
-  VALUES (910000001), (910000002)
+  VALUES (910000001)
 ),
 impressions AS (
   SELECT story_id, COUNT(DISTINCT visitor_id) AS visitors
@@ -65,7 +65,7 @@ ORDER BY i.story_id;
 -- Wordds feed in the confirmed_story_ids CTE. IDs absent from that list are explicitly
 -- labelled unverified. Keep them in raw storage, but never include them in story metrics.
 WITH confirmed_story_ids(story_id) AS (
-  VALUES (910000001), (910000002)
+  VALUES (910000001)
 )
 SELECT e.story_id,
        CASE WHEN c.story_id IS NULL THEN 'unverified' ELSE 'confirmed' END AS verification_status,
