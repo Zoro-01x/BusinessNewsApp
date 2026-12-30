@@ -527,6 +527,7 @@ async def get_stories(
                 if is_business_relevant(
                     row["headline"],
                     {"category_slug": row["rss_category_slug"]},
+                    " ".join(str(dict(row).get(k) or "") for k in ("summary_60", "content")),
                 )
             ]
             rows = _diversify_feed_rows(_rank_default_feed_rows(rows), limit)
