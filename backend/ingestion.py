@@ -832,7 +832,7 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, fee
                         continue
 
                     classification = classify_rss(title, description)
-                    relevance_reason = business_relevance_reason(title, classification)
+                    relevance_reason = business_relevance_reason(title, classification, description)
                     if relevance_reason:
                         invalid_skipped += 1
                         metrics["business_relevance_rejected"] += 1
