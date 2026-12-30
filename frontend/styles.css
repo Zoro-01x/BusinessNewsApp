@@ -75,3 +75,6 @@
 @media(max-width:767px){.story-row{grid-template-columns:minmax(0,1fr) minmax(0,88px)}}
 
 @media(max-width:767px){.feed-column .category-tabs{margin-left:0;margin-right:0;padding-left:0;padding-right:0}}
+
+/* Normalize header action text boxes so Settings and Filter share a centered baseline. */
+.header-actions .quiet-link{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0;line-height:1;vertical-align:middle}
