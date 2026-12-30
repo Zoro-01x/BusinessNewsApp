@@ -21,8 +21,9 @@ from typing import Any, List, Optional
 from fastapi import APIRouter, HTTPException, Query, Response
 
 from database import db_connection
-from summarization import validate_summary_word_count
+from summarization import clean_summary_text, validate_summary_word_count
 from rss_taxonomy import CATEGORY_NAMES, SUBCATEGORY_NAMES, TAXONOMY, UNCATEGORIZED, slugify
+from business_relevance import is_business_relevant
 
 router = APIRouter()
 
@@ -199,7 +200,11 @@ def _hydrate_story(row: Any) -> dict:
             story[key] = _safe_http_url(story.get(key))
     # Apply metadata and unfinished-tail cleanup to stored summaries at read time.
     if "summary_60" in story:
-        story["summary_60"] = validate_summary_word_count(story.get("summary_60") or "")
+        cleaned_summary = clean_summary_text(
+            story.get("summary_60") or "",
+            headline=story.get("headline") or "",
+        )
+        story["summary_60"] = validate_summary_word_count(cleaned_summary)
     # Detail records may contain scraped full-text. Keep the reader payload bounded.
     if story.get("content") is not None:
         story["content"] = str(story["content"])[:4000]
@@ -523,6 +528,13 @@ async def get_stories(
 
         rows = conn.execute(query, params).fetchall()
         if default_newest_feed and not q:
+            rows = [
+                row for row in rows
+                if is_business_relevant(
+                    row["headline"],
+                    {"category_slug": row["rss_category_slug"]},
+                )
+            ]
             rows = _diversify_feed_rows(_rank_default_feed_rows(rows), limit)
 
         cat_override = None
@@ -629,7 +641,8 @@ async def get_story_connections(story_id: int):
                       related.source_name,
                       related.published_at,
                       related.created_at,
-                      related.image_url
+                      related.image_url,
+                      related.rss_category_slug
                FROM story_connections sc
                JOIN stories related
                  ON related.id = CASE
@@ -639,7 +652,7 @@ async def get_story_connections(story_id: int):
                WHERE (sc.from_story_id = ? OR sc.to_story_id = ?)
                  AND related.moderation_status = 'approved'
                ORDER BY sc.created_at DESC, sc.id DESC
-               LIMIT 3""",
+               LIMIT 15""",
             (story_id, story_id, story_id),
         ).fetchall()
 
@@ -651,6 +664,13 @@ async def get_story_connections(story_id: int):
         if related_id in seen:
             continue
         seen.add(related_id)
+        if not is_business_relevant(
+            related.get("headline"),
+            {"category_slug": related.get("rss_category_slug")},
+        ):
+            continue
         hydrated = _hydrate_story(related)
         result.append(hydrated)
+        if len(result) >= 3:
+            break
     return result
