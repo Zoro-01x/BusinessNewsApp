@@ -25,6 +25,8 @@ def reclassify_latest_stories(conn, limit=50):
             headline TEXT NOT NULL,
             previous_summary_60 TEXT,
             summary_changed INTEGER NOT NULL DEFAULT 0,
+            previous_rss_category_slug TEXT,
+            category_changed INTEGER NOT NULL DEFAULT 0,
             reclassified_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         )"""
     )
@@ -53,17 +55,21 @@ def reclassify_latest_stories(conn, limit=50):
             headline=str(row["headline"] or ""),
         )
         summary_changed = cleaned_summary != previous_summary
-        if not reason and not summary_changed:
+        previous_category = str(row["rss_category_slug"] or "")
+        api_categories = {"business-economy", "markets-finance", "technology", "india-national", "world-international"}
+        category_changed = not reason and previous_category not in api_categories
+        if not reason and not summary_changed and not category_changed:
             continue
-        backup_reason = reason or "summary_cleaned_only"
+        backup_reason = reason or ("category_reclassified_for_api" if category_changed else "summary_cleaned_only")
         conn.execute(
             """INSERT OR IGNORE INTO story_relevance_reclassification_backup
                (story_id, previous_moderation_status, reason, headline,
-                previous_summary_60, summary_changed)
-               VALUES (?, ?, ?, ?, ?, ?)""",
+                previous_summary_60, summary_changed, previous_rss_category_slug, category_changed)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 int(row["id"]), status, backup_reason, str(row["headline"] or ""),
                 previous_summary if summary_changed else None, 1 if summary_changed else 0,
+                previous_category if category_changed else None, 1 if category_changed else 0,
             ),
         )
         status_changed = bool(reason)
@@ -78,18 +84,25 @@ def reclassify_latest_stories(conn, limit=50):
                 (cleaned_summary, int(row["id"])),
             )
             summaries_cleaned += 1
+        if category_changed:
+            conn.execute(
+                "UPDATE stories SET rss_category_slug = 'business-economy' WHERE id = ?",
+                (int(row["id"]),),
+            )
         changed.append({
             "id": int(row["id"]),
             "headline": str(row["headline"] or ""),
             "previous_status": status,
             "reason": reason,
             "summary_cleaned": summary_changed,
+            "category_reclassified": category_changed,
         })
     conn.commit()
     return {
         "scanned": len(rows),
         "reclassified": sum(1 for item in changed if item["reason"]),
         "summaries_cleaned": summaries_cleaned,
+        "categories_reclassified": sum(1 for item in changed if item["category_reclassified"]),
         "changed": len(changed),
         "stories": changed,
     }
@@ -97,7 +110,8 @@ def reclassify_latest_stories(conn, limit=50):
 
 def rollback_reclassification(conn):
     rows = conn.execute(
-        """SELECT story_id, previous_moderation_status, previous_summary_60, summary_changed
+        """SELECT story_id, previous_moderation_status, previous_summary_60, summary_changed,
+                  previous_rss_category_slug, category_changed
            FROM story_relevance_reclassification_backup
            ORDER BY story_id"""
     ).fetchall()
@@ -112,6 +126,11 @@ def rollback_reclassification(conn):
             conn.execute(
                 "UPDATE stories SET summary_60 = ? WHERE id = ?",
                 (row["previous_summary_60"], int(row["story_id"])),
+            )
+        if int(row["category_changed"] or 0):
+            conn.execute(
+                "UPDATE stories SET rss_category_slug = ? WHERE id = ?",
+                (row["previous_rss_category_slug"], int(row["story_id"])),
             )
     conn.execute("DROP TABLE story_relevance_reclassification_backup")
     conn.commit()
