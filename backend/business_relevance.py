@@ -38,9 +38,9 @@ _NON_BUSINESS_HEADLINE_PATTERNS = (
 
 _COMPILED_EXCLUSIONS = tuple(re.compile(pattern, re.IGNORECASE) for pattern in _NON_BUSINESS_HEADLINE_PATTERNS)
 _UNCATEGORIZED_BUSINESS_SIGNAL = re.compile(
-    r"\\b(?:ceo|cfo|company|companies|firm|firms|corporate|employee|employees|"
+    r"\b(?:ceo|cfo|company|companies|firm|firms|corporate|employee|employees|"
     r"client|clients|founder|co-founder|revenue|earnings|profit|sales|shareholders?|"
-    r"merger|acquisition|workforce|enterprise|retailer|retail)\\b",
+    r"merger|acquisition|workforce|enterprise|retailer|retail)\b",
     re.IGNORECASE,
 )
 
