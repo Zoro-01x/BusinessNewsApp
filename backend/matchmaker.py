@@ -206,10 +206,14 @@ def process_story(conn, story_id, budget=None):
     if not row or row["moderation_status"]!="approved": return {"status":"skipped","reason":"not_approved"}
     story=dict(row)
     note=_index_note(story,budget)
+    # Persist only the small site-owned index note; evidence quotes stay transient
+    # and are re-read from original source text by the pair judge.
     compact={
       "force_type":note["force_type"],"force_direction":note["force_direction"],
-      "directly_affected":note["directly_affected"],"unstated_affected":note["unstated_affected"],
-      "founder_decisions":note["founder_decisions"],"hedge_level":note["hedge_level"],
+      "directly_affected":[{"name":x["name"],"label":x["label"]} for x in note["directly_affected"]],
+      "unstated_affected":[{"group":x["group"],"channel":x["channel"],"label":x["label"]} for x in note["unstated_affected"]],
+      "founder_decisions":[{"decision":x["decision"],"label":x["label"]} for x in note["founder_decisions"]],
+      "hedge_level":note["hedge_level"],
       "story_date":str(story.get("published_at") or story.get("created_at") or "")[:10]}
     conn.execute("""INSERT OR REPLACE INTO story_index_notes
       (story_id,force_type,force_direction,directly_affected_json,unstated_affected_json,
