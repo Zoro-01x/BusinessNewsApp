@@ -96,8 +96,12 @@ async def require_admin_token(request: Request, call_next):
     (the public frontend only uses GETs, so readers are unaffected).
     """
     path = request.url.path
+    public_connection_click = (
+        request.method == "POST"
+        and re.fullmatch(r"/stories/\\d+/connections/\\d+/click", path) is not None
+    )
     protected = (
-        request.method not in ("GET", "HEAD", "OPTIONS")
+        (request.method not in ("GET", "HEAD", "OPTIONS") and not public_connection_click)
         or path.startswith("/moderation")
         or path == "/stats"
     )
