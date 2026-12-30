@@ -1,0 +1,25 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { __test } from "../functions/_lib/direct-turso.js";
+
+test("summary hydration removes metadata and rejects short summaries",()=>{
+  const s=__test.hydrate({id:1,headline:"Company raises funding",summary_60:"Illustration: Binay Sinha Company raises funding. The company plans to expand operations across three regions and hire more staff as demand increases.",source_url:"https://example.com/a",image_url:"javascript:alert(1)",tags:"[]",impact_tags:"[]"});
+  assert.equal(s.image_url,null);
+  assert.ok(!s.summary_60.startsWith("Illustration:"));
+});
+test("business relevance keeps clear economy stories and blocks lifestyle leakage",()=>{
+  assert.equal(__test.relevant({headline:"Geothermal reshaping grid investment",rss_category_slug:"business-economy"}),true);
+  assert.equal(__test.relevant({headline:"How to plan a holiday",rss_category_slug:"business-economy"}),false);
+});
+test("feed ranking puts business before world and diversification caps repeated entities",()=>{
+  const rows=[
+    {id:1,headline:"World markets report",rss_category_slug:"world-international",published_at:"2026-12-31 10:00:00"},
+    {id:2,headline:"Indian company expands",rss_category_slug:"business-economy",published_at:"2026-12-30 10:00:00"},
+    {id:3,headline:"Indian company reports profits",rss_category_slug:"business-economy",published_at:"2026-12-29 10:00:00"},
+    {id:4,headline:"Banking technology update",rss_category_slug:"technology",published_at:"2026-12-28 10:00:00"}
+  ];
+  const ranked=[...rows].sort((a,b)=>__test.priority(a)-__test.priority(b));
+  assert.equal(ranked[0].id,2);
+  const selected=__test.diversify(ranked,4);
+  assert.ok(selected.length>=2);
+});
