@@ -223,7 +223,7 @@ def validate_llm_summary(summary, title=""):
     """Return a valid summary or empty string; never repair invalid model output."""
     if not isinstance(summary, str):
         return ""
-    text = clean_summary_text(summary).strip('"“”')
+    text = clean_summary_text(summary, headline=title).strip('"“”')
     if _is_quote_led_summary(text):
         return ""
     if not text or _word_count(text) < max(40, MIN_WORDS) or _word_count(text) > MAX_WORDS:
