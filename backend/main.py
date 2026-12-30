@@ -98,7 +98,7 @@ async def require_admin_token(request: Request, call_next):
     path = request.url.path
     public_connection_click = (
         request.method == "POST"
-        and re.fullmatch(r"/stories/\\d+/connections/\\d+/click", path) is not None
+        and re.fullmatch(r"/stories/\d+/connections/\d+/click", path) is not None
     )
     protected = (
         (request.method not in ("GET", "HEAD", "OPTIONS") and not public_connection_click)
