@@ -35,12 +35,12 @@ async function boot(){
   const migration=migrateLegacy();state.store=migration.store;state.migration=migration.counts;
   const [stories,cats,srcs]=await Promise.all([api("/stories?limit=100&offset=0"),api("/categories"),api("/sources")]);
   state.snapshotMaxId=stories?._snapshotMaxId??null;state.stories=Array.isArray(stories)?stories:(stories.stories||[]);
-  state.categories=cats||[];const categoryOrder=["Business & Economy","Markets & Finance","Technology","India / National","World / International","Politics & Governance","Science","Health","Education & Career","Sports","Entertainment","Lifestyle","Environment & Weather","Crime & Law"];state.categories.sort((a,b)=>categoryOrder.indexOf(a.name)-categoryOrder.indexOf(b.name));
+  state.categories=(cats||[]).filter(c=>c.slug!=="uncategorized"&&c.name!=="Uncategorized");const categoryOrder=["Business & Economy","Markets & Finance","Technology","India / National","World / International","Politics & Governance","Science","Health","Education & Career","Sports","Entertainment","Lifestyle","Environment & Weather","Crime & Law"];state.categories.sort((a,b)=>categoryOrder.indexOf(a.name)-categoryOrder.indexOf(b.name));
   state.sources=dedupeSources(srcs||[]);state.searchCorpus=[...state.stories];const bootRoute=parseHashRoute();if(bootRoute?.kind==="story"){state.view="detail";state.storyId=bootRoute.id;state.returnView="feed"}else if(bootRoute?.kind==="project"){state.view="project";state.projectId=bootRoute.id}
   render();
  }catch(e){app.innerHTML='<div class="state"><h2>Could not load stories</h2><p>'+esc(e.message)+'</p><button class="outline-button" data-action="retry">Try again</button></div>'}
 }
-function feedCategories(){return state.categories}
+function feedCategories(){return state.categories.slice(0,11)}
 function tabs(){const visible=feedCategories();return '<div class="category-tabs" role="tablist" aria-label="News categories"><button role="tab" data-category="" aria-current="'+(!state.activeCategory?'true':'false')+'">For you</button>'+visible.map(c=>'<button role="tab" data-category="'+esc(c.slug)+'" aria-current="'+(state.activeCategory===c.slug?'true':'false')+'">'+esc(c.name)+'</button>').join("")+'</div>'}
 function storyRow(s,opts={}){const hasImage=Boolean(s.image_url);const index=Number.isInteger(opts.index)?opts.index:0;const tabindex=opts.roving?(index===0?"0":"-1"):"0";return '<article class="story-row '+(!hasImage?'no-image':'')+'" tabindex="'+tabindex+'" role="link" data-story="'+esc(s.id)+'"><div><h2 class="story-title">'+esc(title(s))+'</h2><p class="story-meta">'+esc(meta(s))+'</p><p class="story-excerpt">'+esc(summary(s))+'</p></div>'+(hasImage?'<img class="story-image" src="'+esc(sizedImage(s.image_url,352))+'" srcset="'+esc(imageSrcSet(s.image_url,[176,352]))+'" sizes="(max-width: 767px) 88px, 124px" alt="" loading="lazy" decoding="async" onerror="this.hidden=true;this.closest(\'.story-row\')?.classList.add(\'no-image\')">':'')+'</article>'}
 
