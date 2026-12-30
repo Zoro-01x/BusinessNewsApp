@@ -1,0 +1,430 @@
+"""Stateless, evidence-gated Matchmaker for Wordds.
+
+The database owns all persistent index and connection notes. This module holds
+no cross-story state: every call loads the current story and the persisted
+index, makes one bounded Workers AI request, validates evidence, writes notes,
+and returns.
+"""
+import json
+import logging
+import os
+import re
+from datetime import datetime, timezone
+from urllib.parse import quote
+
+import requests
+
+from config import get_section
+
+_logger = logging.getLogger("businessnewsapp.matchmaker")
+
+DEFAULT_MODEL = "@cf/zai-org/glm-4.7-flash"
+MAX_CANDIDATES = 50
+REQUEST_TIMEOUT_SECONDS = 20
+
+SCHEMA_STATEMENTS = (
+    """CREATE TABLE IF NOT EXISTS story_index_notes (
+        story_id INTEGER PRIMARY KEY,
+        status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'complete')),
+        publish_after_matchmaker INTEGER NOT NULL DEFAULT 0,
+        force_changed TEXT,
+        directly_affected TEXT,
+        unstated_affected TEXT,
+        founder_decision_touched TEXT,
+        hedge_level TEXT,
+        note_date TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (story_id) REFERENCES stories(id)
+    )""",
+    """CREATE TABLE IF NOT EXISTS story_connections (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        from_story_id INTEGER NOT NULL,
+        to_story_id INTEGER NOT NULL,
+        why_it_matters_hook TEXT NOT NULL,
+        shared_force TEXT NOT NULL,
+        relationship_type TEXT NOT NULL CHECK (relationship_type IN ('stated', 'implied', 'possible')),
+        evidence_from_story TEXT NOT NULL,
+        evidence_to_story TEXT NOT NULL,
+        founder_decision_touched TEXT NOT NULL,
+        hedge_level TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE (from_story_id, to_story_id),
+        FOREIGN KEY (from_story_id) REFERENCES stories(id),
+        FOREIGN KEY (to_story_id) REFERENCES stories(id)
+    )""",
+    "CREATE INDEX IF NOT EXISTS idx_story_index_notes_status_date ON story_index_notes(status, note_date DESC, story_id DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_story_connections_to_story ON story_connections(to_story_id, created_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_story_connections_from_story ON story_connections(from_story_id, created_at DESC)",
+)
+
+SYSTEM_PROMPT = """You are Wordds Matchmaker. You are stateless: the site's database is your only memory.
+Create a compact index note for the new story, then identify only defensible connections to
+stories in the supplied site index.
+
+Reason through the affected layer: who or what could be affected next even when not named
+in the story, through money, customers, rules, supply, attention, or competition. This is
+causal/business judgment, not keyword or named-entity matching. Shared words or entities
+alone are never a connection.
+
+A connection is allowed only when:
+1. There is specific evidence in BOTH stories. Return short verbatim evidence excerpts.
+2. The shared force and a concrete founder/operator decision touched are identified.
+3. The relationship is stated, implied, or possible. Use 'possible' for a plausible but
+   uncertain downstream effect; do not promote uncertainty into fact.
+4. The why-it-matters hook is accurate and not clickbait. Never turn may/might/could into will.
+5. If either story lacks evidence, return no connection for that pair.
+
+Return JSON only, with exactly this shape:
+{
+  "index_note": {
+    "force_changed": "short factual description",
+    "directly_affected": ["..."],
+    "unstated_affected": ["..."],
+    "founder_decision_touched": "specific decision or 'No clear decision identified'",
+    "hedge_level": "stated|implied|possible"
+  },
+  "connections": [
+    {
+      "to_story_id": 123,
+      "why_it_matters_hook": "one accurate sentence",
+      "shared_force": "specific shared force",
+      "relationship_type": "stated|implied|possible",
+      "evidence_from_story": "verbatim excerpt from the new story",
+      "evidence_to_story": "verbatim excerpt from the indexed story",
+      "founder_decision_touched": "specific decision affected",
+      "hedge_level": "stated|implied|possible"
+    }
+  ]
+}
+
+Do not return chain-of-thought, rejected candidates, or explanations outside the JSON.
+An empty connections array is correct when evidence is insufficient.
+"""
+
+def ensure_matchmaker_schema(conn):
+    """Apply the additive Matchmaker schema idempotently."""
+    for statement in SCHEMA_STATEMENTS:
+        conn.execute(statement)
+    conn.commit()
+
+
+def _normalise_quote(value):
+    return " ".join(re.findall(r"[a-z0-9]+", str(value or "").casefold()))
+
+
+def _quote_supported(quote, source):
+    needle = _normalise_quote(quote)
+    haystack = _normalise_quote(source)
+    return bool(needle and len(needle.split()) >= 5 and needle in haystack)
+
+
+def _parse_json_response(raw):
+    value = str(raw or "").strip()
+    value = re.sub(r"^\`\`\`(?:json)?\s*|\s*\`\`\`$", "", value, flags=re.I)
+    parsed = json.loads(value)
+    if not isinstance(parsed, dict):
+        raise ValueError("Matchmaker response must be a JSON object")
+    return parsed
+
+
+def _cloudflare_generate(prompt):
+    token = os.environ.get("CLOUDFLARE_API_TOKEN", "").strip()
+    account_id = os.environ.get("CLOUDFLARE_ACCOUNT_ID", "").strip()
+    if not token or not account_id:
+        raise RuntimeError("Workers AI credentials missing")
+    model = os.environ.get("MATCHMAKER_MODEL", DEFAULT_MODEL).strip() or DEFAULT_MODEL
+    url = (
+        "https://api.cloudflare.com/client/v4/accounts/"
+        + quote(account_id, safe="")
+        + "/ai/run/"
+        + model
+    )
+    response = requests.post(
+        url,
+        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+        json={
+            "messages": [
+                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "user", "content": prompt},
+            ],
+            "max_tokens": 1800,
+            "temperature": 0.1,
+            "reasoning_effort": None,
+            "chat_template_kwargs": {"enable_thinking": False},
+        },
+        timeout=REQUEST_TIMEOUT_SECONDS,
+    )
+    response.raise_for_status()
+    payload = response.json()
+    if isinstance(payload, dict) and payload.get("success") is False:
+        raise RuntimeError("Workers AI returned success=false")
+    result = payload.get("result") if isinstance(payload, dict) else None
+    choices = result.get("choices") if isinstance(result, dict) else None
+    if not isinstance(choices, list) or not choices:
+        choices = payload.get("choices") if isinstance(payload, dict) else None
+    if not isinstance(choices, list) or not choices:
+        raise ValueError("Workers AI response has no choices")
+    message = choices[0].get("message") if isinstance(choices[0], dict) else None
+    content = message.get("content") if isinstance(message, dict) else None
+    if isinstance(content, list):
+        content = " ".join(
+            part.get("text", "") for part in content
+            if isinstance(part, dict) and isinstance(part.get("text"), str)
+        )
+    if not isinstance(content, str) or not content.strip():
+        raise ValueError("Workers AI returned no publishable content")
+    usage = payload.get("usage") or (result.get("usage") if isinstance(result, dict) else {}) or {}
+    _logger.info(
+        "MATCHMAKER_MODEL_USAGE model=%s prompt_tokens=%s completion_tokens=%s total_tokens=%s neurons=%s",
+        model, usage.get("prompt_tokens", "none"), usage.get("completion_tokens", "none"),
+        usage.get("total_tokens", "none"), usage.get("neurons", "none"),
+    )
+    return content
+
+
+def _story_evidence(row):
+    headline = str(row["headline"] or "").strip()
+    summary = str(row["summary_60"] or "").strip()
+    return "\n".join(part for part in (headline, summary) if part)
+
+
+def _index_note_payload(note):
+    return {
+        "force_changed": str(note["force_changed"] or ""),
+        "directly_affected": json.loads(note["directly_affected"] or "[]"),
+        "unstated_affected": json.loads(note["unstated_affected"] or "[]"),
+        "founder_decision_touched": str(note["founder_decision_touched"] or ""),
+        "hedge_level": str(note["hedge_level"] or ""),
+        "note_date": str(note["note_date"] or ""),
+    }
+
+
+def _validate_payload(payload, current_id, current_evidence, candidate_map, note_date):
+    note = payload.get("index_note")
+    connections = payload.get("connections")
+    if not isinstance(note, dict) or not isinstance(connections, list):
+        raise ValueError("Matchmaker response missing index_note or connections")
+
+    force = str(note.get("force_changed") or "").strip()
+    direct = note.get("directly_affected")
+    unstated = note.get("unstated_affected")
+    decision = str(note.get("founder_decision_touched") or "").strip()
+    hedge = str(note.get("hedge_level") or "").strip().lower()
+    if not force or not isinstance(direct, list) or not isinstance(unstated, list):
+        raise ValueError("Matchmaker index note is incomplete")
+    if not decision or hedge not in {"stated", "implied", "possible"}:
+        raise ValueError("Matchmaker index note decision/hedge is invalid")
+    if any(not isinstance(item, str) or not item.strip() for item in direct + unstated):
+        raise ValueError("Matchmaker affected-layer entries must be non-empty strings")
+
+    accepted = []
+    seen = set()
+    for item in connections:
+        if not isinstance(item, dict):
+            continue
+        try:
+            target_id = int(item.get("to_story_id"))
+        except (TypeError, ValueError):
+            continue
+        if target_id == current_id or target_id in seen or target_id not in candidate_map:
+            continue
+        evidence_from = str(item.get("evidence_from_story") or "").strip()
+        evidence_to = str(item.get("evidence_to_story") or "").strip()
+        hook = str(item.get("why_it_matters_hook") or "").strip()
+        shared_force = str(item.get("shared_force") or "").strip()
+        decision_touched = str(item.get("founder_decision_touched") or "").strip()
+        relationship = str(item.get("relationship_type") or "").strip().lower()
+        hedge_level = str(item.get("hedge_level") or "").strip().lower()
+        if relationship not in {"stated", "implied", "possible"}:
+            continue
+        if hedge_level not in {"stated", "implied", "possible"}:
+            continue
+        if (
+            not hook or not shared_force or not decision_touched
+            or decision_touched.casefold() in {"no clear decision identified", "none", "n/a"}
+            or hedge_level != relationship
+        ):
+            continue
+        if re.search(r"\bwill\b|\bguarantee(?:s|d)?\b|\bcertainly\b", hook, re.I):
+            continue
+        if relationship != "stated" and not re.search(r"\b(may|might|could|possibly|potentially)\b", hook, re.I):
+            continue
+        if not _quote_supported(evidence_from, current_evidence):
+            continue
+        if not _quote_supported(evidence_to, candidate_map[target_id]["evidence"]):
+            continue
+        accepted.append({
+            "to_story_id": target_id,
+            "why_it_matters_hook": hook,
+            "shared_force": shared_force,
+            "relationship_type": relationship,
+            "evidence_from_story": evidence_from,
+            "evidence_to_story": evidence_to,
+            "founder_decision_touched": decision_touched,
+            "hedge_level": hedge_level,
+        })
+        seen.add(target_id)
+
+    return {
+        "force_changed": force,
+        "directly_affected": direct,
+        "unstated_affected": unstated,
+        "founder_decision_touched": decision,
+        "hedge_level": hedge,
+        "note_date": note_date,
+    }, accepted
+
+
+def match_story(conn, story_id, publish_after_matchmaker=False, model_call=None):
+    """Index one finished story and save only evidence-validated connections."""
+    story = conn.execute(
+        "SELECT id, headline, summary_60, published_at FROM stories WHERE id = ?",
+        (int(story_id),),
+    ).fetchone()
+    if not story:
+        return {"status": "missing_story", "connections": 0}
+    evidence = _story_evidence(story)
+    existing = conn.execute(
+        "SELECT status, publish_after_matchmaker FROM story_index_notes WHERE story_id = ?",
+        (int(story_id),),
+    ).fetchone()
+    if existing and str(existing["status"]) == "complete":
+        return {"status": "already_complete", "connections": 0}
+    if existing:
+        publish_after_matchmaker = bool(existing["publish_after_matchmaker"])
+    else:
+        conn.execute(
+            "INSERT INTO story_index_notes (story_id, status, publish_after_matchmaker) "
+            "VALUES (?, 'pending', ?)",
+            (int(story_id), 1 if publish_after_matchmaker else 0),
+        )
+        conn.commit()
+    if not str(story["summary_60"] or "").strip():
+        return {"status": "summary_missing", "connections": 0}
+
+    candidates = conn.execute(
+        """SELECT s.id, s.headline, s.summary_60, n.force_changed,
+                  n.directly_affected, n.unstated_affected,
+                  n.founder_decision_touched, n.hedge_level, n.note_date
+           FROM story_index_notes n
+           JOIN stories s ON s.id = n.story_id
+           WHERE n.status = 'complete' AND n.story_id <> ?
+           ORDER BY n.note_date DESC, n.story_id DESC LIMIT ?""",
+        (int(story_id), MAX_CANDIDATES),
+    ).fetchall()
+    candidate_map = {}
+    candidate_payload = []
+    for row in candidates:
+        candidate_id = int(row["id"])
+        candidate_evidence = _story_evidence(row)
+        candidate_map[candidate_id] = {"evidence": candidate_evidence}
+        candidate_payload.append({
+            "story_id": candidate_id,
+            "headline": str(row["headline"] or ""),
+            "summary": str(row["summary_60"] or ""),
+            "index_note": _index_note_payload(row),
+        })
+
+    note_date = str(story["published_at"] or datetime.now(timezone.utc).strftime("%Y-%m-%d"))
+    request_payload = {
+        "new_story": {
+            "story_id": int(story_id),
+            "headline": str(story["headline"] or ""),
+            "summary": str(story["summary_60"] or ""),
+            "evidence_text": evidence,
+            "date": note_date,
+        },
+        "site_index": candidate_payload,
+    }
+    call = model_call or _cloudflare_generate
+    raw = call(json.dumps(request_payload, ensure_ascii=False, separators=(",", ":")))
+    payload = _parse_json_response(raw)
+    index_note, accepted = _validate_payload(
+        payload, int(story_id), evidence, candidate_map, note_date
+    )
+
+    conn.execute(
+        """UPDATE story_index_notes
+           SET status = 'complete', force_changed = ?, directly_affected = ?,
+               unstated_affected = ?, founder_decision_touched = ?,
+               hedge_level = ?, note_date = ?, updated_at = CURRENT_TIMESTAMP
+           WHERE story_id = ?""",
+        (
+            index_note["force_changed"],
+            json.dumps(index_note["directly_affected"], ensure_ascii=False),
+            json.dumps(index_note["unstated_affected"], ensure_ascii=False),
+            index_note["founder_decision_touched"],
+            index_note["hedge_level"],
+            index_note["note_date"],
+            int(story_id),
+        ),
+    )
+    for item in accepted:
+        conn.execute(
+            """INSERT OR IGNORE INTO story_connections
+               (from_story_id, to_story_id, why_it_matters_hook, shared_force,
+                relationship_type, evidence_from_story, evidence_to_story,
+                founder_decision_touched, hedge_level)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                int(story_id), item["to_story_id"], item["why_it_matters_hook"],
+                item["shared_force"], item["relationship_type"],
+                item["evidence_from_story"], item["evidence_to_story"],
+                item["founder_decision_touched"], item["hedge_level"],
+            ),
+        )
+    if publish_after_matchmaker:
+        conn.execute(
+            "UPDATE stories SET moderation_status = 'approved' "
+            "WHERE id = ? AND moderation_status = 'pending'",
+            (int(story_id),),
+        )
+        conn.execute(
+            "UPDATE story_index_notes SET publish_after_matchmaker = 0 WHERE story_id = ?",
+            (int(story_id),),
+        )
+    conn.commit()
+    return {"status": "complete", "connections": len(accepted)}
+
+
+def backfill_matchmaker(limit=50, model_call=None):
+    """Backfill at most 50 newest stories that already have summaries."""
+    safe_limit = max(0, min(50, int(limit)))
+    if safe_limit == 0:
+        return {"selected": 0, "completed": 0, "failed": 0, "connections": 0}
+    from database import db_connection
+
+    with db_connection() as conn:
+        ensure_matchmaker_schema(conn)
+        rows = conn.execute(
+            """SELECT s.id FROM stories s
+               LEFT JOIN story_index_notes n ON n.story_id = s.id
+               WHERE TRIM(COALESCE(s.summary_60, '')) <> ''
+                 AND (n.story_id IS NULL OR n.status <> 'complete')
+               ORDER BY s.published_at DESC, s.id DESC LIMIT ?""",
+            (safe_limit,),
+        ).fetchall()
+        story_ids = [int(row["id"]) for row in rows]
+    completed = failed = connections = 0
+    for current_id in story_ids:
+        try:
+            with db_connection() as conn:
+                result = match_story(conn, current_id, model_call=model_call)
+            if result["status"] in {"complete", "already_complete"}:
+                completed += 1
+                connections += int(result.get("connections", 0))
+            else:
+                failed += 1
+        except Exception as exc:
+            failed += 1
+            _logger.warning(
+                "MATCHMAKER_FAILED story_id=%s error_type=%s",
+                current_id, type(exc).__name__,
+            )
+    return {
+        "selected": len(story_ids),
+        "completed": completed,
+        "failed": failed,
+        "connections": connections,
+    }

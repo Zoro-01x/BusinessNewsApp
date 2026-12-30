@@ -1,0 +1,156 @@
+"""Deterministic tests for Wordds Matchmaker evidence and persistence gates."""
+import json
+import sqlite3
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend"))
+
+from matchmaker import ensure_matchmaker_schema, match_story
+
+
+class MatchmakerTests(unittest.TestCase):
+    def setUp(self):
+        self.conn = sqlite3.connect(":memory:")
+        self.conn.row_factory = sqlite3.Row
+        self.conn.execute(
+            """CREATE TABLE stories (
+                id INTEGER PRIMARY KEY,
+                headline TEXT,
+                summary_60 TEXT,
+                published_at TEXT,
+                moderation_status TEXT
+            )"""
+        )
+        ensure_matchmaker_schema(self.conn)
+        self.conn.execute(
+            "INSERT INTO stories VALUES (1, ?, ?, ?, ?)",
+            (
+                "Central bank raises benchmark rate",
+                "The central bank raised the benchmark rate by 25 basis points, increasing borrowing costs for small firms.",
+                "2026-12-29",
+                "approved",
+            ),
+        )
+        self.conn.execute(
+            """INSERT INTO story_index_notes
+               (story_id, status, force_changed, directly_affected, unstated_affected,
+                founder_decision_touched, hedge_level, note_date)
+               VALUES (1, 'complete', ?, ?, ?, ?, ?, ?)""",
+            (
+                "Benchmark borrowing costs increased",
+                json.dumps(["small firms"]),
+                json.dumps(["equipment buyers"]),
+                "Whether to delay capital spending",
+                "stated",
+                "2026-12-29",
+            ),
+        )
+        self.conn.execute(
+            "INSERT INTO stories VALUES (2, ?, ?, ?, ?)",
+            (
+                "Manufacturers delay equipment purchases",
+                "Small manufacturers report delayed equipment purchases as financing costs rise after lenders tighten credit.",
+                "2026-12-30",
+                "pending",
+            ),
+        )
+        self.conn.commit()
+
+    def tearDown(self):
+        self.conn.close()
+
+    def _response(self, hook):
+        return json.dumps({
+            "index_note": {
+                "force_changed": "Financing costs are affecting equipment decisions",
+                "directly_affected": ["small manufacturers"],
+                "unstated_affected": ["equipment suppliers"],
+                "founder_decision_touched": "Whether to delay capital spending or renegotiate financing",
+                "hedge_level": "possible",
+            },
+            "connections": [{
+                "to_story_id": 1,
+                "why_it_matters_hook": hook,
+                "shared_force": "Higher borrowing costs",
+                "relationship_type": "possible",
+                "evidence_from_story": "manufacturers report delayed equipment purchases as financing costs rise",
+                "evidence_to_story": "increasing borrowing costs for small firms",
+                "founder_decision_touched": "Whether to delay capital spending or renegotiate financing",
+                "hedge_level": "possible",
+            }],
+        })
+
+    def test_persists_index_and_evidence_backed_connection_then_publishes(self):
+        result = match_story(
+            self.conn,
+            2,
+            publish_after_matchmaker=True,
+            model_call=lambda _prompt: self._response(
+                "Higher borrowing costs may push manufacturers to delay equipment upgrades."
+            ),
+        )
+        self.assertEqual(result, {"status": "complete", "connections": 1})
+        note = self.conn.execute(
+            "SELECT status, force_changed, publish_after_matchmaker FROM story_index_notes WHERE story_id = 2"
+        ).fetchone()
+        self.assertEqual(note["status"], "complete")
+        self.assertTrue(note["force_changed"])
+        self.assertEqual(note["publish_after_matchmaker"], 0)
+        story = self.conn.execute(
+            "SELECT moderation_status FROM stories WHERE id = 2"
+        ).fetchone()
+        self.assertEqual(story["moderation_status"], "approved")
+        connection = self.conn.execute(
+            "SELECT relationship_type, evidence_from_story, evidence_to_story FROM story_connections"
+        ).fetchone()
+        self.assertEqual(connection["relationship_type"], "possible")
+        self.assertTrue(connection["evidence_from_story"])
+        self.assertTrue(connection["evidence_to_story"])
+
+    def test_rejects_absolute_will_claim(self):
+        result = match_story(
+            self.conn,
+            2,
+            model_call=lambda _prompt: self._response(
+                "Higher borrowing costs will force manufacturers to delay equipment upgrades."
+            ),
+        )
+        self.assertEqual(result["connections"], 0)
+        count = self.conn.execute("SELECT COUNT(*) FROM story_connections").fetchone()[0]
+        self.assertEqual(count, 0)
+
+    def test_rejects_evidence_not_present_in_both_stories(self):
+        payload = json.loads(self._response(
+            "Higher borrowing costs may push manufacturers to delay equipment upgrades."
+        ))
+        payload["connections"][0]["evidence_to_story"] = "The central bank promised a rate cut next month."
+        result = match_story(
+            self.conn,
+            2,
+            model_call=lambda _prompt: json.dumps(payload),
+        )
+        self.assertEqual(result["connections"], 0)
+        count = self.conn.execute("SELECT COUNT(*) FROM story_connections").fetchone()[0]
+        self.assertEqual(count, 0)
+
+    def test_empty_connections_still_persists_index_note(self):
+        payload = json.loads(self._response(
+            "Higher borrowing costs may push manufacturers to delay equipment upgrades."
+        ))
+        payload["connections"] = []
+        result = match_story(
+            self.conn,
+            2,
+            model_call=lambda _prompt: json.dumps(payload),
+        )
+        self.assertEqual(result, {"status": "complete", "connections": 0})
+        status = self.conn.execute(
+            "SELECT status FROM story_index_notes WHERE story_id = 2"
+        ).fetchone()[0]
+        self.assertEqual(status, "complete")
+
+
+if __name__ == "__main__":
+    unittest.main()
