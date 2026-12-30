@@ -240,7 +240,11 @@ def _validate_payload(payload, current_id, current_evidence, candidate_map, note
             continue
         if hedge_level not in {"stated", "implied", "possible"}:
             continue
-        if not hook or not shared_force or not decision_touched:
+        if (
+            not hook or not shared_force or not decision_touched
+            or decision_touched.casefold() in {"no clear decision identified", "none", "n/a"}
+            or hedge_level != relationship
+        ):
             continue
         if re.search(r"\bwill\b|\bguarantee(?:s|d)?\b|\bcertainly\b", hook, re.I):
             continue
