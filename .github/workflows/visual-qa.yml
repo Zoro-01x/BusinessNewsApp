@@ -96,9 +96,9 @@ jobs:
           ];
           console.log("ENDPOINTS", JSON.stringify({ statuses: { stories: stories.response.status, categories: categories.response.status, sources: sources.response.status, story26246: story.response.status, connections26246: connections.response.status }, counts: { stories: stories.data?.length, categories: categories.data?.length, sources: sources.data?.length, connections26246: connections.data?.length }, marker, story26246Title: story.data?.headline, connectionTitles: connections.data?.map(x => x.headline || x.title) }));
           const rows = (stories.data || []).slice().sort((a,b) => Date.parse(b.created_at || b.createdAt || 0) - Date.parse(a.created_at || a.createdAt || 0)).slice(0,50);
-          const junk = /^(?:illustration|photo(?:graph)?|image|graphic)\\s*:|^Subrata\\s+Panda\\b|^(?:Bloomberg|Getty Images|Reuters)\\s*(?:[:|—-])/i;
+          const junk = /^(?:illustration|photo(?:graph)?|image|graphic)\s*:|^Subrata\s+Panda\b|^(?:Bloomberg|Getty Images|Reuters)\s*(?:[:|—-])/i;
           const summaryFlags = rows.filter(x => junk.test(String(x.summary_60 || x.summary || ""))).map(x => ({id:x.id,headline:x.headline,summary:(x.summary_60||x.summary||"").slice(0,100)}));
-          const leak = /\\b(?:campervan|harry\\s+potter|box\\s+office|netflix\\s+(?:film|movie)|spanish\\s+cinema|french\\s+box\\s+office|comedian|celebrity|golf.{0,30}bahamas|championship\\s+quiz|food\\s+rankings?)\\b/i;
+          const leak = /\b(?:campervan|harry\s+potter|box\s+office|netflix\s+(?:film|movie)|spanish\s+cinema|french\s+box\s+office|comedian|celebrity|golf.{0,30}bahamas|championship\s+quiz|food\s+rankings?)\b/i;
           const leakageCandidates = rows.filter(x => leak.test(String(x.headline || ""))).map(x => ({id:x.id,headline:x.headline}));
           const newest = rows[0];
           const created = newest?.created_at || newest?.createdAt || null;

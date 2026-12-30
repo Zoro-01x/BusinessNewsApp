@@ -111,8 +111,21 @@ try {
     const qaContext = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
     await qaContext.addInitScript((api) => localStorage.setItem("bn.api", api), apiBase);
     const qaPage = await qaContext.newPage();
+    const firstPageDiagnostics = { console: [], pageErrors: [], failedRequests: [], responses: [] };
+    qaPage.on("console", msg => { if (msg.type() === "error") firstPageDiagnostics.console.push(msg.text()); });
+    qaPage.on("pageerror", error => firstPageDiagnostics.pageErrors.push(error.message));
+    qaPage.on("requestfailed", request => firstPageDiagnostics.failedRequests.push({ url: request.url(), error: request.failure()?.errorText || "failed" }));
+    qaPage.on("response", response => { if (response.status() >= 400) firstPageDiagnostics.responses.push({ url: response.url(), status: response.status() }); });
     await qaPage.goto(baseUrl + "/app", { waitUntil: "domcontentloaded", timeout: 60000 });
-    await qaPage.locator(".story-row").first().waitFor({ state: "visible", timeout: 30000 });
+    try {
+      await qaPage.locator(".story-row").first().waitFor({ state: "visible", timeout: 30000 });
+    } catch (error) {
+      results.firstPageDebug = { ...firstPageDiagnostics, url: qaPage.url(), title: await qaPage.title(), bodyText: (await qaPage.locator("body").innerText().catch(() => "")).slice(0, 2500), appHtml: (await qaPage.locator("#app").innerHTML().catch(() => "")).slice(0, 5000), scripts: await qaPage.locator("script").evaluateAll(nodes => nodes.map(x => x.src)), storyRows: await qaPage.locator(".story-row").count() };
+      const debugPath = "artifacts/wordds-visual-qa/first-page-debug-mobile.png";
+      await qaPage.screenshot({ path: debugPath, fullPage: true });
+      results.screenshots.push(debugPath);
+      throw error;
+    }
     const proof = await qaPage.evaluate(async () => {
       const storyResponse = await fetch("/stories/26246", { headers: { Accept: "application/json" } });
       const connectionResponse = await fetch("/stories/26246/connections", { headers: { Accept: "application/json" } });
