@@ -11,7 +11,8 @@ WHERE rss_url IN (
   'https://feeds.bbci.co.uk/news/health/rss.xml',
   'https://feeds.bbci.co.uk/sport/rss.xml?edition=uk',
   'https://feeds.bbci.co.uk/news/science_and_environment/rss.xml',
-  'https://www.theguardian.com/lifeandstyle/rss'
+  'https://www.theguardian.com/lifeandstyle/rss',
+  'https://venturebeat.com/feed/'
 );
 
 -- Correct the Bloomberg Technology RSS path and the replacement was live-checked (HTTP 200, 20 items).
