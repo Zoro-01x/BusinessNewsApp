@@ -43,7 +43,7 @@ def clean_summary_text(text: str, author: str = "", headline: str = "") -> str:
     title = str(headline or "").strip()
     if title and len(title.split()) >= 3:
         value = re.sub(re.escape(title), " ", value, flags=re.IGNORECASE)
-    value = re.sub(r"^[\\s|:—–-]+", "", value)
+    value = re.sub(r"^[\s|:—–-]+", "", value)
     value = re.sub(r"(?i)^Illustration:\s*Binay Sinha\s*", "", value)
     value = re.sub(r"(?i)^(?:illustration|photo(?:graph)?|image|graphic)\s*:\s*(?:by\s+)?[A-Z][A-Za-z.'’ -]{1,70}?(?=\s+[A-Z][a-z]|[|:—–,]|$)[|:—–,]?\s*", " ", value).strip()
     byline = re.sub(r"(?i)^by\s+", "", str(author or "")).strip()
