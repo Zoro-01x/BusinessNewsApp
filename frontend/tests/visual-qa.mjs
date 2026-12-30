@@ -108,17 +108,24 @@ try {
   browser = await chromium.launch({ headless: true, args: ["--no-sandbox"] });
   // Verify the requested production story and capture its actual mobile detail UI.
   {
+    const initialFeedForSavedTest = await (await fetch(apiBase + "/stories?limit=100&offset=0")).json();
+    const chronologicalForSavedTest = await (await fetch(apiBase + "/stories?limit=100&offset=0&sort=recent")).json();
+    const initialIdsForSavedTest = new Set(initialFeedForSavedTest.map(story => String(story.id)));
+    const oldSavedCandidate = chronologicalForSavedTest.slice().reverse().find(story => !initialIdsForSavedTest.has(String(story.id)));
+    if (!oldSavedCandidate) throw new Error("Could not find an aged-out story ID outside the initial 100-story feed pool");
+    const oldSavedStoryId = String(oldSavedCandidate.id);
+    results.oldSavedStoryCandidate = { id: oldSavedStoryId, headline: oldSavedCandidate.headline, notInInitial100: true };
     const qaContext = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
-    await qaContext.addInitScript((api) => {
+    await qaContext.addInitScript(({ api, oldId }) => {
       localStorage.setItem("bn.api", api);
       localStorage.setItem("wordds.store.v1", JSON.stringify({
         version: 1,
         projects: [{ id: "qa-old-story-project", title: "QA old saved story" }],
-        projectStories: [{ projectId: "qa-old-story-project", storyId: "9965", added: "2026-01-01T00:00:00.000Z" }],
+        projectStories: [{ projectId: "qa-old-story-project", storyId: oldId, added: "2026-01-01T00:00:00.000Z" }],
         notes: [],
         migrationVersion: 1
       }));
-    }, apiBase);
+    }, { api: apiBase, oldId: oldSavedStoryId });
     const qaPage = await qaContext.newPage();
     const firstPageDiagnostics = { console: [], pageErrors: [], failedRequests: [], responses: [] };
     qaPage.on("console", msg => { if (msg.type() === "error") firstPageDiagnostics.console.push(msg.text()); });
@@ -160,14 +167,15 @@ try {
       if (!count) failures.push("Category tab rendered zero rows: " + category.slug);
     }
     results.categoryTabScreenshots = categoryScreenshots;
-    const oldStory = await qaPage.request.get(apiBase + "/stories/9965");
+    const oldStory = await qaPage.request.get(apiBase + "/stories/" + encodeURIComponent(oldSavedStoryId));
     results.oldSavedStoryApi = { status: oldStory.status(), id: oldStory.ok() ? (await oldStory.json()).id : null };
-    if (!oldStory.ok()) failures.push("Old saved story 9965 is unavailable for project hydration test");
+    if (!oldStory.ok()) failures.push("Aged-out saved story " + oldSavedStoryId + " is unavailable for project hydration test");
     await qaPage.locator('.bottom-nav [data-action="projects"]').click();
     await qaPage.locator('.project-row[data-project="qa-old-story-project"]').waitFor({ state: "visible", timeout: 10000 });
     await qaPage.locator('.project-row[data-project="qa-old-story-project"]').click();
-    await qaPage.locator('.project-story[data-story="9965"]').waitFor({ state: "visible", timeout: 30000 });
-    results.oldSavedStoryProject = { rendered: true, title: await qaPage.locator('.project-story[data-story="9965"] h3').innerText() };
+    const oldProjectStorySelector = '.project-story[data-story="' + oldSavedStoryId + '"]';
+    await qaPage.locator(oldProjectStorySelector).waitFor({ state: "visible", timeout: 30000 });
+    results.oldSavedStoryProject = { rendered: true, id: oldSavedStoryId, title: await qaPage.locator(oldProjectStorySelector + " h3").innerText() };
     await qaPage.locator('.bottom-nav [data-action="feed"]').click();
     await qaPage.locator(".story-row").first().waitFor({ state: "visible", timeout: 30000 });
     const excerptAudit = await qaPage.locator(".story-excerpt").first().evaluate(element => ({lineClamp:getComputedStyle(element).webkitLineClamp,whiteSpace:getComputedStyle(element).whiteSpace,display:getComputedStyle(element).display,height:Math.round(element.getBoundingClientRect().height),lineHeight:getComputedStyle(element).lineHeight}));
