@@ -415,38 +415,58 @@ def backfill_matchmaker(limit=50, model_call=None):
     completed = failed = connections = 0
     story_results = []
     for current_id in story_ids:
-        try:
-            with db_connection() as conn:
-                result = match_story(conn, current_id, model_call=model_call)
-                count_row = conn.execute(
-                    "SELECT COUNT(*) FROM story_connections WHERE from_story_id = ? OR to_story_id = ?",
-                    (current_id, current_id),
-                ).fetchone()
-                connection_count = int(count_row[0] or 0)
-            if result["status"] in {"complete", "already_complete"}:
-                completed += 1
-                connections += int(result.get("connections", 0))
-            else:
-                failed += 1
-            story_results.append({
-                "story_id": current_id,
-                "headline": headlines.get(current_id, ""),
-                "status": result["status"],
-                "connection_count": connection_count,
-            })
-        except Exception as exc:
+        result = None
+        error = None
+        for attempt in range(2):
+            try:
+                with db_connection() as conn:
+                    result = match_story(conn, current_id, model_call=model_call)
+                    count_row = conn.execute(
+                        "SELECT COUNT(*) FROM story_connections WHERE from_story_id = ? OR to_story_id = ?",
+                        (current_id, current_id),
+                    ).fetchone()
+                    connection_count = int(count_row[0] or 0)
+                error = None
+                break
+            except requests.exceptions.Timeout as exc:
+                error = exc
+                if attempt == 0:
+                    _logger.warning(
+                        "MATCHMAKER_RETRY story_id=%s error_type=%s attempt=1",
+                        current_id, type(exc).__name__,
+                    )
+                    continue
+                break
+            except Exception as exc:
+                error = exc
+                break
+
+        if error is not None:
             failed += 1
             story_results.append({
                 "story_id": current_id,
                 "headline": headlines.get(current_id, ""),
                 "status": "failed",
                 "connection_count": 0,
-                "error_type": type(exc).__name__,
+                "error_type": type(error).__name__,
             })
             _logger.warning(
                 "MATCHMAKER_FAILED story_id=%s error_type=%s",
-                current_id, type(exc).__name__,
+                current_id, type(error).__name__,
             )
+            continue
+
+        if result["status"] in {"complete", "already_complete"}:
+            completed += 1
+            connections += int(result.get("connections", 0))
+        else:
+            failed += 1
+        story_results.append({
+            "story_id": current_id,
+            "headline": headlines.get(current_id, ""),
+            "status": result["status"],
+            "connection_count": connection_count,
+        })
 
     sample_ids = [item["story_id"] for item in story_results]
     connection_sample = []
