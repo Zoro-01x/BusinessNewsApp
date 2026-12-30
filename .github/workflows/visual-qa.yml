@@ -20,8 +20,6 @@ jobs:
     timeout-minutes: 20
     env:
       WORDDS_API_BASE: https://business-news-app.vercel.app
-      BASE_URL: ${{ github.event_name == 'pull_request' && 'http://127.0.0.1:4173' || 'https://business-news-app.vercel.app' }}
-      EXPECT_BASE_URL: ${{ github.event_name == 'pull_request' && 'http://127.0.0.1:4173' || 'https://business-news-app.vercel.app' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -36,6 +34,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          BASE_URL=https://business-news-app.vercel.app
           EXPECTED_SHELL=$(sed -n 's/.*const SHELL="\([^"]*\)".*/\1/p' frontend/sw.js)
           EXPECTED_CSS=$(sed -n 's/.*href="\/assets\/styles.css?v=\([^"]*\)".*/\1/p' frontend/index.html)
           EXPECTED_JS=$(sed -n 's/.*src="\/assets\/app.js?v=\([^"]*\)".*/\1/p' frontend/index.html)

@@ -58,6 +58,38 @@ try {
   const liveResponse = await fetch(apiBase + "/stories?limit=100&offset=0", { headers: { Accept: "application/json" } });
   if (!liveResponse.ok) throw new Error("Production 99-story audit returned HTTP " + liveResponse.status);
   const liveRows = (await liveResponse.json()).slice(0, 99);
+  const coverageSample = liveRows.slice(0, 20);
+  const coverageRows = await Promise.all(coverageSample.map(async (story) => {
+    try {
+      const response = await fetch(apiBase + "/stories/" + encodeURIComponent(story.id) + "/connections", { headers: { Accept: "application/json" } });
+      const rows = response.ok ? await response.json() : null;
+      return { id: story.id, headline: story.headline, status: response.status, count: Array.isArray(rows) ? rows.length : null };
+    } catch (error) {
+      return { id: story.id, headline: story.headline, status: 0, count: null, error: String(error) };
+    }
+  }));
+  results.matchmakerCoverage20 = {
+    sampled: coverageRows.length,
+    withOneOrMore: coverageRows.filter(row => row.count >= 1).length,
+    withThreeOrMore: coverageRows.filter(row => row.count >= 3).length,
+    zero: coverageRows.filter(row => row.count === 0).length,
+    failures: coverageRows.filter(row => row.count === null).length,
+    stories: coverageRows
+  };
+  const newestInsertedStoryId = 26373;
+  const newestStoryResponse = await fetch(apiBase + "/stories/" + newestInsertedStoryId, { headers: { Accept: "application/json" } });
+  const newestConnectionsResponse = await fetch(apiBase + "/stories/" + newestInsertedStoryId + "/connections", { headers: { Accept: "application/json" } });
+  const newestStory = newestStoryResponse.ok ? await newestStoryResponse.json() : null;
+  const newestConnections = newestConnectionsResponse.ok ? await newestConnectionsResponse.json() : null;
+  results.newestInsertedStory = {
+    id: newestInsertedStoryId,
+    storyStatus: newestStoryResponse.status,
+    headline: newestStory?.headline || null,
+    summary: newestStory?.summary_60 || null,
+    connectionsStatus: newestConnectionsResponse.status,
+    connectionsCount: Array.isArray(newestConnections) ? newestConnections.length : null
+  };
+  if (results.matchmakerCoverage20.failures) failures.push("Matchmaker coverage API failed for " + results.matchmakerCoverage20.failures + " of 20 stories");
   const contaminatedBefore = liveRows.filter(row => String(row.summary_60 || "") !== cleanSummaryText(row.summary_60, row.author));
   const contaminatedAfter = liveRows.filter(row => {
     const cleaned = cleanSummaryText(row.summary_60, row.author);
@@ -86,10 +118,16 @@ try {
       const connectionResponse = await fetch("/stories/26246/connections", { headers: { Accept: "application/json" } });
       const story = storyResponse.ok ? await storyResponse.json() : null;
       const connections = connectionResponse.ok ? await connectionResponse.json() : null;
-      if (storyResponse.ok && typeof renderDetail === "function") await renderDetail(26246);
-      return { storyStatus: storyResponse.status, connectionsStatus: connectionResponse.status, headline: story?.headline || null, connections: Array.isArray(connections) ? connections : null, connectionCount: Array.isArray(connections) ? connections.length : null, renderDetailAvailable: typeof renderDetail === "function" };
+      const trigger = document.createElement("button");
+      trigger.type = "button";
+      trigger.dataset.story = "26246";
+      trigger.textContent = "Open QA story";
+      document.body.appendChild(trigger);
+      if (storyResponse.ok) trigger.click();
+      return { storyStatus: storyResponse.status, connectionsStatus: connectionResponse.status, headline: story?.headline || null, connections: Array.isArray(connections) ? connections : null, connectionCount: Array.isArray(connections) ? connections.length : null, openedThroughDelegatedUI: true };
     });
-    await qaPage.waitForTimeout(300);
+    await qaPage.locator(".detail-title").waitFor({ state: "visible", timeout: 30000 }).catch(() => {});
+    await qaPage.locator(".section-title").filter({ hasText: "Relevant news" }).waitFor({ state: "visible", timeout: 30000 }).catch(() => {});
     const ui = { titleVisible: await qaPage.locator(".detail-title").isVisible().catch(() => false), relatedHeadingVisible: await qaPage.locator(".section-title").filter({ hasText: "Relevant news" }).isVisible().catch(() => false), relatedRows: await qaPage.locator(".relevant-row").count() };
     results.story26246 = { ...proof, ui, screenshot: "artifacts/wordds-visual-qa/story-26246-mobile.png" };
     await qaPage.screenshot({ path: results.story26246.screenshot, fullPage: true });
