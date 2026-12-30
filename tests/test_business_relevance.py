@@ -72,6 +72,26 @@ class BusinessRelevanceTests(unittest.TestCase):
             "Sheikh Hasina assassination attempt?",
             {"category_slug": "world-international"},
         ))
+        self.assertTrue(is_business_relevant(
+            "China Issues New Rules to Curb Food Delivery Subsidy Competition",
+            {"category_slug": "world-international"},
+        ))
+        self.assertTrue(is_business_relevant(
+            "Google AI hack: Did China steal its latest code?",
+            {"category_slug": "world-international"},
+        ))
+        self.assertTrue(is_business_relevant(
+            "At 18, he worked in UAE shop and slept on terrace; now he has ₹55,000-crore fortune",
+            {"category_slug": "world-international"},
+        ))
+        self.assertTrue(is_business_relevant(
+            "Nebraska's minimum-wage workers get a 26-cent raise on Friday",
+            {"category_slug": "politics-governance"},
+        ))
+        self.assertTrue(is_business_relevant(
+            "Geothermal promises to start reshaping the grid in 2027",
+            {"category_slug": "uncategorized"},
+        ))
 
     def test_keeps_business_and_operator_decision_stories(self):
         examples = [
