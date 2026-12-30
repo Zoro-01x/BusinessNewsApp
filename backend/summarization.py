@@ -7,6 +7,8 @@ Supports:
 
 import re
 from difflib import SequenceMatcher
+
+from text_cleaning import strip_headline_echo, strip_publisher_navigation
 import subprocess
 from typing import Any, Dict, List, Optional
 
@@ -38,8 +40,7 @@ Summary:"""
 
 def clean_summary_text(text: str, author: str = "", headline: str = "") -> str:
     """Remove duplicated headlines, publisher navigation chrome, and metadata."""
-    value = re.sub(r"\s+", " ", str(text or "")).strip()
-    value = re.sub(r"(?i)\bToday\s+News\s+View\s+Market\s+Dashboard\b", " ", value)
+    value = strip_publisher_navigation(re.sub(r"\s+", " ", str(text or "")).strip())
     title = str(headline or "").strip()
     if title and len(title.split()) >= 3:
         value = re.sub(re.escape(title), " ", value, flags=re.IGNORECASE)
@@ -49,6 +50,7 @@ def clean_summary_text(text: str, author: str = "", headline: str = "") -> str:
     byline = re.sub(r"(?i)^by\s+", "", str(author or "")).strip()
     if byline:
         value = re.sub(r"(?i)^" + re.escape(byline) + r"\s*[:,—–-]?\s*", "", value).strip()
+    value = strip_headline_echo(value, title)
     value = re.sub(r"(?i)^Subrata\s+Panda\s+(?=[A-Z])", "", value).strip()
     value = re.sub(r"(?i)\(\s*image\s*:\s*[^)]*\)", " ", value).strip()
     value = re.sub(r"(?i)^[A-Z][A-Za-z.'’-]*(?:\s+[A-Z][A-Za-z.'’-]*){1,3}\s+\d+\s+min\s+read\b", " ", value)

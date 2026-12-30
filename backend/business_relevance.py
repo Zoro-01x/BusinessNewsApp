@@ -15,6 +15,7 @@ BUSINESS_CATEGORY_SLUGS = frozenset({
     "technology",
     "india-national",
     "world-international",
+    "politics-governance",
 })
 
 # Headline-only exclusions are evidence-derived and deliberately conservative.
@@ -50,6 +51,10 @@ _COMPILED_EXCLUSIONS = tuple(
 _UNCATEGORIZED_BUSINESS_SIGNAL = re.compile(
     r"\b(?:business|manufacturer|manufacturers|supplier|suppliers|equipment|borrowing|"
     r"price|prices|pricing|subscription|subscriptions|inflation|"
+    r"ai|artificial intelligence|cyber|cyberattack|hack|hacks|breach|breaches|"
+    r"chip|chips|semiconductor|competition|subsidy|subsidies|minimum wage|"
+    r"wage|wages|labor|labour|worker|workers|fortune|entrepreneur|industrialist|"
+    r"tycoon|geothermal|grid|power|electricity|renewable|solar|wind|utility|utilities|"
     r"ceo|cfo|company|companies|firm|firms|corporate|employee|employees|"
     r"client|clients|founder|co-founder|revenue|earnings|profit|sales|shareholders?|"
     r"merger|acquisition|workforce|enterprise|retailer|retail|investor|investors|"
@@ -66,6 +71,10 @@ _BUSINESS_IMPACT_SIGNAL = re.compile(
     r"market|markets|investor|investors|investment|funding|startup|startups|"
     r"merger|acquisition|trade|tariff|tariffs|sanction|sanctions|export|exports|"
     r"import|imports|oil|energy|gas|supply|shipping|manufacturing|factory|"
+    r"ai|artificial intelligence|cyber|cyberattack|hack|hacks|breach|breaches|"
+    r"competition|subsidy|subsidies|minimum wage|wage|wages|labor|labour|worker|workers|"
+    r"fortune|entrepreneur|industrialist|tycoon|geothermal|grid|power|electricity|"
+    r"renewable|solar|wind|utility|utilities|"
     r"semiconductor|chip|chips|inflation|gdp|economy|economic|bank|banks|rbi|"
     r"interest rate|currency|tax|taxes|budget|capital|credit|debt|bond|bonds|"
     r"finance|financial|retail|retailer|real estate|property|billion|million)\b",
@@ -101,7 +110,7 @@ def business_relevance_reason(title, classification):
     # A country/person headline is not business-relevant merely because it
     # classifies as World or India. Require an explicit commercial/economic
     # consequence in the headline itself.
-    if category in {"world-international", "india-national"}:
+    if category in {"world-international", "india-national", "politics-governance"}:
         if not _BUSINESS_IMPACT_SIGNAL.search(headline):
             return "no_explicit_business_impact_in_headline"
 

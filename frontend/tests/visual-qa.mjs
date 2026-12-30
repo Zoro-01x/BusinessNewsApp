@@ -21,7 +21,7 @@ const mime = {
 const server = createServer(async (req, res) => {
   try {
     const url = new URL(req.url || "/", "http://127.0.0.1:" + port);
-    if (/^\/(stories(?:\/[^/]*)?|categories|sources)$/.test(url.pathname)) {
+    if (/^\/(stories(?:\/[^/]*){0,2}|categories|sources)$/.test(url.pathname)) {
       const upstream = await fetch(new URL(req.url, apiBase), { headers: { Accept: "application/json" } });
       const headers = { "Content-Type": upstream.headers.get("content-type") || "application/json", "Cache-Control": "no-store" };
       const snapshot = upstream.headers.get("x-feed-snapshot-max-id");
@@ -74,6 +74,32 @@ try {
   results.productionProbe = { status: probe.status, stories: probeRows.length, firstStoryId: probeRows[0].id };
 
   browser = await chromium.launch({ headless: true, args: ["--no-sandbox"] });
+  // Verify the requested production story and capture its actual mobile detail UI.
+  {
+    const qaContext = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
+    await qaContext.addInitScript((api) => localStorage.setItem("bn.api", api), apiBase);
+    const qaPage = await qaContext.newPage();
+    await qaPage.goto(baseUrl + "/app", { waitUntil: "domcontentloaded", timeout: 60000 });
+    await qaPage.locator(".story-row").first().waitFor({ state: "visible", timeout: 30000 });
+    const proof = await qaPage.evaluate(async () => {
+      const storyResponse = await fetch("/stories/26246", { headers: { Accept: "application/json" } });
+      const connectionResponse = await fetch("/stories/26246/connections", { headers: { Accept: "application/json" } });
+      const story = storyResponse.ok ? await storyResponse.json() : null;
+      const connections = connectionResponse.ok ? await connectionResponse.json() : null;
+      if (storyResponse.ok && typeof renderDetail === "function") await renderDetail(26246);
+      return { storyStatus: storyResponse.status, connectionsStatus: connectionResponse.status, headline: story?.headline || null, connections: Array.isArray(connections) ? connections : null, connectionCount: Array.isArray(connections) ? connections.length : null, renderDetailAvailable: typeof renderDetail === "function" };
+    });
+    await qaPage.waitForTimeout(300);
+    const ui = { titleVisible: await qaPage.locator(".detail-title").isVisible().catch(() => false), relatedHeadingVisible: await qaPage.locator(".section-title").filter({ hasText: "Relevant news" }).isVisible().catch(() => false), relatedRows: await qaPage.locator(".relevant-row").count() };
+    results.story26246 = { ...proof, ui, screenshot: "artifacts/wordds-visual-qa/story-26246-mobile.png" };
+    await qaPage.screenshot({ path: results.story26246.screenshot, fullPage: true });
+    results.screenshots.push(results.story26246.screenshot);
+    if (proof.storyStatus !== 200 || proof.connectionsStatus !== 200 || !proof.headline) failures.push("Story 26246 production API did not return story and connections successfully: " + JSON.stringify(proof));
+    if (proof.connectionCount > 0 && (!ui.relatedHeadingVisible || ui.relatedRows !== proof.connectionCount)) failures.push("Story 26246 connections API and mobile detail UI do not match: " + JSON.stringify({ proof, ui }));
+    if (proof.connectionCount === 0) failures.push("Story 26246 has zero persisted Matchmaker connections; mobile related section is therefore absent.");
+    await qaContext.close();
+  }
+
   const viewports = [
     { name: "390x844", width: 390, height: 844, mobile: true },
     { name: "360x640", width: 360, height: 640, mobile: true },

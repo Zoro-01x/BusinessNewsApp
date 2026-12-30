@@ -35,6 +35,7 @@ def apply_source_health_migration(conn):
         "https://feeds.bbci.co.uk/sport/rss.xml?edition=uk",
         "https://feeds.bbci.co.uk/news/science_and_environment/rss.xml",
         "https://www.theguardian.com/lifeandstyle/rss",
+        "https://venturebeat.com/feed/",
     )
     placeholders = ",".join("?" for _ in disabled_urls)
     remaining = conn.execute(
@@ -100,7 +101,7 @@ def main():
     }, separators=(",", ":")))
     print("SOURCE_HEALTH " + json.dumps({
         "status": "verified",
-        "disabled_urls": 11,
+        "disabled_urls": 12,
         "bloomberg_feed": "https://feeds.bloomberg.com/technology/news.rss",
         "rollback": "migrations/rollback_0006_source_health.sql",
     }, separators=(",", ":")))

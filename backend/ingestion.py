@@ -21,6 +21,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from config import get_section
 from database import db_connection, get_connection
 from rss_taxonomy import TAXONOMY_VERSION, classify_rss
+from text_cleaning import strip_headline_echo, strip_publisher_navigation
 from business_relevance import business_relevance_reason
 from summarization import clean_summary_text, get_configured_summarizer, validate_summary_word_count
 
@@ -656,7 +657,7 @@ def clean_rss_article_text(raw_text: str, headline: str = "") -> str:
         text = " ".join(parser.parts) if parser.parts else raw
     except Exception:
         text = re.sub(r"<[^>]+>", " ", raw)
-    text = re.sub(r"(?i)\bToday\s+News\s+View\s+Market\s+Dashboard\b", " ", text)
+    text = strip_publisher_navigation(text)
     text = re.sub(r"\s+", " ", text).strip()
     title = str(headline or "").strip()
     if title and len(title.split()) >= 3:
@@ -666,6 +667,7 @@ def clean_rss_article_text(raw_text: str, headline: str = "") -> str:
             if cleaned == text:
                 break
             text = cleaned
+    text = strip_headline_echo(text, title)
     return re.sub(r"\s+", " ", text).strip()
 
 
