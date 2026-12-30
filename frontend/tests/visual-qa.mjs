@@ -10,7 +10,7 @@ const apiBase = process.env.WORDDS_API_BASE || "https://business-news-app.vercel
 const port = Number(process.env.VISUAL_QA_PORT || 4173);
 const baseUrl = process.env.BASE_URL || "http://127.0.0.1:" + port;
 const failures = [];
-const results = { apiBase, baseUrl, viewports: [], screenshots: [], detailMeasurements: [], serviceWorkers: [], consoleErrors: [], failedApiResponses: [], brokenImages: [], failedRequests: [], imageHttpFailures: [], navDiagnostics: [], projectsNavClicks: [], sheetLayerAudit: [] };
+const results = { apiBase, baseUrl, viewports: [], screenshots: [], detailMeasurements: [], relatedSectionScreenshots: [], serviceWorkers: [], consoleErrors: [], failedApiResponses: [], brokenImages: [], failedRequests: [], imageHttpFailures: [], navDiagnostics: [], projectsNavClicks: [], sheetLayerAudit: [] };
 
 const mime = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
@@ -96,7 +96,38 @@ try {
     const visible = m.summaryTop >= 0 && m.summaryBottom <= viewport.height && m.scrollHeight <= m.clientHeight && m.scrollY === 0;
     results.detailMeasurements.push({viewport:viewport.name,storyId:target.id,longestSummaryChars:target.chars,...m,summaryVisible:visible});
     if(viewport.mobile && !visible) failures.push("Detail summary not fully visible without scrolling at "+viewport.name);
-    const path="artifacts/wordds-visual-qa/detail-"+viewport.name+".png"; await dp.screenshot({path}); results.screenshots.push(path); await dc.close();
+    const path="artifacts/wordds-visual-qa/detail-"+viewport.name+".png"; await dp.screenshot({path}); results.screenshots.push(path);
+    if (viewport.mobile) {
+      await dp.locator("[data-action=back]").click();
+      await dp.locator(".story-row").first().waitFor({ state: "visible" });
+      const candidateIds = await dp.locator(".story-row").evaluateAll(rows => rows.slice(0, 50).map(row => row.dataset.story));
+      let captured = false;
+      for (const storyId of candidateIds) {
+        await dp.locator('.story-row[data-story="' + storyId + '"]').click();
+        await dp.locator(".detail-summary").waitFor({ state: "visible" });
+        const relatedCount = await dp.locator(".relevant-row").count();
+        if (relatedCount > 0) {
+          const heading = dp.locator(".section-title").filter({ hasText: "Relevant news" });
+          await heading.scrollIntoViewIfNeeded();
+          await dp.locator(".relevant-row").first().scrollIntoViewIfNeeded();
+          const hook = await dp.locator(".relevant-row .relevant-hook").first().innerText().catch(() => "");
+          if (!hook.trim()) failures.push("Matchmaker related row has no why-it-matters hook for story " + storyId + " at " + viewport.name);
+          const relatedPath = "artifacts/wordds-visual-qa/detail-related-" + viewport.name + ".png";
+          await dp.screenshot({ path: relatedPath });
+          results.screenshots.push(relatedPath);
+          results.relatedSectionScreenshots.push({ viewport: viewport.name, storyId, relatedCount, hook });
+          captured = true;
+          break;
+        }
+        await dp.locator("[data-action=back]").click();
+        await dp.locator(".story-row").first().waitFor({ state: "visible" });
+      }
+      if (!captured) {
+        results.relatedSectionScreenshots.push({ viewport: viewport.name, captured: false, checkedStories: candidateIds.length });
+        failures.push("No persisted Matchmaker related section found in first " + candidateIds.length + " stories at " + viewport.name);
+      }
+    }
+    await dc.close();
   }
 
   {
@@ -364,7 +395,7 @@ try {
     results.brokenImages.push(...broken.map((src) => ({ viewport: viewport.name, src })));
     const sw = await page.evaluate(async () => {
       const reg = await navigator.serviceWorker.getRegistration("/");
-      const cacheNames = await caches.keys(); const cache = await caches.open("wordds-shell-v22"); const cachedUrls = (await cache.keys()).map(req => { const u = new URL(req.url); return u.pathname + u.search; }); return { registered: !!reg, active: !!reg?.active, scope: reg?.scope || null, cacheNames, cachedUrls };
+      const cacheNames = await caches.keys(); const cache = await caches.open("wordds-shell-v23"); const cachedUrls = (await cache.keys()).map(req => { const u = new URL(req.url); return u.pathname + u.search; }); return { registered: !!reg, active: !!reg?.active, scope: reg?.scope || null, cacheNames, cachedUrls };
     });
     results.serviceWorkers.push({ viewport: viewport.name, ...sw });
     if (!viewport.mobile) {
@@ -382,8 +413,8 @@ try {
     }));
     results.hardReloads = results.hardReloads || [];
     results.hardReloads.push({ viewport: viewport.name, ...reloadProof });
-    if (!reloadProof.appHeader || !reloadProof.storyCount || !reloadProof.active || reloadProof.cacheNames.length !== 1 || reloadProof.cacheNames[0] !== "wordds-shell-v22") failures.push("Hard reload did not retain the v21 production UI/cache at " + viewport.name);
-    if (!sw.registered || !sw.active || sw.cacheNames.length !== 1 || sw.cacheNames[0] !== "wordds-shell-v22" || !sw.cachedUrls.includes("/assets/styles.css?v=22") || !sw.cachedUrls.includes("/assets/app.js?v=22") || sw.cachedUrls.some((x) => /redesign\.css|styles\.css\?v=(?:18|20)|app\.js\?v=(?:14|20)/.test(x))) failures.push("Service worker cache version/legacy asset proof failed at " + viewport.name);
+    if (!reloadProof.appHeader || !reloadProof.storyCount || !reloadProof.active || reloadProof.cacheNames.length !== 1 || reloadProof.cacheNames[0] !== "wordds-shell-v23") failures.push("Hard reload did not retain the v23 production UI/cache at " + viewport.name);
+    if (!sw.registered || !sw.active || sw.cacheNames.length !== 1 || sw.cacheNames[0] !== "wordds-shell-v23" || !sw.cachedUrls.includes("/assets/styles.css?v=23") || !sw.cachedUrls.includes("/assets/app.js?v=23") || sw.cachedUrls.some((x) => /redesign\.css|styles\.css\?v=(?:18|20)|app\.js\?v=(?:14|20)/.test(x))) failures.push("Service worker cache version/legacy asset proof failed at " + viewport.name);
     if (results.consoleErrors.some((x) => x.viewport === viewport.name)) failures.push("Browser console errors at " + viewport.name);
     if (results.failedRequests.some((x) => x.viewport === viewport.name)) failures.push("Network request failure at " + viewport.name);
     if (results.failedApiResponses.some((x) => x.viewport === viewport.name)) failures.push("API request failure at " + viewport.name);
