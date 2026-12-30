@@ -16,7 +16,7 @@ class FakeSummaryBudget:
         return (
             "The company changed its pricing strategy after supplier costs rose, "
             "forcing operators to reconsider margins, customer contracts and "
-            "inventory decisions across the business.",
+            "inventory decisions across the business in several markets today.",
             {"model_name": "extractive-summarizer-v3", "model_version": "v3", "provider": "extractive"},
         )
 
