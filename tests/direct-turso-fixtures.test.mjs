@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { __test } from "../functions/_lib/direct-turso.js";
+import { stripSummaryJunk } from "../functions/_lib/summary-clean.js";
 
 test("summary hydration removes metadata and rejects short summaries",()=>{
   const s=__test.hydrate({id:1,headline:"Company raises funding",summary_60:"Illustration: Binay Sinha Company raises funding. The company plans to expand operations across three regions and hire more staff as demand increases.",source_url:"https://example.com/a",image_url:"javascript:alert(1)",tags:"[]",impact_tags:"[]"});
@@ -26,4 +27,9 @@ test("feed ranking puts business before world and diversification caps repeated 
   assert.equal(ranked[0].id,2);
   const selected=__test.diversify(ranked,4);
   assert.ok(selected.length>=2);
+});
+
+test("edge response sanitizer strips exact navigation and photo-credit prefixes",()=>{
+  assert.equal(stripSummaryJunk("| Today News View Market Dashboard The RBI flags banks' AI vendor risk."),"The RBI flags banks' AI vendor risk.");
+  assert.equal(stripSummaryJunk("Bloomberg/Getty Images Meta AI chief discussed company strategy."),"Meta AI chief discussed company strategy.");
 });
