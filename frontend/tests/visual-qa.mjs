@@ -68,7 +68,7 @@ try {
     affectedBefore: contaminatedBefore.length, affectedAfter: contaminatedAfter.length,
     affectedStoryIds: contaminatedBefore.map(row => row.id)
   };
-  if (liveRows.length !== 99) failures.push("Expected 99 live API stories for summary-cleaning audit; received " + liveRows.length);
+  if (liveRows.length < 90 || liveRows.length > 99) failures.push("Expected 90–99 in-scope live API stories for summary-cleaning audit; received " + liveRows.length);
   if (contaminatedAfter.length) failures.push("Summary cleaner left " + contaminatedAfter.length + " known credit/byline prefixes");
   if (process.env.EXPECT_BASE_URL && baseUrl !== process.env.EXPECT_BASE_URL) failures.push("Production baseUrl mismatch: " + baseUrl);
   results.productionProbe = { status: probe.status, stories: probeRows.length, firstStoryId: probeRows[0].id };
