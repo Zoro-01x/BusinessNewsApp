@@ -52,10 +52,10 @@ class StoryConnectionsEndpointTests(unittest.TestCase):
                 created_at, image_url, moderation_status, rss_category_slug)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             [
-                (1, "Current story", "Current summary with enough useful words.", "https://example.com/1", "Source A", "2026-12-30", "2026-12-30", None, "approved", "technology"),
-                (2, "Affects current story", "An approved story with useful supporting detail.", "https://example.com/2", "Source B", "2026-12-29", "2026-12-29", None, "approved", "technology"),
-                (3, "Affected by current story", "Another approved story with useful supporting detail.", "https://example.com/3", "Source C", "2026-12-28", "2026-12-28", None, "approved", "technology"),
-                (4, "Pending story", "This story is not public yet and must stay hidden.", "https://example.com/4", "Source D", "2026-12-27", "2026-12-27", None, "pending", "entertainment"),
+                (1, "Google Gemini AI code breach", "Current summary with enough useful words.", "https://example.com/1", "Source A", "2026-12-30", "2026-12-30", None, "approved", "technology"),
+                (2, "Nvidia AI chip supply chain faces delays", "An approved story with useful supporting detail.", "https://example.com/2", "Source B", "2026-12-29", "2026-12-29", None, "approved", "technology"),
+                (3, "Microsoft cloud price increase affects enterprise buyers", "Another approved story with useful supporting detail.", "https://example.com/3", "Source C", "2026-12-28", "2026-12-28", None, "approved", "technology"),
+                (4, "Netflix new movie release", "This story is not public yet and must stay hidden.", "https://example.com/4", "Source D", "2026-12-27", "2026-12-27", None, "pending", "entertainment"),
             ],
         )
         self.conn.executemany(
