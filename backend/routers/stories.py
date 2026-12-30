@@ -351,6 +351,7 @@ async def get_stories(
         )
         # Uncategorized stories are over-fetched and admitted only when the deterministic
         # business relevance gate finds explicit corporate/business evidence in the headline.
+        _cat_slugs = [s.strip() for s in (categories or category or "").split(",") if s.strip()] if (categories or category) else []
         # categories param wins over legacy category; split handles both (single value -> one slug)
         if categories and _cat_slugs:
             inner_clauses.append("s.rss_category_slug IN (" + ",".join("?" for _ in _cat_slugs) + ")")
