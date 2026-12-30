@@ -37,14 +37,22 @@ _NON_BUSINESS_HEADLINE_PATTERNS = (
 )
 
 _COMPILED_EXCLUSIONS = tuple(re.compile(pattern, re.IGNORECASE) for pattern in _NON_BUSINESS_HEADLINE_PATTERNS)
+_UNCATEGORIZED_BUSINESS_SIGNAL = re.compile(
+    r"\\b(?:ceo|cfo|company|companies|firm|firms|corporate|employee|employees|"
+    r"client|clients|founder|co-founder|revenue|earnings|profit|sales|shareholders?|"
+    r"merger|acquisition|workforce|enterprise|retailer|retail)\\b",
+    re.IGNORECASE,
+)
 
 
 def business_relevance_reason(title, classification):
     """Return a stable rejection reason, or None when the story is in scope."""
     category = str((classification or {}).get("category_slug") or "").strip().casefold()
+    headline = str(title or "").strip()
+    if category == "uncategorized" and _UNCATEGORIZED_BUSINESS_SIGNAL.search(headline):
+        category = "business-economy"
     if category not in BUSINESS_CATEGORY_SLUGS:
         return "category_not_business_scope"
-    headline = str(title or "").strip()
     if any(pattern.search(headline) for pattern in _COMPILED_EXCLUSIONS):
         return "non_business_headline"
     return None
