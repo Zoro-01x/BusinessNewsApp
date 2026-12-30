@@ -149,6 +149,7 @@ def poll_once(job_id=None, run_maintenance: bool = True, source_limit: int = 5, 
     totals = {
         "sources": 0, "found": 0, "beyond_cap": 0, "examined": 0,
         "inserted": 0, "duplicates_skipped": 0, "invalid_skipped": 0,
+        "business_relevance_rejected": 0,
         "processing_errors": 0, "source_errors": 0,
         "fetch_ms": 0, "dedup_ms": 0,
         "summary_ms": 0, "db_ms": 0,
@@ -196,6 +197,7 @@ def poll_once(job_id=None, run_maintenance: bool = True, source_limit: int = 5, 
             "dedup_ms": 0, "summary_ms": 0, "db_ms": 0,
             "matchmaker_ms": 0, "matchmaker_attempted": 0,
             "matchmaker_completed": 0, "matchmaker_failed": 0,
+            "business_relevance_rejected": 0,
         }
         try:
             result = ingest_feed(
@@ -210,13 +212,25 @@ def poll_once(job_id=None, run_maintenance: bool = True, source_limit: int = 5, 
             totals["inserted"] += result.get("articles_processed", 0)
             totals["duplicates_skipped"] += result.get("duplicates_skipped", 0)
             totals["invalid_skipped"] += result.get("invalid_skipped", 0)
+            totals["business_relevance_rejected"] += source_metrics["business_relevance_rejected"]
             totals["processing_errors"] += result.get("processing_errors", 0)
+            _logger.info("SOURCE_INGEST_METRICS %s", json.dumps({
+                "source": source["name"],
+                "found": result.get("articles_found", 0),
+                "examined": result.get("examined", 0),
+                "inserted": result.get("articles_processed", 0),
+                "duplicates": result.get("duplicates_skipped", 0),
+                "invalid": result.get("invalid_skipped", 0),
+                "business_relevance_rejected": source_metrics["business_relevance_rejected"],
+                "errors": result.get("errors", 0),
+            }, sort_keys=True, separators=(",", ":")))
         except Exception as exc:
             totals["source_errors"] += 1
             _logger.warning("[poller] %s failed: %s", source["name"], type(exc).__name__)
         for key in (
             "dedup_ms", "summary_ms", "db_ms", "matchmaker_ms",
             "matchmaker_attempted", "matchmaker_completed", "matchmaker_failed",
+            "business_relevance_rejected",
         ):
             totals[key] += source_metrics[key]
 
@@ -247,6 +261,53 @@ def poll_once(job_id=None, run_maintenance: bool = True, source_limit: int = 5, 
     )
     totals.update(summary_budget.metrics())
     _logger.info("INGESTION_METRICS %s", json.dumps(totals, sort_keys=True, separators=(",", ":")))
+    try:
+        with db_connection() as conn:
+            pending_summary = conn.execute(
+                "SELECT COUNT(*) FROM stories WHERE moderation_status = 'pending' "
+                "AND (summary_60 IS NULL OR TRIM(summary_60) = '')"
+            ).fetchone()[0]
+            pending_index = conn.execute(
+                "SELECT COUNT(*) FROM story_index_notes WHERE status = 'pending'"
+            ).fetchone()[0]
+            oldest_pending_index = conn.execute(
+                "SELECT MIN(s.created_at) FROM story_index_notes n "
+                "JOIN stories s ON s.id = n.story_id WHERE n.status = 'pending'"
+            ).fetchone()[0]
+            latest_rows = conn.execute(
+                "SELECT id, headline, published_at, created_at, moderation_status "
+                "FROM stories ORDER BY created_at DESC, id DESC LIMIT 20"
+            ).fetchall()
+            created_24h = conn.execute(
+                "SELECT COUNT(*) FROM stories WHERE created_at >= datetime('now', '-24 hours')"
+            ).fetchone()[0]
+            gap_rows = conn.execute(
+                "SELECT created_at FROM stories "
+                "WHERE created_at >= datetime('now', '-48 hours') "
+                "ORDER BY created_at ASC"
+            ).fetchall()
+            gap_hours = 0.0
+            previous = None
+            from datetime import datetime
+            for row in gap_rows:
+                value = str(row["created_at"] or "")
+                try:
+                    current = datetime.strptime(value, "%Y-%m-%d %H:%M:%S")
+                except ValueError:
+                    continue
+                if previous is not None:
+                    gap_hours = max(gap_hours, (current - previous).total_seconds() / 3600)
+                previous = current
+        _logger.info("INGESTION_SNAPSHOT %s", json.dumps({
+            "pending_without_summary": int(pending_summary or 0),
+            "pending_matchmaker_index": int(pending_index or 0),
+            "oldest_pending_matchmaker_created_at_utc": oldest_pending_index,
+            "stories_created_24h": int(created_24h or 0),
+            "longest_created_at_gap_hours_last_48h": round(gap_hours, 2),
+            "latest_20": [dict(row) for row in latest_rows],
+        }, sort_keys=True, separators=(",", ":")))
+    except Exception as snapshot_exc:
+        _logger.warning("INGESTION_SNAPSHOT_FAILED error_type=%s", type(snapshot_exc).__name__)
     if not run_maintenance:
         return totals
     try:
