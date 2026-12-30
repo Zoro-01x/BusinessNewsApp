@@ -2,14 +2,17 @@
 import json
 import os
 import sqlite3
+from contextlib import contextmanager
 import sys
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
+import requests
+
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend"))
 
-from matchmaker import _cloudflare_generate, ensure_matchmaker_schema, match_story
+from matchmaker import _cloudflare_generate, backfill_matchmaker, ensure_matchmaker_schema, match_story
 
 
 class MatchmakerTests(unittest.TestCase):
@@ -169,6 +172,47 @@ class MatchmakerTests(unittest.TestCase):
         request_body = post.call_args.kwargs["json"]
         self.assertEqual(request_body["reasoning_effort"], "none")
         self.assertEqual(request_body["chat_template_kwargs"], {"enable_thinking": False})
+
+    def test_backfill_retries_one_transient_model_timeout(self):
+        conn = sqlite3.connect(":memory:")
+        conn.row_factory = sqlite3.Row
+        conn.execute(
+            """CREATE TABLE stories (
+                id INTEGER PRIMARY KEY,
+                headline TEXT,
+                summary_60 TEXT,
+                published_at TEXT,
+                created_at TEXT
+            )"""
+        )
+        ensure_matchmaker_schema(conn)
+        conn.execute(
+            "INSERT INTO stories (id, headline, summary_60, published_at, created_at) VALUES (1, ?, ?, ?, ?)",
+            ("A real business story", "A sufficiently long summary about financing costs and business decisions.", "2026-12-30", "2026-12-30"),
+        )
+        conn.commit()
+
+        @contextmanager
+        def fake_db():
+            yield conn
+
+        with patch("database.db_connection", fake_db):
+            with patch(
+                "matchmaker.match_story",
+                side_effect=[
+                    requests.exceptions.ReadTimeout("transient timeout"),
+                    {"status": "complete", "connections": 1},
+                ],
+            ) as match:
+                result = backfill_matchmaker(1)
+
+        self.assertEqual(match.call_count, 2)
+        self.assertEqual(result["selected"], 1)
+        self.assertEqual(result["completed"], 1)
+        self.assertEqual(result["failed"], 0)
+        self.assertEqual(result["story_ids"], [1])
+        self.assertEqual(result["story_results"][0]["status"], "complete")
+        conn.close()
 
 
 if __name__ == "__main__":
