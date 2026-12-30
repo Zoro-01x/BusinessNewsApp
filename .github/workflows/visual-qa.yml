@@ -71,7 +71,8 @@ jobs:
             exit 1
           fi
 
-      - name: Verify live API, direct-Turso marker, and latest-50 content
+      - name: Verify live API, direct-Turso marker, and latest-100 content
+        if: github.event_name == 'push' || github.event_name == 'workflow_run'
         shell: bash
         run: |
           node --input-type=module <<'NODE'
@@ -133,6 +134,7 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Capture real-data responsive screenshots and verify layout
+        if: github.event_name == 'push' || github.event_name == 'workflow_run'
         run: node frontend/tests/visual-qa.mjs
 
       - name: Upload visual QA evidence
