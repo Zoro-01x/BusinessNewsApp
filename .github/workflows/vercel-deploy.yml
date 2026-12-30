@@ -1,0 +1,63 @@
+name: Vercel production deploy (CLI)
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - "backend/**"
+      - "frontend/**"
+      - "functions/**"
+      - "api/**"
+      - "scripts/**"
+      - "migrations/**"
+      - "requirements.txt"
+      - "package.json"
+      - "vercel.json"
+      - ".github/workflows/vercel-deploy.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vercel-production-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID || vars.VERCEL_ORG_ID || 'team_8zZBxvwUJ6THNnAR2yJAmD13' }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID || vars.VERCEL_PROJECT_ID || 'prj_zsS5DCxWDDRZYPK8frCRoTiItfNT' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check deployment credentials without printing values
+        shell: bash
+        run: |
+          set +x
+          printf 'VERCEL_TOKEN_PRESENT=%s\n' "$([ -n "$VERCEL_TOKEN" ] && echo yes || echo no)"
+          printf 'VERCEL_ORG_ID_PRESENT=%s\n' "$([ -n "$VERCEL_ORG_ID" ] && echo yes || echo no)"
+          printf 'VERCEL_PROJECT_ID_PRESENT=%s\n' "$([ -n "$VERCEL_PROJECT_ID" ] && echo yes || echo no)"
+          if [ -z "$VERCEL_TOKEN" ]; then
+            echo "::error::VERCEL_TOKEN is missing; no deployment was attempted."
+            exit 1
+          fi
+      - name: Install Vercel CLI
+        run: npm install --global vercel@latest
+      - name: Link the existing production project
+        shell: bash
+        run: |
+          set +x
+          mkdir -p .vercel
+          node -e 'require("fs").writeFileSync(".vercel/project.json", JSON.stringify({orgId: process.env.VERCEL_ORG_ID, projectId: process.env.VERCEL_PROJECT_ID}))'
+      - name: Pull production settings
+        run: vercel pull --yes --environment=production --token="$VERCEL_TOKEN" --scope=aariv2
+      - name: Build production artifact
+        run: vercel build --prod --token="$VERCEL_TOKEN"
+      - name: Deploy production artifact
+        run: vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN" --scope=aariv2
