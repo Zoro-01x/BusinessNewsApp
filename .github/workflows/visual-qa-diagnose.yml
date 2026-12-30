@@ -3,19 +3,20 @@ name: Visual QA diagnose (temporary)
 # Temporary diagnostic: runs the visual QA browser test against production
 # and commits results.json back to this branch so failures can be read
 # without downloading Actions logs/artifacts. Delete after diagnosis.
+# Trigger is path-filtered to this file only, so the results commit it
+# pushes does not retrigger it.
 
 on:
-  workflow_dispatch:
   push:
     branches: [arena/62f5a46e-businessnewsapp]
+    paths:
+      - ".github/workflows/visual-qa-diagnose.yml"
 
 permissions:
   contents: write
 
 jobs:
   diagnose:
-    # The results commit pushed by this workflow must not retrigger it.
-    if: ${{ !contains(github.event.head_commit.message, 'diagnose: visual QA results') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
