@@ -109,7 +109,16 @@ try {
   // Verify the requested production story and capture its actual mobile detail UI.
   {
     const qaContext = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
-    await qaContext.addInitScript((api) => localStorage.setItem("bn.api", api), apiBase);
+    await qaContext.addInitScript((api) => {
+      localStorage.setItem("bn.api", api);
+      localStorage.setItem("wordds.store.v1", JSON.stringify({
+        version: 1,
+        projects: [{ id: "qa-old-story-project", title: "QA old saved story" }],
+        projectStories: [{ projectId: "qa-old-story-project", storyId: "9965", added: "2026-01-01T00:00:00.000Z" }],
+        notes: [],
+        migrationVersion: 1
+      }));
+    }, apiBase);
     const qaPage = await qaContext.newPage();
     const firstPageDiagnostics = { console: [], pageErrors: [], failedRequests: [], responses: [] };
     qaPage.on("console", msg => { if (msg.type() === "error") firstPageDiagnostics.console.push(msg.text()); });
@@ -126,6 +135,47 @@ try {
       results.screenshots.push(debugPath);
       throw error;
     }
+    // Category tabs must fetch their own server-filtered corpus, not filter the first 100 rows.
+    const categoryData = await (await qaPage.request.get(apiBase + "/categories")).json();
+    const populatedCategories = categoryData.filter(category => Number(category.story_count) > 0);
+    const categoryAudit = [];
+    for (const category of populatedCategories) {
+      const response = await qaPage.request.get(apiBase + "/stories?category=" + encodeURIComponent(category.slug) + "&limit=500&offset=0");
+      const rows = response.ok() ? await response.json() : [];
+      categoryAudit.push({ slug: category.slug, name: category.name, expected: category.story_count, status: response.status(), returned: rows.length });
+    }
+    results.categoryAudit = categoryAudit;
+    const emptyPopulated = categoryAudit.filter(row => row.expected > 0 && row.returned === 0);
+    if (emptyPopulated.length) failures.push("Categories with DB stories returned no rows: " + JSON.stringify(emptyPopulated));
+    const visibleTabs = qaPage.locator(".category-tabs [data-category]");
+    const categoryScreenshots = [];
+    for (const category of populatedCategories.slice(0, 2)) {
+      const tab = qaPage.locator('.category-tabs [data-category="' + category.slug + '"]');
+      await tab.click();
+      await qaPage.locator(".story-row").first().waitFor({ state: "visible", timeout: 30000 });
+      const count = await qaPage.locator(".story-row").count();
+      categoryScreenshots.push({ slug: category.slug, name: category.name, count, screenshot: "artifacts/wordds-visual-qa/category-" + category.slug + "-390x844.png" });
+      await qaPage.screenshot({ path: categoryScreenshots.at(-1).screenshot, fullPage: true });
+      results.screenshots.push(categoryScreenshots.at(-1).screenshot);
+      if (!count) failures.push("Category tab rendered zero rows: " + category.slug);
+    }
+    results.categoryTabScreenshots = categoryScreenshots;
+    const oldStory = await qaPage.request.get(apiBase + "/stories/9965");
+    results.oldSavedStoryApi = { status: oldStory.status(), id: oldStory.ok() ? (await oldStory.json()).id : null };
+    if (!oldStory.ok()) failures.push("Old saved story 9965 is unavailable for project hydration test");
+    await qaPage.locator('.bottom-nav [data-action="projects"]').click();
+    await qaPage.locator('.project-row[data-project="qa-old-story-project"]').waitFor({ state: "visible", timeout: 10000 });
+    await qaPage.locator('.project-row[data-project="qa-old-story-project"]').click();
+    await qaPage.locator('.project-story[data-story="9965"]').waitFor({ state: "visible", timeout: 30000 });
+    results.oldSavedStoryProject = { rendered: true, title: await qaPage.locator('.project-story[data-story="9965"] h3').innerText() };
+    await qaPage.locator('.bottom-nav [data-action="feed"]').click();
+    await qaPage.locator(".story-row").first().waitFor({ state: "visible", timeout: 30000 });
+    const excerptAudit = await qaPage.locator(".story-excerpt").first().evaluate(element => ({lineClamp:getComputedStyle(element).webkitLineClamp,whiteSpace:getComputedStyle(element).whiteSpace,display:getComputedStyle(element).display,height:Math.round(element.getBoundingClientRect().height),lineHeight:getComputedStyle(element).lineHeight}));
+    results.feedExcerptAudit = excerptAudit;
+    if (excerptAudit.lineClamp !== "3" || excerptAudit.whiteSpace === "nowrap" || excerptAudit.display !== "-webkit-box") failures.push("Feed summary is not configured for three-line clamping: " + JSON.stringify(excerptAudit));
+    const feedPath = "artifacts/wordds-visual-qa/feed-p0-390x844.png";
+    await qaPage.screenshot({ path: feedPath, fullPage: true });
+    results.screenshots.push(feedPath);
     const proof = await qaPage.evaluate(async () => {
       const storyResponse = await fetch("/stories/26246", { headers: { Accept: "application/json" } });
       const connectionResponse = await fetch("/stories/26246/connections", { headers: { Accept: "application/json" } });

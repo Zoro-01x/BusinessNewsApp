@@ -33,3 +33,17 @@ test("edge response sanitizer strips exact navigation and photo-credit prefixes"
   assert.equal(stripSummaryJunk("| Today News View Market Dashboard The RBI flags banks' AI vendor risk."),"The RBI flags banks' AI vendor risk.");
   assert.equal(stripSummaryJunk("Bloomberg/Getty Images Meta AI chief discussed company strategy."),"Meta AI chief discussed company strategy.");
 });
+
+test("summary cleaner removes skip-link and source entity prefixes",()=>{
+  const prefixes=[
+    "Skip Navigation Skip to content 【entity-CNBC¦canonical_name=CNBC】 CNBC says banks are expanding AI risk reviews across the financial sector.",
+    "【entity-TechCrunch¦canonical_name=TechCrunch】 Skip Navigation TechCrunch reports that the company raised new funding to expand operations.",
+    "Skip to content 【entity-Reuters¦canonical_name=Reuters】 The central bank held rates steady as inflation eased."
+  ];
+  const cleaned=prefixes.map(value=>stripSummaryJunk(value));
+  assert.deepEqual(cleaned,[
+    "CNBC says banks are expanding AI risk reviews across the financial sector.",
+    "TechCrunch reports that the company raised new funding to expand operations.",
+    "The central bank held rates steady as inflation eased."
+  ]);
+});
