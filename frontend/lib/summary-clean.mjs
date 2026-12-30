@@ -10,7 +10,8 @@ export function cleanSummaryText(input, author = "") {
   do {
     previous = value;
     value = value
-      .replace(/^(?:skip\s+(?:navigation|to\s+content)\b[\s|•·—–-]*)+/i, "")
+      .replace(/^(?:[|•·]\s*)?(?:(?:[A-Z0-9][A-Z0-9&.'’\-]*\s+){0,3})skip\s+(?:navigation|to\s+(?:main\s+)?content)\b[\s|•·—–-]*/i, "")
+      .replace(/^(?:(?:comment loader|save story|save this story)\s*)+/i, "")
       .replace(/^(?:【entity-[^】]+】[\s|•·—–-]*)+/i, "");
   } while (value !== previous);
   value = value.replace(/^Illustration:\s*Binay Sinha\s*/i, "");

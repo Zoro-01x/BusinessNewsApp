@@ -46,4 +46,5 @@ test("summary cleaner removes skip-link and source entity prefixes",()=>{
     "TechCrunch reports that the company raised new funding to expand operations.",
     "The central bank held rates steady as inflation eased."
   ]);
+  assert.equal(stripSummaryJunk("| WIRED Skip to main content Comment Loader Save Story Save this story Comment Loader Save Story Save this story trying to be truly private online. Experts say device makers need stronger privacy controls."),"trying to be truly private online. Experts say device makers need stronger privacy controls.");
 });
