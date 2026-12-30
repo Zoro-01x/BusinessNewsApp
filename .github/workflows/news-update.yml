@@ -5,6 +5,8 @@ on:
     branches: [master]
     paths:
       - ".github/workflows/news-update.yml"
+      - "backend/turso_conn.py"
+      - "scripts/apply_matchmaker_migration.py"
   schedule:
     - cron: "7 * * * *" # hourly fallback until the Cloudflare dispatcher is deployed
   workflow_dispatch:

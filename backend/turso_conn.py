@@ -107,7 +107,7 @@ class TursoCursor:
                     "FROM pragma_table_info('" + table + "')"
                 )}}
             ])
-            rows, keys = _rows_from_result(results[0] if results else {})
+            keys, rows = _rows_from_result(results[0] if results else {})
             self._rows = [self._conn.row_factory(keys, vals) for vals in rows] if self._conn.row_factory else rows
         else:
             self._rows = []
