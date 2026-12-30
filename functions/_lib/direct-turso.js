@@ -3,6 +3,13 @@ const EXCLUDE = [/^\s*how\s+to\b/i,/^\s*quiz\s*:/i,/\bcomedian\b/i,/\bcampervan\
 const IMPACT = /\b(?:business|company|companies|corporate|firm|firms|ceo|cfo|employee|employees|jobs|hiring|layoffs|revenue|earnings|profit|sales|shares|stocks?|market|markets|investor|investors|investment|funding|startup|startups|merger|acquisition|trade|tariff|sanction|export|import|oil|energy|gas|supply|shipping|manufacturing|factory|ai|artificial intelligence|cyber|hack|breach|competition|subsidy|subsidies|minimum wage|wage|wages|labor|labour|worker|workers|geothermal|grid|power|electricity|renewable|solar|wind|utility|utilities|semiconductor|chip|chips|inflation|gdp|economy|economic|bank|banks|rbi|interest rate|currency|tax|budget|capital|credit|debt|bond|finance|financial|retail|retailer|real estate|property|billion|million)\b/i;
 const DIRECT = /\b(?:business|manufacturer|manufacturers|supplier|suppliers|equipment|borrowing|price|prices|pricing|subscription|subscriptions|inflation|ai|artificial intelligence|cyber|cyberattack|hack|hacks|breach|breaches|chip|chips|semiconductor|competition|subsidy|subsidies|minimum wage|wage|wages|labor|labour|worker|workers|fortune|entrepreneur|industrialist|tycoon|geothermal|grid|power|electricity|renewable|solar|wind|utility|utilities|ceo|cfo|company|companies|firm|firms|corporate|employee|employees|client|clients|founder|co-founder|revenue|earnings|profit|sales|shareholders?|merger|acquisition|workforce|enterprise|retailer|retail|investor|investors|investment|funding|startup|startups|bankruptcy|bankruptcies|billionaire|donation|pledge|restaurant)\b/i;
 const CATEGORY_NAMES = {"business-economy":"Business & Economy","markets-finance":"Markets & Finance","technology":"Technology","india-national":"India / National","world-international":"World / International","politics-governance":"Politics & Governance","science":"Science","health":"Health","education-career":"Education & Career","sports":"Sports","entertainment":"Entertainment","lifestyle":"Lifestyle","environment-weather":"Environment & Weather","crime-law":"Crime & Law"};
+// Subcategory names in rss_taxonomy.py map order (mirrors the Python
+// /industries shape {name, slug, story_count}).
+const SUBCATEGORY_NAMES = ["US","UK / Europe","China","Russia","Middle East","War & Conflict","Diplomacy","National Politics","States","Govt Schemes","Defence","Elections","Judiciary / Law","Corruption / Scam","Economy / GDP","RBI / Banking","Startups","Jobs","Corporate / Business","Real Estate","Agriculture Business","Stocks","Crypto","Mutual Funds / SIP","Bonds / G-Sec","Forex","Commodities","AI","Gadgets","Cybersecurity","SpaceTech","EV / Chips","Space / Research","Diseases","Mental Health / Fitness","Medicine","Exams","College / Abroad","Cricket","Football","Olympics / Others","Cinema / OTT","Gaming","Music / Celebrity","Food / Travel","Fashion / Religion","Weather / Disaster","Climate / Pollution","Crime","Cyber Crime"];
+const LIST_COLUMNS = "s.id,s.headline,s.summary_60,s.source_url,s.source_name,s.author,s.published_at,s.category_id,s.industry_id,s.tags,s.impact_tags,s.image_url,s.is_breaking,s.moderation_status,s.created_at,s.rss_category_slug,s.rss_subcategory_slug";
+const LIST_OUTPUT_COLUMNS = "id,headline,summary_60,source_url,source_name,author,published_at,category_id,industry_id,tags,impact_tags,image_url,is_breaking,moderation_status,created_at,rss_category_slug,rss_subcategory_slug,category_name,category_slug,industry_name,industry_slug";
+function slugify(v){return String(v||"").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"")}
+function escapeLike(v){return String(v||"").replace(/\\/g,"\\\\").replace(/%/g,"\\%").replace(/_/g,"\\_")}
 function relevant(s) {
   const h=String(s.headline||"").trim(); if(!h||EXCLUDE.some(r=>r.test(h)))return false;
   const c=String(s.rss_category_slug||"").toLowerCase();
@@ -66,6 +73,13 @@ export async function handleDirect(request,env){
   const counts=Object.fromEntries(rows.map(x=>[x.slug,x.story_count]));
   return json(Object.entries(CATEGORY_NAMES).map(([slug,name])=>({name,slug,story_count:counts[slug]||0})).concat(counts.uncategorized?[{name:"Uncategorized",slug:"uncategorized",story_count:counts.uncategorized}]:[]));
  }
+ if(p==="/industries"){
+  const rows=await query(env,"SELECT COALESCE(NULLIF(rss_subcategory_slug,''),'uncategorized') slug,COUNT(*) story_count FROM stories WHERE moderation_status='approved' GROUP BY slug");
+  const counts=Object.fromEntries(rows.map(x=>[x.slug,x.story_count]));const out=[],seen=new Set();
+  for(const name of SUBCATEGORY_NAMES){const slug=slugify(name);if(seen.has(slug))continue;seen.add(slug);out.push({name,slug,story_count:counts[slug]||0})}
+  if(counts.uncategorized)out.push({name:"Uncategorized",slug:"uncategorized",story_count:counts.uncategorized});
+  return json(out);
+ }
  if(p==="/stories"){
   const q=u.searchParams,limit=Math.min(500,Math.max(1,Number(q.get("limit")||50))),offset=Math.max(0,Number(q.get("offset")||0));
   const max=Number(q.get("snapshot_max_id")||0)||Number((await query(env,"SELECT COALESCE(MAX(id),0) max_id FROM stories WHERE moderation_status='approved'"))[0]?.max_id||0);
@@ -78,19 +92,52 @@ export async function handleDirect(request,env){
   const excludes=csv(q.get("exclude_ids")).map(Number).filter(Number.isFinite);if(excludes.length){where.push("s.id NOT IN ("+excludes.map(()=>"?").join(",")+")");args.push(...excludes)}
   if(q.has("impact")){where.push("s.id IN (SELECT sit.story_id FROM story_impact_tags sit JOIN impact_dimensions d ON d.id=sit.dimension_id WHERE d.slug=?)");args.push(q.get("impact"))}
   const from=q.get("date_from"),to=q.get("date_to");if(from){where.push("COALESCE(NULLIF(s.published_at,''),s.created_at)>=?");args.push(new Date(from+"T00:00:00+05:30").toISOString().slice(0,19).replace("T"," "))}if(to){where.push("COALESCE(NULLIF(s.published_at,''),s.created_at)<?");args.push(new Date(new Date(to+"T00:00:00+05:30").getTime()+86400000).toISOString().slice(0,19).replace("T"," "))}
-  const base="WITH ranked AS (SELECT s.*,MIN(c.name) category_name,MIN(c.slug) category_slug,MIN(i.name) industry_name,MIN(i.slug) industry_slug,ROW_NUMBER() OVER(PARTITION BY s.source_name,CASE WHEN trim(s.headline)='' THEN s.id ELSE lower(trim(s.headline)) END ORDER BY COALESCE(NULLIF(s.published_at,''),s.created_at) DESC,s.id DESC) dup FROM stories s LEFT JOIN story_categories sc ON sc.story_id=s.id LEFT JOIN categories c ON c.id=sc.category_id LEFT JOIN story_industries si ON si.story_id=s.id LEFT JOIN industries i ON i.id=si.industry_id WHERE "+where.join(" AND ")+" GROUP BY s.id) SELECT * FROM ranked WHERE dup=1";
-  let rows=await query(env,base+" ORDER BY COALESCE(NULLIF(published_at,''),created_at) "+(q.get("sort")==="oldest"?"ASC":"DESC")+",id "+(q.get("sort")==="oldest"?"ASC":"DESC")+" LIMIT ? OFFSET ?",[...args,Math.min(500,limit*3),offset]);
-  rows=rows.map(hydrate).filter(s=>s.summary_60);
-  const defaultFeed=!cats.length&&!inds.length&&!src.length&&!from&&!to&&!q.has("ids")&&!excludes.length&&!q.has("impact")&&!q.has("q")&&(q.get("sort")||"newest")==="newest";
-  if(defaultFeed)rows=rows.filter(relevant).sort((a,b)=>priority(a)-priority(b)||String(b.published_at||b.created_at).localeCompare(String(a.published_at||a.created_at))||b.id-a.id);
-  if(q.has("q")){const words=q.get("q").trim().toLowerCase().split(/\s+/).slice(0,8);rows=rows.filter(s=>words.every(w=>[s.headline,s.summary_60,s.source_name].some(x=>String(x||"").toLowerCase().includes(w)))).sort((a,b)=>{const score=s=>words.reduce((n,w)=>n+(String(s.headline||"").toLowerCase().includes(w)?12:0)+(String(s.summary_60||"").toLowerCase().includes(w)?11:0)+(String(s.source_name||"").toLowerCase().includes(w)?11:0),0);return score(b)-score(a)})}
-  if(defaultFeed)rows=diversify(rows,limit);else rows=rows.slice(0,limit);
-  // Feed/category/search payloads are summaries, not article bodies. Keep full content
-  // available only on the single-story detail endpoint.
-  const fullPayloadBytes=new TextEncoder().encode(JSON.stringify(rows)).length;
-  rows=rows.map(({content,...story})=>story);
-  const slimPayloadBytes=new TextEncoder().encode(JSON.stringify(rows)).length;
-  return json(rows,200,{"X-Feed-Snapshot-Max-Id":String(max),"X-Feed-Payload-Bytes-Before":String(fullPayloadBytes),"X-Feed-Payload-Bytes-After":String(slimPayloadBytes)});
+  // Server `q` semantics: LIKE substring, AND across words, each word in
+  // headline/summary/source. Filtering in SQL before LIMIT means matches
+  // beyond the first candidate window are found (the in-app search remains
+  // whole-word over the client corpus).
+  const words=q.has("q")?q.get("q").trim().toLowerCase().split(/\s+/).filter(Boolean).slice(0,8):[];
+  for(const w of words){const pattern="%"+escapeLike(w)+"%";where.push("(lower(s.headline) LIKE ? ESCAPE '\\' OR lower(s.summary_60) LIKE ? ESCAPE '\\' OR lower(s.source_name) LIKE ? ESCAPE '\\')");args.push(pattern,pattern,pattern)}
+  const base="WITH ranked AS (SELECT "+LIST_COLUMNS+",MIN(c.name) category_name,MIN(c.slug) category_slug,MIN(i.name) industry_name,MIN(i.slug) industry_slug,ROW_NUMBER() OVER(PARTITION BY s.source_name,CASE WHEN trim(s.headline)='' THEN s.id ELSE lower(trim(s.headline)) END ORDER BY COALESCE(NULLIF(s.published_at,''),s.created_at) DESC,s.id DESC) dup FROM stories s LEFT JOIN story_categories sc ON sc.story_id=s.id LEFT JOIN categories c ON c.id=sc.category_id LEFT JOIN story_industries si ON si.story_id=s.id LEFT JOIN industries i ON i.id=si.industry_id WHERE "+where.join(" AND ")+" GROUP BY s.id) SELECT "+LIST_OUTPUT_COLUMNS+" FROM ranked WHERE dup=1";
+  const totalCount=Number((await query(env,"SELECT COUNT(*) AS total_count FROM ("+base+")",args))[0]?.total_count||0);
+  const defaultFeed=!cats.length&&!inds.length&&!src.length&&!from&&!to&&!q.has("ids")&&!excludes.length&&!q.has("impact")&&!words.length&&(q.get("sort")||"newest")==="newest";
+  let orderSql,orderArgs=[];
+  if(words.length){
+   const scoreParts=[],scoreArgs=[];
+   for(const w of words){const pattern="%"+escapeLike(w)+"%";for(const [col,weight] of [["headline",12],["summary_60",11],["source_name",11]]){scoreParts.push("(CASE WHEN lower("+col+") LIKE ? ESCAPE '\\' THEN "+weight+" ELSE 0 END)");scoreArgs.push(pattern)}}
+   orderSql=" ORDER BY ("+scoreParts.join(" + ")+") DESC,COALESCE(NULLIF(published_at,''),created_at) DESC,id DESC";orderArgs=scoreArgs;
+  }else if(defaultFeed){
+   orderSql=" ORDER BY CASE WHEN rss_subcategory_slug='startups' THEN 2 WHEN rss_category_slug='business-economy' THEN 0 WHEN rss_category_slug='markets-finance' THEN 1 WHEN rss_category_slug='technology' THEN 2 WHEN rss_category_slug='india-national' THEN 3 WHEN rss_category_slug='world-international' THEN 4 ELSE 5 END,COALESCE(NULLIF(published_at,''),created_at) DESC,id DESC";
+  }else{
+   const direction=q.get("sort")==="oldest"?"ASC":"DESC";
+   orderSql=" ORDER BY COALESCE(NULLIF(published_at,''),created_at) "+direction+",id "+direction;
+  }
+  const orderedSql=base+orderSql,orderedArgs=[...args,...orderArgs];
+  // Chunked accumulation in SQL order until offset+limit *processed* rows
+  // are collected, then slice. LIMIT/OFFSET only chunk the raw SQL stream;
+  // relevance/diversify processing consumes the accumulated prefix, so
+  // pages are disjoint and full (previously a single limit*3 candidate
+  // window was consumed differently per page and pages shrank/overlapped).
+  const needed=offset+limit,chunkSize=Math.min(500,Math.max(50,needed*3));
+  let sqlOffset=0;const processed=[];let selected=[];
+  while(true){
+   const chunkRaw=await query(env,orderedSql+" LIMIT ? OFFSET ?",[...orderedArgs,chunkSize,sqlOffset]);
+   if(!chunkRaw.length)break;
+   sqlOffset+=chunkRaw.length;
+   const hydrated=chunkRaw.map(hydrate).filter(s=>s.summary_60);
+   if(defaultFeed){
+    processed.push(...hydrated.filter(relevant).sort((a,b)=>priority(a)-priority(b)||String(b.published_at||b.created_at).localeCompare(String(a.published_at||a.created_at))||b.id-a.id));
+    selected=diversify(processed,needed);
+   }else{
+    processed.push(...hydrated);selected=processed;
+   }
+   if(selected.length>=needed||chunkRaw.length<chunkSize)break;
+  }
+  const rows=selected.slice(offset,needed);
+  // Slim list payloads: the explicit column list above never selects the
+  // article body (`content` stays detail-only), so before/after are equal.
+  const payloadBytes=new TextEncoder().encode(JSON.stringify(rows)).length;
+  return json(rows,200,{"X-Feed-Snapshot-Max-Id":String(max),"X-Feed-Payload-Bytes-Before":String(payloadBytes),"X-Feed-Payload-Bytes-After":String(payloadBytes),"X-Total-Count":String(totalCount),"X-Feed-Offset":String(offset),"X-Feed-Limit":String(limit),"X-Feed-Processed-Count":String(selected.length)});
  }
  const m=p.match(/^\/stories\/(\d+)(?:\/(connections))?$/);if(m){
   const id=Number(m[1]);
@@ -105,4 +152,4 @@ export async function handleDirect(request,env){
  return json({detail:"Not found"},404);
 }
 
-export const __test = { cleanSummary, hydrate, relevant, priority, diversify };
+export const __test = { cleanSummary, hydrate, relevant, priority, diversify, escapeLike, slugify, SUBCATEGORY_NAMES, LIST_COLUMNS };

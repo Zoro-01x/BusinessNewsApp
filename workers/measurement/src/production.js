@@ -1,11 +1,27 @@
-const ALLOWED_ORIGINS = new Set(["https://business-news-app.vercel.app"]);
+const ALLOWED_ORIGINS = new Set([
+  "https://business-news-app.vercel.app",
+  "https://wordds.pages.dev",
+  "https://businessnews-preview.pages.dev"
+]);
+// Cloudflare Pages hosts (branch/preview subdomains included). Lookalikes
+// such as wordds.pages.dev.evil.com do not end with ".wordds.pages.dev".
+const ALLOWED_PAGES_HOSTS = ["wordds.pages.dev", "businessnews-preview.pages.dev"];
 const MAX_BODY_BYTES = 16 * 1024;
 const MAX_BATCH = 50;
 const MAX_EVENTS_PER_VISITOR_IST_DAY = 120;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export function isAllowedOrigin(origin) {
-  return typeof origin === "string" && ALLOWED_ORIGINS.has(origin);
+  if (typeof origin !== "string") return false;
+  if (ALLOWED_ORIGINS.has(origin)) return true;
+  try {
+    const url = new URL(origin);
+    if (url.protocol !== "https:" || url.origin !== origin) return false;
+    const host = url.hostname.toLowerCase();
+    return ALLOWED_PAGES_HOSTS.some(base => host === base || host.endsWith("." + base));
+  } catch {
+    return false;
+  }
 }
 export function istDay(date = new Date()) {
   const parts = new Intl.DateTimeFormat("en-CA", {timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(date);

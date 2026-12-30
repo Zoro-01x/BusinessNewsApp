@@ -154,9 +154,10 @@ def _headline_entities(headline: Any) -> set:
 def _diversify_feed_rows(rows: list, limit: int) -> list:
     """Diversity v1: de-cluster named headline entities and cap World in the first five.
 
-    The endpoint fetches limit+20 candidates and then reorders/skips rows in Python.
-    This intentionally accepts a pagination tradeoff: a deferred candidate can appear
-    on a later page because the database offset is applied before this in-memory pass.
+    The endpoint accumulates SQL-ordered chunks until it holds offset+limit
+    diversified rows, then slices the requested page, so pages are disjoint
+    and full (diversify skips are consumed from the processed prefix, never
+    re-emitted on a later page).
     """
     candidates = list(rows)
     non_world_total = sum(
@@ -513,24 +514,16 @@ async def get_stories(
             )
         order_sql += (
             f" COALESCE(NULLIF({sort_key_sql('published_at')}, ''), "
-            f"{sort_key_sql('created_at')}) {direction}, id {direction} LIMIT ? OFFSET ?"
+            f"{sort_key_sql('created_at')}) {direction}, id {direction}"
+        )
+        # SQL-filter total (before relevance/diversify processing) for paging
+        # headers. `params` here holds inner filters + q-condition params;
+        # relevance_params only feed the ORDER BY expression added below.
+        total_count = int(
+            conn.execute(f"SELECT COUNT(*) AS n FROM ({query})", params).fetchone()[0] or 0
         )
         query += order_sql
-        params.extend(relevance_params)
-        candidate_limit = min(500, limit * 3) if default_newest_feed and not q else limit
-        params.extend([candidate_limit, offset])
-
-        rows = conn.execute(query, params).fetchall()
-        if default_newest_feed and not q:
-            rows = [
-                row for row in rows
-                if is_business_relevant(
-                    row["headline"],
-                    {"category_slug": row["rss_category_slug"]},
-                    " ".join(str(dict(row).get(k) or "") for k in ("summary_60", "content")),
-                )
-            ]
-            rows = _diversify_feed_rows(_rank_default_feed_rows(rows), limit)
+        ordered_params = list(params) + list(relevance_params)
 
         cat_override = None
         ind_override = None
@@ -543,9 +536,56 @@ async def get_stories(
             if r:
                 ind_override = (r[0], r[1])
 
+        # Chunked accumulation in SQL order: LIMIT/OFFSET apply to raw SQL
+        # rows only as a chunking device. Rows are relevance-gated, hydrated,
+        # and (for the default feed) ranked/diversified in Python, and we
+        # keep fetching chunks until offset+limit *processed* rows are in
+        # hand. Slicing the processed prefix makes pages disjoint and full;
+        # the previous single candidate window shrank pages unpredictably.
+        needed = offset + limit
+        chunk_size = min(500, max(50, needed * 3))
+        sql_offset = 0
+        processed_rows: list = []
+        selected_rows: list = []
+        while True:
+            chunk = conn.execute(
+                query + " LIMIT ? OFFSET ?",
+                [*ordered_params, chunk_size, sql_offset],
+            ).fetchall()
+            if not chunk:
+                break
+            raw_chunk_len = len(chunk)
+            sql_offset += raw_chunk_len
+            for row in chunk:
+                if default_newest_feed and not q:
+                    if not is_business_relevant(
+                        row["headline"],
+                        {"category_slug": row["rss_category_slug"]},
+                        " ".join(str(dict(row).get(k) or "") for k in ("summary_60", "content")),
+                    ):
+                        continue
+                story = _hydrate_story(row)
+                if not story.get("summary_60"):
+                    continue
+                processed_rows.append(story)
+            if default_newest_feed and not q:
+                selected_rows = _diversify_feed_rows(
+                    _rank_default_feed_rows(processed_rows), needed
+                )
+            else:
+                selected_rows = processed_rows
+            if len(selected_rows) >= needed or raw_chunk_len < chunk_size:
+                break
+        page_rows = selected_rows[offset:needed]
+        processed_count = len(selected_rows)
+
+    response.headers["X-Total-Count"] = str(total_count)
+    response.headers["X-Feed-Offset"] = str(offset)
+    response.headers["X-Feed-Limit"] = str(limit)
+    response.headers["X-Feed-Processed-Count"] = str(processed_count)
+
     stories = []
-    for row in rows:
-        story = _hydrate_story(row)
+    for story in page_rows:
         if not story.get("summary_60"):
             continue
         if cat_override is not None:

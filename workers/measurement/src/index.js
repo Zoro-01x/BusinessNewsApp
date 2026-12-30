@@ -1,12 +1,23 @@
 const ALLOWED_ORIGINS = new Set([
   "https://business-news-app.vercel.app",
+  "https://wordds.pages.dev",
   "https://businessnews-preview.pages.dev"
 ]);
+const ALLOWED_PAGES_HOSTS = ["wordds.pages.dev", "businessnews-preview.pages.dev"];
 
 function isAllowedOrigin(origin) {
   if (ALLOWED_ORIGINS.has(origin)) return true;
-  if (typeof origin !== "string" ||
-      !origin.startsWith("https://business-news-app-") ||
+  if (typeof origin !== "string") return false;
+  try {
+    const url = new URL(origin);
+    if (url.protocol === "https:" && url.origin === origin) {
+      const host = url.hostname.toLowerCase();
+      if (ALLOWED_PAGES_HOSTS.some(base => host === base || host.endsWith("." + base))) return true;
+    }
+  } catch {
+    return false;
+  }
+  if (!origin.startsWith("https://business-news-app-") ||
       !origin.endsWith(".vercel.app")) return false;
   try {
     const url = new URL(origin);

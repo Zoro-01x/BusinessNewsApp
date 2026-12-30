@@ -64,6 +64,32 @@ test("wrong origin is rejected without CORS permission", async () => {
   assert.equal(result.headers.get("Access-Control-Allow-Origin"), null);
 });
 
+test("Cloudflare Pages origins are accepted on the preview worker", async () => {
+  for (const pagesOrigin of [
+    "https://wordds.pages.dev",
+    "https://businessnews-preview.pages.dev",
+    "https://feat-wordds.wordds.pages.dev",
+    "https://feat-preview.businessnews-preview.pages.dev"
+  ]) {
+    const result = await handleRequest(request(valid, pagesOrigin), {DB: fakeDb()});
+    assert.equal(result.status, 204, pagesOrigin);
+    assert.equal(result.headers.get("Access-Control-Allow-Origin"), pagesOrigin);
+  }
+});
+
+test("Cloudflare Pages lookalike origins are rejected on the preview worker", async () => {
+  for (const badOrigin of [
+    "https://wordds.pages.dev.evil.com",
+    "https://evilwordds.pages.dev",
+    "https://wordds-pages.dev",
+    "https://businessnews-preview.pages.dev.evil.com"
+  ]) {
+    const result = await handleRequest(request(valid, badOrigin), {DB: fakeDb()});
+    assert.equal(result.status, 403, badOrigin);
+    assert.equal(result.headers.get("Access-Control-Allow-Origin"), null, badOrigin);
+  }
+});
+
 test("this project's Vercel preview origin is accepted", async () => {
   const previewOrigin = "https://business-news-app-git-feat-wordds-measurement-worker-aariv2.vercel.app";
   const result = await handleRequest(request(valid, previewOrigin), {DB: fakeDb()});

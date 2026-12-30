@@ -1591,7 +1591,7 @@ ok("final Wordds shell exposes only Feed, Projects and Search navigation", () =>
 ok("styles.css is the sole light-only visual source and uses the approved palette", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
-  assert.match(html, /styles\.css\?v=23/);
+  assert.match(html, /styles\.css\?v=24/);
   assert.doesNotMatch(html, /redesign\.css/);
   for (const token of ["--white:#FFFFFF","--black:#000000","--ink:#374151","--muted:#6B7280","--surface:#F3F4F6","--border:#E5E7EB","--dot:#1E40AF"]) assert.ok(css.includes(token), token);
   assert.match(css, /font-family:Nunito/);
@@ -1646,11 +1646,11 @@ ok("whole-word search covers the full loaded corpus and source fields", () => {
 ok("service worker cache version matches the final app and stylesheet assets", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(sw, /wordds-shell-v23/);
-  assert.match(sw, /styles\.css\?v=23/);
-  assert.match(sw, /app\.js\?v=23/);
+  assert.match(sw, /wordds-shell-v24/);
+  assert.match(sw, /styles\.css\?v=24/);
+  assert.match(sw, /app\.js\?v=24/);
   assert.doesNotMatch(sw, /redesign\.css/);
-  assert.match(html, /app\.js\?v=23/);
+  assert.match(html, /app\.js\?v=24/);
   assert.match(html, /serviceWorker\.register\("\/sw\.js"\)/);
   assert.match(sw, /SHELL_ASSETS=\["\/app"/);
 });
@@ -1710,6 +1710,74 @@ ok("whole-word search rejects prefixes and requires every query word across head
   assert.deepEqual(searchWholeWordStories(rows,"chip market").map(s=>s.id),[11,13]);
   assert.deepEqual(searchWholeWordStories(rows,"chi cloud").map(s=>s.id),[]);
 });
+
+/* ---------- deep-audit fixes (Dec 30-31) ---------- */
+import { sizedImage, imageSrcSet } from "../lib/image-url.mjs";
+
+ok("sizedImage rewrites w/width params down to the display target", () => {
+  assert.equal(sizedImage("https://cdn.example.com/a.jpg?w=2400&q=80", 352), "https://cdn.example.com/a.jpg?w=352&q=80");
+  assert.equal(sizedImage("https://cdn.example.com/a.jpg?width=1600", 640), "https://cdn.example.com/a.jpg?width=640");
+  assert.equal(sizedImage("https://cdn.example.com/a.jpg?w=1200", 176), "https://cdn.example.com/a.jpg?w=176");
+});
+
+ok("sizedImage never upscales and leaves other URLs unchanged", () => {
+  assert.equal(sizedImage("https://cdn.example.com/a.jpg?w=88", 352), "https://cdn.example.com/a.jpg?w=88");
+  assert.equal(sizedImage("https://cdn.example.com/a.jpg", 352), "https://cdn.example.com/a.jpg");
+  assert.equal(sizedImage("", 352), "");
+  assert.equal(sizedImage("/img/a.jpg?w=2000", 352), "/img/a.jpg?w=352");
+  assert.equal(imageSrcSet("https://cdn.example.com/a.jpg?w=2400", [176, 352]), "https://cdn.example.com/a.jpg?w=176 176w, https://cdn.example.com/a.jpg?w=352 352w");
+});
+
+ok("app.js implements the deep-audit interaction fixes", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  // separate search corpus, loop until empty/no-new page
+  assert.match(app, /searchCorpus/);
+  assert.match(app, /if\(!fresh\.length\)break/);
+  assert.match(app, /searchStories\(state\.searchCorpus/);
+  // sheet focus trap + inert background + focus restore
+  assert.match(app, /el\.inert=inert/);
+  assert.match(app, /sheetFocusables/);
+  assert.match(app, /sheetTrigger\.focus/);
+  assert.match(app, /e\.key==="Tab"/);
+  // feed rows roving tabindex + arrow navigation
+  assert.match(app, /opts\.roving/);
+  assert.match(app, /ArrowDown/);
+  // saved project stories loaded per-ID with an explicit unavailable placeholder
+  assert.match(app, /Story unavailable/);
+  assert.match(app, /still saved in this project/);
+  assert.match(app, /entries\.map/);
+  // hash history: push on open, popstate renders, deep-link boot
+  assert.match(app, /pushState\(\{route:"story"/);
+  assert.match(app, /pushState\(\{route:"project"/);
+  assert.match(app, /addEventListener\("popstate"/);
+  assert.match(app, /parseHashRoute/);
+  assert.match(app, /focusSavedRow/);
+  // category tab kept visible after render
+  assert.match(app, /scrollActiveCategoryTab/);
+  // images sized for their slots, detail alt from headline
+  assert.match(app, /sizedImage\(s\.image_url,352\)/);
+  assert.match(app, /sizedImage\(s\.image_url,640\)/);
+  assert.match(app, /decoding="async"/);
+  // duplicate sources deduped by normalized name
+  assert.match(app, /dedupeSources/);
+  assert.match(app, /normSource/);
+});
+
+ok("styles.css no longer clips long detail headlines and the note composer stays on-screen", () => {
+  const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+  assert.doesNotMatch(css, /\.detail-top\{[^}]*max-height/);
+  assert.match(css, /\.note-composer\{display:flex;gap:9px;position:sticky;left:auto;transform:none;width:auto;/);
+});
+
+ok("service worker precaches only imported modules, resiliently", () => {
+  const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
+  assert.match(sw, /wordds-shell-v24/);
+  assert.match(sw, /allSettled/);
+  for (const asset of ["summary-clean.mjs", "measurement.js", "image-url.mjs"]) assert.ok(sw.includes(asset), asset);
+  for (const dead of ["entity.mjs", "graph.mjs", "date.mjs"]) assert.doesNotMatch(sw, new RegExp(dead));
+  assert.match(sw, /req\.mode === "navigate"[\s\S]*caches\.match\("\/app"\)/);
+});
+
 if (failed > 0) {
   console.error(`Frontend contract checks failed: ${failed}`);
   process.exitCode = 1;
