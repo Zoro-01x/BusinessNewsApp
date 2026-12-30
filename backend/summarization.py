@@ -6,6 +6,7 @@ Supports:
 """
 
 import re
+from difflib import SequenceMatcher
 
 from text_cleaning import strip_headline_echo, strip_publisher_navigation
 import subprocess
