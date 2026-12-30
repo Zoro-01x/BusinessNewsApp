@@ -85,7 +85,12 @@ export async function handleDirect(request,env){
   if(defaultFeed)rows=rows.filter(relevant).sort((a,b)=>priority(a)-priority(b)||String(b.published_at||b.created_at).localeCompare(String(a.published_at||a.created_at))||b.id-a.id);
   if(q.has("q")){const words=q.get("q").trim().toLowerCase().split(/\s+/).slice(0,8);rows=rows.filter(s=>words.every(w=>[s.headline,s.summary_60,s.source_name].some(x=>String(x||"").toLowerCase().includes(w)))).sort((a,b)=>{const score=s=>words.reduce((n,w)=>n+(String(s.headline||"").toLowerCase().includes(w)?12:0)+(String(s.summary_60||"").toLowerCase().includes(w)?11:0)+(String(s.source_name||"").toLowerCase().includes(w)?11:0),0);return score(b)-score(a)})}
   if(defaultFeed)rows=diversify(rows,limit);else rows=rows.slice(0,limit);
-  return json(rows,200,{"X-Feed-Snapshot-Max-Id":String(max)});
+  // Feed/category/search payloads are summaries, not article bodies. Keep full content
+  // available only on the single-story detail endpoint.
+  const fullPayloadBytes=new TextEncoder().encode(JSON.stringify(rows)).length;
+  rows=rows.map(({content,...story})=>story);
+  const slimPayloadBytes=new TextEncoder().encode(JSON.stringify(rows)).length;
+  return json(rows,200,{"X-Feed-Snapshot-Max-Id":String(max),"X-Feed-Payload-Bytes-Before":String(fullPayloadBytes),"X-Feed-Payload-Bytes-After":String(slimPayloadBytes)});
  }
  const m=p.match(/^\/stories\/(\d+)(?:\/(connections))?$/);if(m){
   const id=Number(m[1]);
