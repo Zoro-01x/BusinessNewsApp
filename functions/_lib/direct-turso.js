@@ -19,7 +19,7 @@ function cleanSummary(input, author="", headline="") {
   let v=String(input||"").replace(/\s+/g," ").trim();
   if(!v)return "";
   if(headline&&headline.trim().split(/\s+/).length>=3)v=v.replace(new RegExp(headline.trim().replace(/[.*+?^${}()|[\]\\]/g,"\\$&"),"ig")," ");
-  v=v.replace(/^(?:[|•·]\\s*)?Today\\s+News\\s+View\\s+Market\\s+Dashboard\\s*/i,"").replace(/^Bloomberg\\/Getty Images\\s*/i,"").replace(/^Illustration:\\s*Binay Sinha\\s*/i,"").replace(/^(?:illustration|photo(?:graph)?|image|graphic)\\s*:\s*(?:by\s+)?[\p{Lu}][\p{L}.'’ -]{1,70}?(?=\s+[A-Z][a-z]|[|:—–,]|$)[|:—–,]?\s*/u,"");
+  v=v.replace(/^(?:[|•]\s*)?Today\s+News\s+View\s+Market\s+Dashboard\s*/i,"").replace(/^Bloomberg\/Getty Images\s*/i,"").replace(/^Illustration:\s*Binay Sinha\s*/i,"").replace(/^(?:illustration|photo(?:graph)?|image|graphic)\s*:\s*(?:by\s+)?[\p{Lu}][\p{L}.'’ -]{1,70}?(?=\s+[A-Z][a-z]|[|:—–,]|$)[|:—–,]?\s*/u,"");
   const by=String(author||"").replace(/^by\s+/i,"").trim();if(by&&v.toLowerCase().startsWith(by.toLowerCase()))v=v.slice(by.length).replace(/^\s*[:,—–-]?\s*/,"");
   v=v.replace(/^Subrata\s+Panda\s+(?=[A-Z])/u,"").replace(/\(image\s*:\s*[^)]*\)/ig," ").replace(/\bimage\s*:\s*[^.!?]*(?:[.!?]|$)/ig," ").replace(/\blast updated\s*:?\s*.*?(?=\blisten to this article\b|$)/ig," ").replace(/\blisten to this article\b/ig," ").replace(/\b\d+\s+min(?:ute)?s?\s+read\b/ig," ");
   v=v.split(/(?<=[.!?])\s+/).filter(x=>!/^\s*(?:advertisement|all rights reserved|related topics|more on this story)\.?$/i.test(x)&&!/^\s*(?:image|illustration|photo|photograph)\s*:/i.test(x)).join(" ").replace(/\s+/g," ").trim();
