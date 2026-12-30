@@ -99,3 +99,5 @@ export async function handleDirect(request,env){
  }
  return json({detail:"Not found"},404);
 }
+
+export const __test = { cleanSummary, hydrate, relevant, priority, diversify };
