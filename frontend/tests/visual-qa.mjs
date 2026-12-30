@@ -176,6 +176,7 @@ try {
     const oldProjectStorySelector = '.project-story[data-story="' + oldSavedStoryId + '"]';
     await qaPage.locator(oldProjectStorySelector).waitFor({ state: "visible", timeout: 30000 });
     results.oldSavedStoryProject = { rendered: true, id: oldSavedStoryId, title: await qaPage.locator(oldProjectStorySelector + " h3").innerText() };
+    await qaPage.locator('.back-button[data-action="back"]').click();
     await qaPage.locator('.bottom-nav [data-action="feed"]').click();
     await qaPage.locator(".story-row").first().waitFor({ state: "visible", timeout: 30000 });
     const excerptAudit = await qaPage.locator(".story-excerpt").first().evaluate(element => ({lineClamp:getComputedStyle(element).webkitLineClamp,whiteSpace:getComputedStyle(element).whiteSpace,display:getComputedStyle(element).display,height:Math.round(element.getBoundingClientRect().height),lineHeight:getComputedStyle(element).lineHeight}));
