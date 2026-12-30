@@ -94,7 +94,8 @@ try {
       if (storyResponse.ok) trigger.click();
       return { storyStatus: storyResponse.status, connectionsStatus: connectionResponse.status, headline: story?.headline || null, connections: Array.isArray(connections) ? connections : null, connectionCount: Array.isArray(connections) ? connections.length : null, openedThroughDelegatedUI: true };
     });
-    await qaPage.waitForTimeout(300);
+    await qaPage.locator(".detail-title").waitFor({ state: "visible", timeout: 30000 }).catch(() => {});
+    await qaPage.locator(".section-title").filter({ hasText: "Relevant news" }).waitFor({ state: "visible", timeout: 30000 }).catch(() => {});
     const ui = { titleVisible: await qaPage.locator(".detail-title").isVisible().catch(() => false), relatedHeadingVisible: await qaPage.locator(".section-title").filter({ hasText: "Relevant news" }).isVisible().catch(() => false), relatedRows: await qaPage.locator(".relevant-row").count() };
     results.story26246 = { ...proof, ui, screenshot: "artifacts/wordds-visual-qa/story-26246-mobile.png" };
     await qaPage.screenshot({ path: results.story26246.screenshot, fullPage: true });
