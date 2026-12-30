@@ -10,6 +10,7 @@ on:
       - "backend/rss_taxonomy.py"
       - "backend/business_relevance.py"
       - "backend/routers/stories.py"
+      - "scripts/reclassify_legacy_nonbusiness.py"
       - "data/rss_feeds.txt"
       - "migrations/0006_source_health.sql"
       - "migrations/0007_corporate_pending_reclassification.sql"
@@ -45,6 +46,12 @@ jobs:
           TURSO_URL: ${{ secrets.TURSO_URL }}
           TURSO_TOKEN: ${{ secrets.TURSO_TOKEN }}
         run: python scripts/apply_matchmaker_migration.py
+      - name: Reclassify latest 50 legacy non-business stories
+        env:
+          BUSINESSNEWS_DB: turso
+          TURSO_URL: ${{ secrets.TURSO_URL }}
+          TURSO_TOKEN: ${{ secrets.TURSO_TOKEN }}
+        run: python scripts/reclassify_legacy_nonbusiness.py --limit 50
       - name: Run one ingestion pass
         env:
           BUSINESSNEWS_DB: turso
