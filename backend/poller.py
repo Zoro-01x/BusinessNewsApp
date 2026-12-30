@@ -151,7 +151,10 @@ def poll_once(job_id=None, run_maintenance: bool = True, source_limit: int = 5, 
         "inserted": 0, "duplicates_skipped": 0, "invalid_skipped": 0,
         "processing_errors": 0, "source_errors": 0,
         "fetch_ms": 0, "dedup_ms": 0,
-        "summary_ms": 0, "db_ms": 0, "deadline_hit": False,
+        "summary_ms": 0, "db_ms": 0,
+        "matchmaker_ms": 0, "matchmaker_attempted": 0,
+        "matchmaker_completed": 0, "matchmaker_failed": 0,
+        "deadline_hit": False,
     }
     summary_budget = SummaryRunBudget()
     error_log_budget = {"logged": 0, "limit": 10}
@@ -189,7 +192,11 @@ def poll_once(job_id=None, run_maintenance: bool = True, source_limit: int = 5, 
             )
             conn.commit()
         totals["db_ms"] += int((time.perf_counter() - db_started) * 1000)
-        source_metrics = {"dedup_ms": 0, "summary_ms": 0, "db_ms": 0}
+        source_metrics = {
+            "dedup_ms": 0, "summary_ms": 0, "db_ms": 0,
+            "matchmaker_ms": 0, "matchmaker_attempted": 0,
+            "matchmaker_completed": 0, "matchmaker_failed": 0,
+        }
         try:
             result = ingest_feed(
                 source["id"], source["rss_url"], source["name"], job_id=job_id,
@@ -207,7 +214,10 @@ def poll_once(job_id=None, run_maintenance: bool = True, source_limit: int = 5, 
         except Exception as exc:
             totals["source_errors"] += 1
             _logger.warning("[poller] %s failed: %s", source["name"], type(exc).__name__)
-        for key in ("dedup_ms", "summary_ms", "db_ms"):
+        for key in (
+            "dedup_ms", "summary_ms", "db_ms", "matchmaker_ms",
+            "matchmaker_attempted", "matchmaker_completed", "matchmaker_failed",
+        ):
             totals[key] += source_metrics[key]
 
     # New stories have priority. Upgrade only with remaining shared LLM budget
