@@ -605,6 +605,11 @@ async def get_story_connections(story_id: int):
         if not exists:
             raise HTTPException(status_code=404, detail="Story not found")
         try:
+            conn.execute(
+                "UPDATE story_connection_notes SET shown_at = CURRENT_TIMESTAMP WHERE from_story_id = ? OR to_story_id = ?",
+                (story_id, story_id),
+            )
+            conn.commit()
             from matchmaker import connections_for_story
             links = connections_for_story(conn, story_id)
         except Exception:
@@ -639,12 +644,15 @@ async def get_story_connections(story_id: int):
 async def record_connection_click(story_id: int, connection_id: int):
     """Record a click on a displayed connection; only valid pair IDs can be updated."""
     with db_connection() as conn:
-        cursor = conn.execute(
-            """UPDATE story_connection_notes SET clicked_at = CURRENT_TIMESTAMP
-               WHERE id = ? AND (from_story_id = ? OR to_story_id = ?)""",
+        exists = conn.execute(
+            "SELECT 1 FROM story_connection_notes WHERE id = ? AND (from_story_id = ? OR to_story_id = ?)",
             (connection_id, story_id, story_id),
+        ).fetchone()
+        if not exists:
+            raise HTTPException(status_code=404, detail="Connection not found")
+        conn.execute(
+            "UPDATE story_connection_notes SET clicked_at = CURRENT_TIMESTAMP WHERE id = ?",
+            (connection_id,),
         )
         conn.commit()
-        if getattr(cursor, "rowcount", 0) == 0:
-            raise HTTPException(status_code=404, detail="Connection not found")
     return {"ok": True}
