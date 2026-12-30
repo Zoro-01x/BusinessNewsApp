@@ -39,9 +39,20 @@ jobs:
             echo "::error::Missing CLOUDFLARE_API_TOKEN secret (repo Settings -> Secrets and variables -> Actions)."
             exit 1
           fi
+      # The app HTML references /assets/* (styles.css, app.js, lib/*.mjs),
+      # but the repo keeps those files at frontend/ root. Deploying frontend/
+      # directly therefore 404s every asset (Pages falls back to the HTML
+      # shell, so the app never loads JS/CSS). Stage a dist/ tree that has
+      # the site at BOTH / and /assets/ so every referenced path is a real
+      # static file. functions/ at the repo root is picked up as before.
+      - name: Stage site with /assets/ copies
+        run: |
+          mkdir -p dist/assets
+          cp -r frontend/. dist/
+          cp -r frontend/. dist/assets/
       - name: Deploy wordds.pages.dev production
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy frontend --project-name=wordds --branch=master --commit-dirty=true
+          command: pages deploy dist --project-name=wordds --branch=master --commit-dirty=true
