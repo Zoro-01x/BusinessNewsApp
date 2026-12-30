@@ -657,8 +657,8 @@ def clean_rss_article_text(raw_text: str, headline: str = "") -> str:
         text = " ".join(parser.parts) if parser.parts else raw
     except Exception:
         text = re.sub(r"<[^>]+>", " ", raw)
-    text = re.sub(r"(?i)\bToday\s+News\s+View\s+Market\s+Dashboard\b", " ", text)
-    text = re.sub(r"\s+", " ", text).strip()
+    text = strip_publisher_navigation(text)
+    text = re.sub(r"\\s+", " ", text).strip()
     title = str(headline or "").strip()
     if title and len(title.split()) >= 3:
         prefix = re.compile(r"^\s*" + re.escape(title) + r"(?:\s*(?:\||[—–:])\s*|\s+)?", re.IGNORECASE)
@@ -667,7 +667,8 @@ def clean_rss_article_text(raw_text: str, headline: str = "") -> str:
             if cleaned == text:
                 break
             text = cleaned
-    return re.sub(r"\s+", " ", text).strip()
+    text = strip_headline_echo(text, title)
+    return re.sub(r"\\s+", " ", text).strip()
 
 
 def extract_entry_content(entry) -> str:
