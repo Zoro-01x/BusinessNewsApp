@@ -1,3 +1,4 @@
+// Re-trigger production build after correcting Pages path filter.
 // Wordds Pages production cutover trigger (no runtime behavior change).
 /* Wordds service worker — versioned shell with network-first story data. */
 const SHELL="wordds-shell-v23";
