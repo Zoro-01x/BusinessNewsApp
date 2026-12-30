@@ -75,6 +75,14 @@ python -m unittest discover -s tests -p "test_*.py"
 | POST | `/moderation/{id}/reject` | Reject story |
 | GET | `/stats` | Database & summarizer statistics |
 
+## Read-only recent-story debug endpoint
+
+GET /api/debug/recent?limit=20 returns a bounded JSON snapshot of recently ingested public stories and aggregate counts. The limit defaults to 20 and is clamped to 1–50. The endpoint performs read-only database queries and returns Cache-Control: no-store; it does not trigger ingestion or LLM work.
+
+Example: https://business-news-app.vercel.app/api/debug/recent?limit=20
+
+SECURITY WARNING: this endpoint must contain only fields already public on the site. Never add API keys, environment variables, database credentials or URLs, raw RSS/article content, internal errors, stack traces, file paths, or model request/response payloads.
+
 ## LLM summary providers (optional free tiers)
 
 The scheduled ingestion job can use any subset of these GitHub Actions secrets. Missing keys are skipped; if every provider is absent or unavailable, the existing extractive summarizer is used. Keys are read only from environment variables and are never written to logs or the database.

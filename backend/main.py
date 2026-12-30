@@ -19,7 +19,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from config import FRONTEND_DIR, get_section
 from database import init_app_db
 from poller import start_poller_thread
-from routers import analysis, ingestion, moderation, stories, system
+from routers import analysis, debug, ingestion, moderation, stories, system
 from routers.stories import story_sort_datetime  # re-exported for callers/tests
 
 
@@ -223,6 +223,7 @@ if FRONTEND_DIR.exists():
     app.mount("/assets", StaticFiles(directory=str(FRONTEND_DIR)), name="frontend-assets")
 
 app.include_router(system.router)
+app.include_router(debug.router)
 app.include_router(stories.router)
 app.include_router(analysis.router)
 app.include_router(ingestion.router)
