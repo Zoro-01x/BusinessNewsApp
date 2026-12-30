@@ -76,6 +76,19 @@ try {
     failures: coverageRows.filter(row => row.count === null).length,
     stories: coverageRows
   };
+  const newestInsertedStoryId = 26373;
+  const newestStoryResponse = await fetch(apiBase + "/stories/" + newestInsertedStoryId, { headers: { Accept: "application/json" } });
+  const newestConnectionsResponse = await fetch(apiBase + "/stories/" + newestInsertedStoryId + "/connections", { headers: { Accept: "application/json" } });
+  const newestStory = newestStoryResponse.ok ? await newestStoryResponse.json() : null;
+  const newestConnections = newestConnectionsResponse.ok ? await newestConnectionsResponse.json() : null;
+  results.newestInsertedStory = {
+    id: newestInsertedStoryId,
+    storyStatus: newestStoryResponse.status,
+    headline: newestStory?.headline || null,
+    summary: newestStory?.summary_60 || null,
+    connectionsStatus: newestConnectionsResponse.status,
+    connectionsCount: Array.isArray(newestConnections) ? newestConnections.length : null
+  };
   if (results.matchmakerCoverage20.failures) failures.push("Matchmaker coverage API failed for " + results.matchmakerCoverage20.failures + " of 20 stories");
   const contaminatedBefore = liveRows.filter(row => String(row.summary_60 || "") !== cleanSummaryText(row.summary_60, row.author));
   const contaminatedAfter = liveRows.filter(row => {
