@@ -1,0 +1,95 @@
+const BUSINESS = new Set(["business-economy","markets-finance","technology","india-national","world-international","politics-governance"]);
+const EXCLUDE = [/^\s*how\s+to\b/i,/^\s*quiz\s*:/i,/\bcomedian\b/i,/\bcampervan\b/i,/\b(?:movie|movies|films?|cinema|box office|Harry Potter|Jumanji|Dune)\b/i,/\bmockumentary\b/i,/\bmy kids\b.*\bhobbies\b/i,/\betiquette experts\b/i,/\bstray animals\b/i,/\bpushing through burnout\b/i,/\bfinancial future faking\b|\bdivorce attorney\b/i];
+const IMPACT = /\b(?:business|company|companies|corporate|firm|firms|ceo|cfo|employee|employees|jobs|hiring|layoffs|revenue|earnings|profit|sales|shares|stocks?|market|markets|investor|investors|investment|funding|startup|startups|merger|acquisition|trade|tariff|sanction|export|import|oil|energy|gas|supply|shipping|manufacturing|factory|ai|artificial intelligence|cyber|hack|breach|competition|subsidy|subsidies|minimum wage|wage|wages|labor|labour|worker|workers|geothermal|grid|power|electricity|renewable|solar|wind|utility|utilities|semiconductor|chip|chips|inflation|gdp|economy|economic|bank|banks|rbi|interest rate|currency|tax|budget|capital|credit|debt|bond|finance|financial|retail|retailer|real estate|property|billion|million)\b/i;
+const DIRECT = /\b(?:business|manufacturer|manufacturers|supplier|suppliers|equipment|borrowing|price|prices|pricing|subscription|subscriptions|inflation|ai|artificial intelligence|cyber|cyberattack|hack|hacks|breach|breaches|chip|chips|semiconductor|competition|subsidy|subsidies|minimum wage|wage|wages|labor|labour|worker|workers|fortune|entrepreneur|industrialist|tycoon|geothermal|grid|power|electricity|renewable|solar|wind|utility|utilities|ceo|cfo|company|companies|firm|firms|corporate|employee|employees|client|clients|founder|co-founder|revenue|earnings|profit|sales|shareholders?|merger|acquisition|workforce|enterprise|retailer|retail|investor|investors|investment|funding|startup|startups|bankruptcy|bankruptcies|billionaire|donation|pledge|restaurant)\b/i;
+const CATEGORY_NAMES = {"business-economy":"Business & Economy","markets-finance":"Markets & Finance","technology":"Technology","india-national":"India / National","world-international":"World / International","politics-governance":"Politics & Governance"};
+function relevant(s) {
+  const h=String(s.headline||"").trim(); if(!h||EXCLUDE.some(r=>r.test(h)))return false;
+  const c=String(s.rss_category_slug||"").toLowerCase();
+  if(!BUSINESS.has(c)) return (c==="uncategorized"||c==="lifestyle"||c==="entertainment")&&DIRECT.test(h);
+  if(["world-international","india-national","politics-governance"].includes(c)&&!IMPACT.test(h))return false;
+  return true;
+}
+function cleanSummary(input, author="", headline="") {
+  let v=String(input||"").replace(/\s+/g," ").trim();
+  if(!v)return "";
+  if(headline&&headline.trim().split(/\s+/).length>=3)v=v.replace(new RegExp(headline.trim().replace(/[.*+?^${}()|[\]\\]/g,"\\$&"),"ig")," ");
+  v=v.replace(/^Illustration:\s*Binay Sinha\s*/i,"").replace(/^(?:illustration|photo(?:graph)?|image|graphic)\s*:\s*(?:by\s+)?[\p{Lu}][\p{L}.'’ -]{1,70}?(?=\s+[A-Z][a-z]|[|:—–,]|$)[|:—–,]?\s*/u,"");
+  const by=String(author||"").replace(/^by\s+/i,"").trim();if(by&&v.toLowerCase().startsWith(by.toLowerCase()))v=v.slice(by.length).replace(/^\s*[:,—–-]?\s*/,"");
+  v=v.replace(/^Subrata\s+Panda\s+(?=[A-Z])/u,"").replace(/\(image\s*:\s*[^)]*\)/ig," ").replace(/\bimage\s*:\s*[^.!?]*(?:[.!?]|$)/ig," ").replace(/\blast updated\s*:?\s*.*?(?=\blisten to this article\b|$)/ig," ").replace(/\blisten to this article\b/ig," ").replace(/\b\d+\s+min(?:ute)?s?\s+read\b/ig," ");
+  v=v.split(/(?<=[.!?])\s+/).filter(x=>!/^\s*(?:advertisement|all rights reserved|related topics|more on this story)\.?$/i.test(x)&&!/^\s*(?:image|illustration|photo|photograph)\s*:/i.test(x)).join(" ").replace(/\s+/g," ").trim();
+  if(/(?:\.{3,}|…+)\s*$/.test(v)){v=v.replace(/(?:\.{3,}|…+)\s*$/,"").trim();const e=Math.max(v.lastIndexOf("."),v.lastIndexOf("!"),v.lastIndexOf("?"));v=e>=0?v.slice(0,e+1):"";}
+  return v;
+}
+function hydrate(row) {
+ const s={...row};
+ for(const k of ["source_url","image_url"])try{const u=new URL(s[k]);if(!["http:","https:"].includes(u.protocol))s[k]=null}catch{if(s[k])s[k]=null}
+ s.summary_60=cleanSummary(s.summary_60,s.author,s.headline);
+ if(s.summary_60&&s.summary_60.split(/\s+/).length<25)s.summary_60="";
+ if(s.content!=null)s.content=String(s.content).slice(0,4000);
+ try{s.tags=Array.isArray(s.tags)?s.tags:JSON.parse(s.tags||"[]")}catch{s.tags=[]}
+ try{s.impact_tags=Array.isArray(s.impact_tags)?s.impact_tags:JSON.parse(s.impact_tags||"[]")}catch{s.impact_tags=[]}
+ s.impact_dims=String(s.impact_dim_slugs||"").split(",").filter(Boolean);delete s.impact_dim_slugs;
+ if(CATEGORY_NAMES[s.rss_category_slug]){s.category_slug=s.rss_category_slug;s.category_name=CATEGORY_NAMES[s.rss_category_slug]}
+ return s;
+}
+function priority(s){if(s.rss_subcategory_slug==="startups")return 2;return {"business-economy":0,"markets-finance":1,technology:2,"india-national":3,"world-international":4}[s.rss_category_slug]??5}
+function entities(h){const stop=new Set(["The","This","That","What","When","After","Before","How","Why","New","More","Latest","Breaking","India","Indian","United","States","World"]);return new Set((String(h||"").match(/\b[A-Z][a-z]{2,}(?:\s+[A-Z][a-z]{2,})*/g)||[]).filter(x=>!stop.has(x.split(" ")[0])).map(x=>x.toLowerCase()))}
+function diversify(rows,limit){
+ const nonWorld=rows.filter(x=>x.rss_category_slug!=="world-international").length,bmt=rows.filter(x=>priority(x)<=2).length,out=[],prev=[];let wc=0,ic=0;
+ for(const r of rows){if(out.length>=limit)break;const world=r.rss_category_slug==="world-international",india=r.rss_category_slug==="india-national";if(out.length<5&&world&&nonWorld>=4&&wc>=1)continue;if(out.length<5&&india&&bmt>=4&&ic>=1)continue;const e=entities(r.headline);if(out.length<10&&e.size&&prev.slice(-2).some(p=>[...e].some(x=>p.has(x))))continue;out.push(r);prev.push(e);if(world&&out.length<=5)wc++;if(india&&out.length<=5)ic++}
+ return out;
+}
+function arg(v){if(v===null||v===undefined)return {type:"null"};if(typeof v==="number"&&Number.isInteger(v))return {type:"integer",value:String(v)};if(typeof v==="number")return {type:"float",value:v};if(typeof v==="boolean")return {type:"integer",value:String(+v)};return {type:"text",value:String(v)}}
+function cell(c){if(!c||c.type==="null")return null;if(c.type==="integer")return Number(c.value);if(c.type==="float")return Number(c.value);return c.value}
+async function query(env,sql,params=[]){
+ const raw=String(env.TURSO_URL||"").replace(/^libsql:\/\//,"").replace(/^https?:\/\//,"").replace(/\/$/,"");
+ if(!raw||!env.TURSO_TOKEN)throw new Error("Cloudflare production Turso bindings missing");
+ const r=await fetch("https://"+raw+"/v2/pipeline",{method:"POST",headers:{Authorization:"Bearer "+env.TURSO_TOKEN,"Content-Type":"application/json"},body:JSON.stringify({requests:[{type:"execute",stmt:{sql,args:params.map(arg)}},{type:"close"}]})});
+ if(!r.ok)throw new Error("Turso HTTP "+r.status);
+ const j=await r.json(),result=j.results?.[0]?.response?.result;if(j.results?.some(x=>x.type==="error"))throw new Error(j.results.find(x=>x.type==="error").error?.message||"Turso query error");
+ const cols=(result?.cols||[]).map(x=>x.name||"");return (result?.rows||[]).map(row=>Object.fromEntries(cols.map((k,i)=>[k,cell(row[i])])));
+}
+const json=(data,status=200,extra={})=>new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store",...extra}});
+function csv(v){return String(v||"").split(",").map(x=>x.trim()).filter(Boolean)}
+export async function handleDirect(request,env){
+ const u=new URL(request.url),p=u.pathname;
+ if(request.method!=="GET")return json({detail:"Method not allowed"},405,{Allow:"GET"});
+ if(p==="/sources")return json(await query(env,"SELECT * FROM sources ORDER BY name"));
+ if(p==="/categories"){
+  const rows=await query(env,"SELECT COALESCE(NULLIF(rss_category_slug,''),'uncategorized') slug,COUNT(*) story_count FROM stories WHERE moderation_status='approved' GROUP BY slug");
+  const counts=Object.fromEntries(rows.map(x=>[x.slug,x.story_count]));
+  return json(Object.entries(CATEGORY_NAMES).map(([slug,name])=>({name,slug,story_count:counts[slug]||0})).concat(counts.uncategorized?[{name:"Uncategorized",slug:"uncategorized",story_count:counts.uncategorized}]:[]));
+ }
+ if(p==="/stories"){
+  const q=u.searchParams,limit=Math.min(500,Math.max(1,Number(q.get("limit")||50))),offset=Math.max(0,Number(q.get("offset")||0));
+  const max=Number(q.get("snapshot_max_id")||0)||Number((await query(env,"SELECT COALESCE(MAX(id),0) max_id FROM stories WHERE moderation_status='approved'"))[0]?.max_id||0);
+  const where=["s.moderation_status='approved'","s.id<=?","s.summary_60 IS NOT NULL","trim(s.summary_60)!=''"];const args=[max];
+  const add=(field,vals)=>{if(vals.length){where.push("s."+field+" IN ("+vals.map(()=>"?").join(",")+")");args.push(...vals)}};
+  const cats=csv(q.get("categories")||q.get("category"));add("rss_category_slug",cats);
+  const inds=csv(q.get("industries")||q.get("industry"));add("rss_subcategory_slug",inds);
+  const src=csv(q.get("sources")||q.get("source"));add("source_name",src);
+  const ids=csv(q.get("ids"));if(q.has("ids"))add("id",ids.map(Number).filter(Number.isFinite));
+  const excludes=csv(q.get("exclude_ids")).map(Number).filter(Number.isFinite);if(excludes.length){where.push("s.id NOT IN ("+excludes.map(()=>"?").join(",")+")");args.push(...excludes)}
+  const from=q.get("date_from"),to=q.get("date_to");if(from){where.push("COALESCE(NULLIF(s.published_at,''),s.created_at)>=?");args.push(new Date(from+"T00:00:00+05:30").toISOString().slice(0,19).replace("T"," "))}if(to){where.push("COALESCE(NULLIF(s.published_at,''),s.created_at)<?");args.push(new Date(new Date(to+"T00:00:00+05:30").getTime()+86400000).toISOString().slice(0,19).replace("T"," "))}
+  const base="WITH ranked AS (SELECT s.*,MIN(c.name) category_name,MIN(c.slug) category_slug,MIN(i.name) industry_name,MIN(i.slug) industry_slug,ROW_NUMBER() OVER(PARTITION BY s.source_name,CASE WHEN trim(s.headline)='' THEN s.id ELSE lower(trim(s.headline)) END ORDER BY COALESCE(NULLIF(s.published_at,''),s.created_at) DESC,s.id DESC) dup FROM stories s LEFT JOIN story_categories sc ON sc.story_id=s.id LEFT JOIN categories c ON c.id=sc.category_id LEFT JOIN story_industries si ON si.story_id=s.id LEFT JOIN industries i ON i.id=si.industry_id WHERE "+where.join(" AND ")+" GROUP BY s.id) SELECT * FROM ranked WHERE dup=1";
+  let rows=await query(env,base+" ORDER BY COALESCE(NULLIF(published_at,''),created_at) "+(q.get("sort")==="oldest"?"ASC":"DESC")+",id "+(q.get("sort")==="oldest"?"ASC":"DESC")+" LIMIT ? OFFSET ?",[...args,Math.min(500,limit*3),offset]);
+  rows=rows.map(hydrate).filter(s=>s.summary_60);
+  const defaultFeed=!cats.length&&!inds.length&&!src.length&&!from&&!to&&!q.has("ids")&&!excludes.length&&!q.has("impact")&&!q.has("q")&&(q.get("sort")||"newest")==="newest";
+  if(defaultFeed)rows=rows.filter(relevant).sort((a,b)=>priority(a)-priority(b)||String(b.published_at||b.created_at).localeCompare(String(a.published_at||a.created_at))||b.id-a.id);
+  if(q.has("q")){const words=q.get("q").trim().toLowerCase().split(/\s+/).slice(0,8);rows=rows.filter(s=>words.every(w=>[s.headline,s.summary_60,s.source_name].some(x=>String(x||"").toLowerCase().includes(w)))).sort((a,b)=>{const score=s=>words.reduce((n,w)=>n+(String(s.headline||"").toLowerCase().includes(w)?12:0)+(String(s.summary_60||"").toLowerCase().includes(w)?11:0)+(String(s.source_name||"").toLowerCase().includes(w)?11:0),0);return score(b)-score(a)})}
+  if(defaultFeed)rows=diversify(rows,limit);else rows=rows.slice(0,limit);
+  return json(rows,200,{"X-Feed-Snapshot-Max-Id":String(max)});
+ }
+ const m=p.match(/^\/stories\/(\d+)(?:\/(connections))?$/);if(m){
+  const id=Number(m[1]);
+  if(m[2]){
+   const exists=await query(env,"SELECT id FROM stories WHERE id=? AND moderation_status='approved'",[id]);if(!exists.length)return json({detail:"Story not found"},404);
+   const rows=await query(env,"SELECT sc.id connection_id,sc.why_it_matters_hook,sc.shared_force,sc.relationship_type,sc.hedge_level,r.id,r.headline,r.summary_60,r.source_url,r.source_name,r.published_at,r.created_at,r.image_url,r.rss_category_slug,r.author,r.tags,r.impact_tags FROM story_connections sc JOIN stories r ON r.id=CASE WHEN sc.from_story_id=? THEN sc.to_story_id ELSE sc.from_story_id END WHERE (sc.from_story_id=? OR sc.to_story_id=?) AND r.moderation_status='approved' ORDER BY sc.created_at DESC,sc.id DESC LIMIT 15",[id,id,id]);
+   const out=[],seen=new Set();for(const r of rows){if(seen.has(r.id))continue;seen.add(r.id);if(!relevant(r))continue;out.push(hydrate(r));if(out.length===3)break}return json(out);
+  }
+  const rows=await query(env,"SELECT s.*,(SELECT c.name FROM story_categories sc JOIN categories c ON c.id=sc.category_id WHERE sc.story_id=s.id ORDER BY c.sort_order,c.id LIMIT 1) category_name,(SELECT c.slug FROM story_categories sc JOIN categories c ON c.id=sc.category_id WHERE sc.story_id=s.id ORDER BY c.sort_order,c.id LIMIT 1) category_slug,(SELECT i.name FROM story_industries si JOIN industries i ON i.id=si.industry_id WHERE si.story_id=s.id ORDER BY si.industry_id LIMIT 1) industry_name,(SELECT i.slug FROM story_industries si JOIN industries i ON i.id=si.industry_id WHERE si.story_id=s.id ORDER BY si.industry_id LIMIT 1) industry_slug,(SELECT GROUP_CONCAT(d.slug,',') FROM story_impact_tags sit JOIN impact_dimensions d ON d.id=sit.dimension_id WHERE sit.story_id=s.id) impact_dim_slugs FROM stories s WHERE s.id=? AND s.moderation_status='approved'",[id]);
+  if(!rows.length)return json({detail:"Story not found"},404);return json(hydrate(rows[0]));
+ }
+ return json({detail:"Not found"},404);
+}
