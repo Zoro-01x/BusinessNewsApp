@@ -8,7 +8,7 @@ function relevant(s) {
   const c=String(s.rss_category_slug||"").toLowerCase();
   const evidence=String(s.summary_60||"")+" "+String(s.content||"");
   if(["uncategorized","world-international","india-national","politics-governance"].includes(c)) {
-    const corroboration=[/\\b(?:company|companies|firm|firms|ceo|cfo|founder|executive|employee|workers?)\\b/i.test(evidence),/\\b(?:industry|technology|artificial intelligence|ai|energy|geothermal|grid|delivery|manufacturing|semiconductor|chip)\\b/i.test(evidence),/\\b(?:revenue|earnings|profit|sales|subsidy|subsidies|wage|labor|labour|investment|market|economy|economic|trade|tariff)\\b/i.test(evidence)];
+    const corroboration=[/\b(?:company|companies|firm|firms|ceo|cfo|founder|executive|employee|workers?)\b/i.test(evidence),/\b(?:industry|technology|artificial intelligence|ai|energy|geothermal|grid|delivery|manufacturing|semiconductor|chip)\b/i.test(evidence),/\b(?:revenue|earnings|profit|sales|subsidy|subsidies|wage|labor|labour|investment|market|economy|economic|trade|tariff)\b/i.test(evidence)];
     if(corroboration.filter(Boolean).length>=2) return true;
   }
   if(!BUSINESS.has(c)) return (c==="uncategorized"||c==="lifestyle"||c==="entertainment")&&DIRECT.test(h);
