@@ -281,9 +281,6 @@ def match_story(conn, story_id, publish_after_matchmaker=False, model_call=None)
     if not story:
         return {"status": "missing_story", "connections": 0}
     evidence = _story_evidence(story)
-    if not str(story["summary_60"] or "").strip():
-        return {"status": "summary_missing", "connections": 0}
-
     existing = conn.execute(
         "SELECT status, publish_after_matchmaker FROM story_index_notes WHERE story_id = ?",
         (int(story_id),),
@@ -299,6 +296,8 @@ def match_story(conn, story_id, publish_after_matchmaker=False, model_call=None)
             (int(story_id), 1 if publish_after_matchmaker else 0),
         )
         conn.commit()
+    if not str(story["summary_60"] or "").strip():
+        return {"status": "summary_missing", "connections": 0}
 
     candidates = conn.execute(
         """SELECT s.id, s.headline, s.summary_60, n.force_changed,
