@@ -938,6 +938,10 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, fee
                                 metrics["matchmaker_completed"] += 1
                             else:
                                 metrics["matchmaker_failed"] += 1
+                                _logger.warning(
+                                    "[ingestion] matchmaker returned non-complete status story_id=%s status=%s",
+                                    story_id, match_result.get("status", "unknown"),
+                                )
                         except Exception as match_exc:
                             metrics["matchmaker_failed"] += 1
                             _logger.warning(
