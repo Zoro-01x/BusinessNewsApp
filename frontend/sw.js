@@ -1,3 +1,4 @@
+// Wordds Pages production cutover trigger (no runtime behavior change).
 /* Wordds service worker — versioned shell with network-first story data. */
 const SHELL="wordds-shell-v23";
 const SHELL_ASSETS=["/app","/assets/styles.css?v=23","/assets/app.js?v=23","/assets/lib/projects-store.mjs","/assets/lib/search.mjs","/assets/lib/entity.mjs","/assets/lib/graph.mjs","/assets/lib/date.mjs","/assets/manifest.webmanifest","/assets/icon.svg"];
