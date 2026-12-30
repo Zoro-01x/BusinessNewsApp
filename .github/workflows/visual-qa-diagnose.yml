@@ -6,12 +6,16 @@ name: Visual QA diagnose (temporary)
 
 on:
   workflow_dispatch:
+  push:
+    branches: [arena/62f5a46e-businessnewsapp]
 
 permissions:
   contents: write
 
 jobs:
   diagnose:
+    # The results commit pushed by this workflow must not retrigger it.
+    if: ${{ !contains(github.event.head_commit.message, 'diagnose: visual QA results') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
