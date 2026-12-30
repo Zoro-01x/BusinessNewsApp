@@ -80,7 +80,7 @@ test("feed and story interaction remain non-blocking when sendBeacon fails", asy
   let callback;
   let beaconCalls = 0;
   const node = {dataset: {story: "123"}};
-  globalThis.window = {addEventListener() {}};
+  globalThis.window = {addEventListener() {}, IntersectionObserver: true};
   globalThis.document = {
     visibilityState: "visible",
     addEventListener() {},
