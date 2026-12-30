@@ -21,6 +21,9 @@ BUSINESS_CATEGORY_SLUGS = frozenset({
 # Headline-only exclusions are evidence-derived and deliberately conservative.
 _NON_BUSINESS_HEADLINE_PATTERNS = (
     r"^\s*how\s+to\b",
+    r"^\s*quiz\s*:",
+    r"\bgolf\b.*\b(?:bahamas|escape|paradise|vacation|holiday)\b",
+    r"\b(?:appoint|named|names|hires?)\b.*\bhead coach\b",
     r"\bcomedian\b",
     r"\bcampervan\b",
     r"\b(?:movie|movies|films?|cinema|box office|West End|Harry Potter|Jumanji|Dune)\b",
