@@ -1,0 +1,33 @@
+name: Measurement worker tests
+
+on:
+  pull_request:
+    paths:
+      - "workers/measurement/**"
+      - "frontend/lib/measurement.js"
+      - "frontend/app.js"
+      - ".github/workflows/measurement-preview.yml"
+  push:
+    branches:
+      - "feat/wordds-measurement-worker"
+    paths:
+      - "workers/measurement/**"
+      - "frontend/lib/measurement.js"
+      - "frontend/app.js"
+      - ".github/workflows/measurement-preview.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  worker-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: workers/measurement
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
