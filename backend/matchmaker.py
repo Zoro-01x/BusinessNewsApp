@@ -150,7 +150,7 @@ def _cloudflare_generate(prompt):
             ],
             "max_tokens": 1800,
             "temperature": 0.1,
-            "reasoning_effort": None,
+            "reasoning_effort": "none",
             "chat_template_kwargs": {"enable_thinking": False},
         },
         timeout=REQUEST_TIMEOUT_SECONDS,
