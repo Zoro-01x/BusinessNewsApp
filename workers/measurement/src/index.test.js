@@ -75,3 +75,31 @@ test("per-visitor daily write cap is 120 raw events", async () => {
   for (let i = 0; i < 3; i++) await handleRequest(request({visitor_id: visitor, events}), {DB}, new Date("2026-12-30T12:00:00Z"));
   assert.equal(DB.rows.length, 120);
 });
+
+test("feed and story interaction remain non-blocking when sendBeacon fails", async () => {
+  let callback;
+  let beaconCalls = 0;
+  const node = {dataset: {story: "123"}};
+  globalThis.window = {addEventListener() {}};
+  globalThis.document = {
+    visibilityState: "visible",
+    addEventListener() {},
+    querySelectorAll() { return [node]; }
+  };
+  Object.defineProperty(globalThis, "navigator", {
+    configurable: true,
+    value: {sendBeacon() { beaconCalls += 1; return false; }}
+  });
+  globalThis.localStorage = {getItem() { return visitor; }, setItem() {}};
+  globalThis.IntersectionObserver = class {
+    constructor(fn) { callback = fn; }
+    observe() {}
+    disconnect() {}
+  };
+  const client = await import("../../frontend/lib/measurement.js?collector-down-test");
+  client.startFeedMeasurement();
+  callback([{target: node, isIntersecting: true, intersectionRatio: 0.5}]);
+  assert.doesNotThrow(() => client.flushFeedImpressions());
+  assert.doesNotThrow(() => client.trackStoryOpen(123));
+  assert.equal(beaconCalls, 2);
+});
