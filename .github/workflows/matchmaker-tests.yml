@@ -1,6 +1,7 @@
 name: Wordds Matchmaker tests
 
 on:
+  workflow_dispatch:
   pull_request:
     branches: [master]
     paths:
