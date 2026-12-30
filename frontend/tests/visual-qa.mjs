@@ -86,8 +86,13 @@ try {
       const connectionResponse = await fetch("/stories/26246/connections", { headers: { Accept: "application/json" } });
       const story = storyResponse.ok ? await storyResponse.json() : null;
       const connections = connectionResponse.ok ? await connectionResponse.json() : null;
-      if (storyResponse.ok && typeof renderDetail === "function") await renderDetail(26246);
-      return { storyStatus: storyResponse.status, connectionsStatus: connectionResponse.status, headline: story?.headline || null, connections: Array.isArray(connections) ? connections : null, connectionCount: Array.isArray(connections) ? connections.length : null, renderDetailAvailable: typeof renderDetail === "function" };
+      const trigger = document.createElement("button");
+      trigger.type = "button";
+      trigger.dataset.story = "26246";
+      trigger.textContent = "Open QA story";
+      document.body.appendChild(trigger);
+      if (storyResponse.ok) trigger.click();
+      return { storyStatus: storyResponse.status, connectionsStatus: connectionResponse.status, headline: story?.headline || null, connections: Array.isArray(connections) ? connections : null, connectionCount: Array.isArray(connections) ? connections.length : null, openedThroughDelegatedUI: true };
     });
     await qaPage.waitForTimeout(300);
     const ui = { titleVisible: await qaPage.locator(".detail-title").isVisible().catch(() => false), relatedHeadingVisible: await qaPage.locator(".section-title").filter({ hasText: "Relevant news" }).isVisible().catch(() => false), relatedRows: await qaPage.locator(".relevant-row").count() };
