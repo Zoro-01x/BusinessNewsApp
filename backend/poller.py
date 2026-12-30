@@ -261,6 +261,8 @@ def poll_once(job_id=None, run_maintenance: bool = True, source_limit: int = 5, 
     )
     totals.update(summary_budget.metrics())
     _logger.info("INGESTION_METRICS %s", json.dumps(totals, sort_keys=True, separators=(",", ":")))
+    if not run_maintenance:
+        return totals
     try:
         with db_connection() as conn:
             pending_summary = conn.execute(
@@ -308,8 +310,6 @@ def poll_once(job_id=None, run_maintenance: bool = True, source_limit: int = 5, 
         }, sort_keys=True, separators=(",", ":")))
     except Exception as snapshot_exc:
         _logger.warning("INGESTION_SNAPSHOT_FAILED error_type=%s", type(snapshot_exc).__name__)
-    if not run_maintenance:
-        return totals
     try:
         filled = backfill_missing_content()
         if filled:
