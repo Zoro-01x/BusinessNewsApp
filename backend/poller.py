@@ -214,7 +214,7 @@ def poll_once(job_id=None, run_maintenance: bool = True, source_limit: int = 5, 
             totals["invalid_skipped"] += result.get("invalid_skipped", 0)
             totals["business_relevance_rejected"] += source_metrics["business_relevance_rejected"]
             totals["processing_errors"] += result.get("processing_errors", 0)
-            _logger.info("SOURCE_INGEST_METRICS %s", json.dumps({
+            print("SOURCE_INGEST_METRICS " + json.dumps({
                 "source": source["name"],
                 "found": result.get("articles_found", 0),
                 "examined": result.get("examined", 0),
@@ -226,6 +226,10 @@ def poll_once(job_id=None, run_maintenance: bool = True, source_limit: int = 5, 
             }, sort_keys=True, separators=(",", ":")))
         except Exception as exc:
             totals["source_errors"] += 1
+            print("SOURCE_INGEST_METRICS " + json.dumps({
+                "source": source["name"], "status": "fetch_or_ingest_failed",
+                "error_type": type(exc).__name__,
+            }, sort_keys=True, separators=(",", ":")))
             _logger.warning("[poller] %s failed: %s", source["name"], type(exc).__name__)
         for key in (
             "dedup_ms", "summary_ms", "db_ms", "matchmaker_ms",
@@ -260,13 +264,15 @@ def poll_once(job_id=None, run_maintenance: bool = True, source_limit: int = 5, 
         totals["processing_errors"], totals["inserted"],
     )
     totals.update(summary_budget.metrics())
-    _logger.info("INGESTION_METRICS %s", json.dumps(totals, sort_keys=True, separators=(",", ":")))
-    if not run_maintenance:
-        return totals
+    print("INGESTION_METRICS " + json.dumps(totals, sort_keys=True, separators=(",", ":")))
     try:
         with db_connection() as conn:
             pending_summary = conn.execute(
                 "SELECT COUNT(*) FROM stories WHERE moderation_status = 'pending' "
+                "AND (summary_60 IS NULL OR TRIM(summary_60) = '')"
+            ).fetchone()[0]
+            oldest_pending_summary = conn.execute(
+                "SELECT MIN(created_at) FROM stories WHERE moderation_status = 'pending' "
                 "AND (summary_60 IS NULL OR TRIM(summary_60) = '')"
             ).fetchone()[0]
             pending_index = conn.execute(
@@ -300,16 +306,19 @@ def poll_once(job_id=None, run_maintenance: bool = True, source_limit: int = 5, 
                 if previous is not None:
                     gap_hours = max(gap_hours, (current - previous).total_seconds() / 3600)
                 previous = current
-        _logger.info("INGESTION_SNAPSHOT %s", json.dumps({
+        print("INGESTION_SNAPSHOT " + json.dumps({
             "pending_without_summary": int(pending_summary or 0),
             "pending_matchmaker_index": int(pending_index or 0),
             "oldest_pending_matchmaker_created_at_utc": oldest_pending_index,
+            "oldest_pending_without_summary_created_at_utc": oldest_pending_summary,
             "stories_created_24h": int(created_24h or 0),
             "longest_created_at_gap_hours_last_48h": round(gap_hours, 2),
             "latest_20": [dict(row) for row in latest_rows],
         }, sort_keys=True, separators=(",", ":")))
     except Exception as snapshot_exc:
-        _logger.warning("INGESTION_SNAPSHOT_FAILED error_type=%s", type(snapshot_exc).__name__)
+        print("INGESTION_SNAPSHOT_FAILED error_type=" + type(snapshot_exc).__name__)
+    if not run_maintenance:
+        return totals
     try:
         filled = backfill_missing_content()
         if filled:
