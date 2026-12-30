@@ -137,7 +137,7 @@ class MockSummarizer:
 
     def summarize(self, headline: str, content: str, source_name: str = "") -> str:
         """Select source-order sentences up to 65 words, targeting at least 55."""
-        text = clean_summary_text(self._clean(content))
+        text = clean_summary_text(self._clean(content), headline=headline)
         sentences = [
             sentence for sentence in self._split_sentences(text)
             if not self._is_junk(sentence) and not self._is_quote_led(sentence)
@@ -167,8 +167,8 @@ class MockSummarizer:
                 break
             # Below 45 words, skip an oversized sentence and try shorter later ones.
 
-        summary = clean_summary_text(" ".join(selected))
-        return summary if len(summary.split()) >= 40 else ""
+        summary = clean_summary_text(" ".join(selected), headline=headline)
+        return summary if len(summary.split()) >= 25 else ""
 
     def get_info(self) -> Dict[str, Any]:
         return {
@@ -307,7 +307,7 @@ def validate_summary_word_count(summary: str, max_words: int = SUMMARY_MAX_WORDS
     the count. An unfinished tail is discarded; no punctuation is invented.
     """
     summary = clean_summary_text(summary)
-    if len(summary.split()) < 40:
+    if len(summary.split()) < 25:
         return ""
     cap = min(int(max_words), SUMMARY_MAX_WORDS)
     words = summary.split()
