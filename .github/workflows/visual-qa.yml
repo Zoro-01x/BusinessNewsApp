@@ -69,6 +69,44 @@ jobs:
             exit 1
           fi
 
+      - name: Verify live API, direct-Turso marker, and latest-50 content
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          const base = process.env.WORDDS_API_BASE;
+          const get = async (path) => {
+            const response = await fetch(base + path, { headers: { Accept: "application/json" } });
+            const text = await response.text();
+            let data; try { data = JSON.parse(text); } catch { data = text; }
+            return { response, data };
+          };
+          const stories = await get("/stories?limit=100&offset=0");
+          const marker = stories.response.headers.get("x-direct-turso-api");
+          const categories = await get("/categories");
+          const sources = await get("/sources");
+          const story = await get("/stories/26246");
+          const connections = await get("/stories/26246/connections");
+          const checks = [
+            ["stories", stories.response.status === 200 && Array.isArray(stories.data)],
+            ["categories", categories.response.status === 200 && Array.isArray(categories.data)],
+            ["sources", sources.response.status === 200 && Array.isArray(sources.data)],
+            ["story-26246", story.response.status === 200 && !!story.data?.headline],
+            ["connections-26246", connections.response.status === 200 && Array.isArray(connections.data)],
+            ["direct-turso-marker", !!marker]
+          ];
+          console.log("ENDPOINTS", JSON.stringify({ statuses: { stories: stories.response.status, categories: categories.response.status, sources: sources.response.status, story26246: story.response.status, connections26246: connections.response.status }, counts: { stories: stories.data?.length, categories: categories.data?.length, sources: sources.data?.length, connections26246: connections.data?.length }, marker, story26246Title: story.data?.headline, connectionTitles: connections.data?.map(x => x.headline || x.title) }));
+          const rows = (stories.data || []).slice().sort((a,b) => Date.parse(b.created_at || b.createdAt || 0) - Date.parse(a.created_at || a.createdAt || 0)).slice(0,50);
+          const junk = /^(?:illustration|photo(?:graph)?|image|graphic)\\s*:|^Subrata\\s+Panda\\b|^(?:Bloomberg|Getty Images|Reuters)\\s*(?:[:|—-])/i;
+          const summaryFlags = rows.filter(x => junk.test(String(x.summary_60 || x.summary || ""))).map(x => ({id:x.id,headline:x.headline,summary:(x.summary_60||x.summary||"").slice(0,100)}));
+          const leak = /\\b(?:campervan|harry\\s+potter|box\\s+office|netflix\\s+(?:film|movie)|spanish\\s+cinema|french\\s+box\\s+office|comedian|celebrity|golf.{0,30}bahamas|championship\\s+quiz|food\\s+rankings?)\\b/i;
+          const leakageCandidates = rows.filter(x => leak.test(String(x.headline || ""))).map(x => ({id:x.id,headline:x.headline}));
+          const newest = rows[0];
+          const created = newest?.created_at || newest?.createdAt || null;
+          console.log("LATEST_50", JSON.stringify({sampled:rows.length,newest:{id:newest?.id,headline:newest?.headline,created_at:created,created_ist:created?new Date(created).toLocaleString("en-IN",{timeZone:"Asia/Kolkata",hour12:false}):null,age_minutes:created?Math.round((Date.now()-Date.parse(created))/60000):null},summaryJunkPrefixCount:summaryFlags.length,summaryJunkFlags:summaryFlags,leakageCandidateCount:leakageCandidates.length,leakageCandidates,allTitles:rows.map(x=>({id:x.id,headline:x.headline}))}));
+          const failed = checks.filter(([,ok]) => !ok);
+          if (failed.length) { console.error("FAILED_CHECKS", JSON.stringify(failed.map(([name])=>name))); process.exit(1); }
+          NODE
+
       - name: Install Playwright
         run: npm install --no-save --no-package-lock playwright
 
