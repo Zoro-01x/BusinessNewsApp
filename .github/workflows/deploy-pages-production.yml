@@ -1,0 +1,47 @@
+name: Deploy Pages production
+
+# Deploys the wordds Cloudflare Pages project (frontend/ + functions/)
+# whenever the site code on master changes. This replaces reliance on the
+# Pages git integration, which is not rebuilding wordds.pages.dev on merge
+# (production was still serving the pre-fix v23 shell after PR #100 merged,
+# and the visual QA "wait for production" step timed out).
+# Required repo secrets (same token that deploys the measurement workers):
+#   CLOUDFLARE_API_TOKEN    - must include Account > Cloudflare Pages > Edit
+#   CLOUDFLARE_ACCOUNT_ID
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - "frontend/**"
+      - "functions/**"
+      - ".github/workflows/deploy-pages-production.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check Cloudflare token secret is set
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::Missing CLOUDFLARE_API_TOKEN secret (repo Settings -> Secrets and variables -> Actions)."
+            exit 1
+          fi
+      - name: Deploy wordds.pages.dev production
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy frontend --project-name=wordds --branch=master --commit-dirty=true
