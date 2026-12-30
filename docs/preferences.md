@@ -12,4 +12,4 @@
 ## Approval boundaries
 - Show diffs for changes to these project rules.
 - A project-rule change requires Sam's explicit approval separately from approval to merge code. Do not merge the rule change based only on code-merge approval.
-- Do not merge or deploy code without Sam's explicit approval.
+- Merge/deploy only within Sam explicit approved scope;
