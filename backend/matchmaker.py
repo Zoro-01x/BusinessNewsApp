@@ -182,9 +182,24 @@ def _judge_pair(current, old, current_note, old_note, budget):
     label=result.get("label")
     if label not in ("stated","implied","possible"): return None
     decision=str(result.get("founder_decision") or "").strip()
-    force=str(result.get("shared_force") or "").strip()
+    force=str(result.get("shared_force") or "").strip().casefold()
     why=str(result.get("why_it_matters") or "").strip()
     if not decision or not force or len(why)<25 or len(why)>220: return None
+    allowed_decisions=("borrow","price","hire","launch","ad spend","raise funds")
+    if not any(term in _norm(decision) for term in allowed_decisions): return None
+    if force not in (str(current_note.get("force_type") or "").casefold(), str(old_note.get("force_type") or "").casefold()):
+        return None
+    evidence_text=_norm(qa+" "+qb)
+    decision_evidence={
+      "borrow":("borrow","debt","loan","credit","interest"),
+      "price":("price","pricing","margin","cost","fare","fee"),
+      "hire":("hire","hiring","recruit","staff","wage"),
+      "launch":("launch","rollout","release","introduce"),
+      "ad spend":("advert","marketing","campaign","ad spend"),
+      "raise funds":("funding","fundraise","capital","investment","investor"),
+    }
+    decision_key=next((term for term in allowed_decisions if term in _norm(decision)),None)
+    if not decision_key or not any(token in evidence_text for token in decision_evidence[decision_key]): return None
     # Hard self-verification: all digits, dates and capitalized proper-name tokens in hook
     # must occur in one of the two evidence quotes. Modality cannot be strengthened.
     evidence=qa+" "+qb
