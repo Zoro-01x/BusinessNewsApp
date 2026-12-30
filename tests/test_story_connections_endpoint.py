@@ -48,8 +48,8 @@ class StoryConnectionsEndpointTests(unittest.TestCase):
         self.conn.executemany(
             """INSERT INTO stories
                (id, headline, summary_60, source_url, source_name, published_at,
-                created_at, image_url, moderation_status)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                created_at, image_url, moderation_status, rss_category_slug)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             [
                 (1, "Current story", "Current summary with enough useful words.", "https://example.com/1", "Source A", "2026-12-30", "2026-12-30", None, "approved"),
                 (2, "Affects current story", "An approved story with useful supporting detail.", "https://example.com/2", "Source B", "2026-12-29", "2026-12-29", None, "approved"),
