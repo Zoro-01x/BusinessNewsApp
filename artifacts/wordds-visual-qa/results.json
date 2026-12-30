@@ -1,0 +1,771 @@
+{
+  "apiBase": "https://wordds.pages.dev",
+  "baseUrl": "https://wordds.pages.dev",
+  "viewports": [
+    {
+      "name": "390x844",
+      "firstStory": "How the Fed’s Interest Rate Decisions Shaped Gold in 2026, and What Retirement Investors Should Know for 2027"
+    }
+  ],
+  "screenshots": [
+    "artifacts/wordds-visual-qa/category-business-economy-390x844.png",
+    "artifacts/wordds-visual-qa/category-markets-finance-390x844.png",
+    "artifacts/wordds-visual-qa/feed-p0-390x844.png",
+    "artifacts/wordds-visual-qa/story-26246-mobile.png",
+    "artifacts/wordds-visual-qa/detail-390x844.png",
+    "artifacts/wordds-visual-qa/detail-related-390x844.png",
+    "artifacts/wordds-visual-qa/detail-360x640.png",
+    "artifacts/wordds-visual-qa/detail-related-360x640.png",
+    "artifacts/wordds-visual-qa/detail-1200x800.png",
+    "artifacts/wordds-visual-qa/filter-390x844.png",
+    "artifacts/wordds-visual-qa/feed-390x844.png"
+  ],
+  "detailMeasurements": [
+    {
+      "viewport": "390x844",
+      "storyId": "25515",
+      "longestSummaryChars": 476,
+      "summaryTop": 257,
+      "summaryBottom": 584,
+      "summaryHeight": 327,
+      "summaryLines": 13,
+      "summaryFontSize": "17px",
+      "header": {
+        "top": 10,
+        "bottom": 55,
+        "width": 354,
+        "height": 45,
+        "fontSize": "17px"
+      },
+      "category": {
+        "top": 59,
+        "bottom": 73,
+        "width": 212,
+        "height": 14,
+        "fontSize": "11px"
+      },
+      "topic": {
+        "top": 77,
+        "bottom": 248,
+        "width": 212,
+        "height": 172,
+        "fontSize": "26px"
+      },
+      "image": {
+        "top": 59,
+        "bottom": 155,
+        "width": 132,
+        "height": 96,
+        "fontSize": "17px"
+      },
+      "topicRegion": {
+        "top": 59,
+        "bottom": 248,
+        "width": 354,
+        "height": 189,
+        "fontSize": "17px"
+      },
+      "metadata": {
+        "top": 591,
+        "bottom": 606,
+        "width": 354,
+        "height": 15,
+        "fontSize": "11px"
+      },
+      "totalContent": {
+        "top": 647,
+        "bottom": 689,
+        "width": 354,
+        "height": 42,
+        "fontSize": "17px"
+      },
+      "scrollHeight": 327,
+      "clientHeight": 327,
+      "scrollY": 0,
+      "viewportHeight": 844,
+      "summaryVisible": true
+    },
+    {
+      "viewport": "360x640",
+      "storyId": "25515",
+      "longestSummaryChars": 476,
+      "summaryTop": 244,
+      "summaryBottom": 613,
+      "summaryHeight": 370,
+      "summaryLines": 15,
+      "summaryFontSize": "17px",
+      "header": {
+        "top": 8,
+        "bottom": 53,
+        "width": 324,
+        "height": 45,
+        "fontSize": "17px"
+      },
+      "category": {
+        "top": 56,
+        "bottom": 70,
+        "width": 195,
+        "height": 14,
+        "fontSize": "11px"
+      },
+      "topic": {
+        "top": 74,
+        "bottom": 236,
+        "width": 195,
+        "height": 162,
+        "fontSize": "25px"
+      },
+      "image": {
+        "top": 56,
+        "bottom": 144,
+        "width": 120,
+        "height": 88,
+        "fontSize": "17px"
+      },
+      "topicRegion": {
+        "top": 56,
+        "bottom": 236,
+        "width": 324,
+        "height": 180,
+        "fontSize": "17px"
+      },
+      "metadata": {
+        "top": 619,
+        "bottom": 634,
+        "width": 324,
+        "height": 15,
+        "fontSize": "11px"
+      },
+      "totalContent": {
+        "top": 674,
+        "bottom": 716,
+        "width": 324,
+        "height": 42,
+        "fontSize": "17px"
+      },
+      "scrollHeight": 370,
+      "clientHeight": 370,
+      "scrollY": 0,
+      "viewportHeight": 640,
+      "summaryVisible": true
+    },
+    {
+      "viewport": "1200x800",
+      "storyId": "25515",
+      "longestSummaryChars": 476,
+      "summaryTop": 191,
+      "summaryBottom": 369,
+      "summaryHeight": 179,
+      "summaryLines": 7,
+      "summaryFontSize": "17px",
+      "header": {
+        "top": 34,
+        "bottom": 79,
+        "width": 672,
+        "height": 45,
+        "fontSize": "17px"
+      },
+      "category": {
+        "top": 85,
+        "bottom": 99,
+        "width": 528,
+        "height": 14,
+        "fontSize": "11px"
+      },
+      "topic": {
+        "top": 103,
+        "bottom": 163,
+        "width": 528,
+        "height": 60,
+        "fontSize": "27px"
+      },
+      "image": {
+        "top": 85,
+        "bottom": 181,
+        "width": 132,
+        "height": 96,
+        "fontSize": "17px"
+      },
+      "topicRegion": {
+        "top": 85,
+        "bottom": 181,
+        "width": 672,
+        "height": 96,
+        "fontSize": "17px"
+      },
+      "metadata": {
+        "top": 377,
+        "bottom": 392,
+        "width": 672,
+        "height": 15,
+        "fontSize": "11px"
+      },
+      "totalContent": {
+        "top": 435,
+        "bottom": 477,
+        "width": 672,
+        "height": 42,
+        "fontSize": "17px"
+      },
+      "scrollHeight": 179,
+      "clientHeight": 179,
+      "scrollY": 0,
+      "viewportHeight": 800,
+      "summaryVisible": true
+    }
+  ],
+  "relatedSectionScreenshots": [
+    {
+      "viewport": "390x844",
+      "captured": true,
+      "storyId": "26348",
+      "relatedCount": 2,
+      "hook": "Higher interest rates increase the cost of capital for software companies, potentially accelerating the investor scrutiny mentioned in the new story."
+    },
+    {
+      "viewport": "360x640",
+      "captured": true,
+      "storyId": "26348",
+      "relatedCount": 2,
+      "hook": "Higher interest rates increase the cost of capital for software companies, potentially accelerating the investor scrutiny mentioned in the new story."
+    }
+  ],
+  "serviceWorkers": [],
+  "consoleErrors": [],
+  "httpErrors": [],
+  "failedApiResponses": [],
+  "brokenImages": [],
+  "failedRequests": [],
+  "imageHttpFailures": [],
+  "navDiagnostics": [],
+  "projectsNavClicks": [],
+  "sheetLayerAudit": [
+    {
+      "viewport": "390x844",
+      "sheet": "filter",
+      "visible": true,
+      "hitTarget": true,
+      "hitClass": "black-button sheet-primary",
+      "navIntercepted": false
+    }
+  ],
+  "matchmakerCoverage20": {
+    "sampled": 20,
+    "withOneOrMore": 6,
+    "withThreeOrMore": 3,
+    "zero": 14,
+    "failures": 0,
+    "stories": [
+      {
+        "id": 26388,
+        "headline": "How the Fed’s Interest Rate Decisions Shaped Gold in 2026, and What Retirement Investors Should Know for 2027",
+        "status": 200,
+        "count": 0
+      },
+      {
+        "id": 26382,
+        "headline": "The AI fear has moved from AI taking your job to an AI agent screwing up your assignment",
+        "status": 200,
+        "count": 0
+      },
+      {
+        "id": 26371,
+        "headline": "US CEO pleads guilty to  ₹48.74 crore visa fraud; her company holds 99.83% stake in Odisha IT hub",
+        "status": 200,
+        "count": 0
+      },
+      {
+        "id": 26369,
+        "headline": "Meta AI chief Alexandr Wang’s provocative remarks set off an online firestorm",
+        "status": 200,
+        "count": 0
+      },
+      {
+        "id": 26348,
+        "headline": "How far is the Fed willing to go to smother inflation? Meeting minutes may offer more clues about the December vote — and the next one.",
+        "status": 200,
+        "count": 2
+      },
+      {
+        "id": 26306,
+        "headline": "Where investors see opportunity in commercial real estate in 2027",
+        "status": 200,
+        "count": 1
+      },
+      {
+        "id": 26282,
+        "headline": "Good news, Gen Z: One-third of employers plan to hire more entry-level talent in 2027—and only 1% are planning to replace jobs with AI",
+        "status": 200,
+        "count": 1
+      },
+      {
+        "id": 26246,
+        "headline": "RBI survey: Banks see vendor concentration as major AI risk",
+        "status": 200,
+        "count": 3
+      },
+      {
+        "id": 26243,
+        "headline": "4 key bets creator economy investors piled $7 billion into",
+        "status": 200,
+        "count": 3
+      },
+      {
+        "id": 26227,
+        "headline": "RBI warns prolonged geopolitical conflicts could push banks’ bad loan ratio to 3.8% by March 2028",
+        "status": 200,
+        "count": 3
+      },
+      {
+        "id": 26135,
+        "headline": "Streaming inflation is soaring with no end in sight. Here's how audiences are finding ways to save.",
+        "status": 200,
+        "count": 0
+      },
+      {
+        "id": 26118,
+        "headline": "You don’t need a degree to work at Dutch Bros, Chick-fil-A, or Costco. But getting a job can be tougher than Harvard",
+        "status": 200,
+        "count": 0
+      },
+      {
+        "id": 26105,
+        "headline": "Just 22% of billionaires surveyed by UBS plan to buy more real estate, down from 43% two years ago—but stocks are a different story",
+        "status": 200,
+        "count": 0
+      },
+      {
+        "id": 26063,
+        "headline": "South Korea is offering $40,000 bonuses to firms hiring young workers for AI jobs",
+        "status": 200,
+        "count": 0
+      },
+      {
+        "id": 26001,
+        "headline": "Asian bank cyberattacks led to $20 million in unauthorized transfers. What could change in 2027",
+        "status": 200,
+        "count": 0
+      },
+      {
+        "id": 25814,
+        "headline": "'India's growth to stay resilient in 2027'",
+        "status": 200,
+        "count": 0
+      },
+      {
+        "id": 25805,
+        "headline": "Trump visa curbs, AI layoffs and more: Why 72% of Indian techies want to switch careers from IT | Explained",
+        "status": 200,
+        "count": 0
+      },
+      {
+        "id": 25769,
+        "headline": "The 10 best luxury real estate markets in the US, ranked",
+        "status": 200,
+        "count": 0
+      },
+      {
+        "id": 25758,
+        "headline": "ED arrests Gurugram real estate builder Prateik Rao over  ₹165-crore investor fund diversion: What is the case?",
+        "status": 200,
+        "count": 0
+      },
+      {
+        "id": 25745,
+        "headline": "Blackstone's global co-head of real estate David Levine on what he's buying now",
+        "status": 200,
+        "count": 0
+      }
+    ]
+  },
+  "newestInsertedStory": {
+    "id": 26373,
+    "storyStatus": 404,
+    "headline": null,
+    "summary": null,
+    "connectionsStatus": 404,
+    "connectionsCount": null
+  },
+  "summaryCleaningAudit": {
+    "requested": 99,
+    "received": 99,
+    "affectedBefore": 0,
+    "affectedAfter": 0,
+    "affectedStoryIds": []
+  },
+  "productionProbe": {
+    "status": 200,
+    "stories": 2,
+    "firstStoryId": 26388
+  },
+  "oldSavedStoryCandidate": {
+    "id": "26192",
+    "headline": "AI Agents Are Destroying Online Privacy in Entirely New Ways",
+    "notInInitial100": true
+  },
+  "categoryAudit": [
+    {
+      "slug": "business-economy",
+      "name": "Business & Economy",
+      "expected": 588,
+      "status": 200,
+      "returned": 303
+    },
+    {
+      "slug": "markets-finance",
+      "name": "Markets & Finance",
+      "expected": 221,
+      "status": 200,
+      "returned": 124
+    },
+    {
+      "slug": "technology",
+      "name": "Technology",
+      "expected": 967,
+      "status": 200,
+      "returned": 475
+    },
+    {
+      "slug": "india-national",
+      "name": "India / National",
+      "expected": 499,
+      "status": 200,
+      "returned": 328
+    },
+    {
+      "slug": "world-international",
+      "name": "World / International",
+      "expected": 864,
+      "status": 200,
+      "returned": 416
+    },
+    {
+      "slug": "politics-governance",
+      "name": "Politics & Governance",
+      "expected": 73,
+      "status": 200,
+      "returned": 42
+    },
+    {
+      "slug": "science",
+      "name": "Science",
+      "expected": 12,
+      "status": 200,
+      "returned": 7
+    },
+    {
+      "slug": "health",
+      "name": "Health",
+      "expected": 109,
+      "status": 200,
+      "returned": 51
+    },
+    {
+      "slug": "education-career",
+      "name": "Education & Career",
+      "expected": 29,
+      "status": 200,
+      "returned": 18
+    },
+    {
+      "slug": "sports",
+      "name": "Sports",
+      "expected": 127,
+      "status": 200,
+      "returned": 52
+    },
+    {
+      "slug": "entertainment",
+      "name": "Entertainment",
+      "expected": 277,
+      "status": 200,
+      "returned": 199
+    },
+    {
+      "slug": "lifestyle",
+      "name": "Lifestyle",
+      "expected": 189,
+      "status": 200,
+      "returned": 113
+    },
+    {
+      "slug": "environment-weather",
+      "name": "Environment & Weather",
+      "expected": 71,
+      "status": 200,
+      "returned": 40
+    },
+    {
+      "slug": "crime-law",
+      "name": "Crime & Law",
+      "expected": 39,
+      "status": 200,
+      "returned": 24
+    },
+    {
+      "slug": "uncategorized",
+      "name": "Uncategorized",
+      "expected": 4268,
+      "status": 200,
+      "returned": 500
+    }
+  ],
+  "categoryTabScreenshots": [
+    {
+      "slug": "business-economy",
+      "name": "Business & Economy",
+      "count": 303,
+      "screenshot": "artifacts/wordds-visual-qa/category-business-economy-390x844.png"
+    },
+    {
+      "slug": "markets-finance",
+      "name": "Markets & Finance",
+      "count": 124,
+      "screenshot": "artifacts/wordds-visual-qa/category-markets-finance-390x844.png"
+    }
+  ],
+  "oldSavedStoryApi": {
+    "status": 200,
+    "id": 26192
+  },
+  "oldSavedStoryProject": {
+    "rendered": true,
+    "id": "26192",
+    "title": "AI Agents Are Destroying Online Privacy in Entirely New Ways"
+  },
+  "feedExcerptAudit": {
+    "lineClamp": "3",
+    "whiteSpace": "normal",
+    "display": "flow-root",
+    "height": 82,
+    "lineHeight": "27.2px"
+  },
+  "story26246": {
+    "storyStatus": 200,
+    "connectionsStatus": 200,
+    "headline": "RBI survey: Banks see vendor concentration as major AI risk",
+    "connections": [
+      {
+        "connection_id": 27,
+        "why_it_matters_hook": "Banks' reliance on a limited number of AI vendors creates a concentration risk that could hinder their ability to adapt to the AI agent-driven changes Levie predicts.",
+        "shared_force": "AI vendor concentration",
+        "relationship_type": "possible",
+        "hedge_level": "possible",
+        "id": 26172,
+        "headline": "Box CEO says tech companies are about to look 'entirely different'",
+        "summary_60": "Box CEO Aaron Levie said there will be a premium on companies that can keep pace with AI agents. Kimberly White/Getty Images for TechCrunch Box CEO Aaron Levie says tech companies will look differently in 2027. Levie said companies will need to adapt in order to keep up with AI coding agents.",
+        "source_url": "https://www.businessinsider.com/box-ceo-tech-companies-look-different-2027-2026-12",
+        "source_name": "Business Insider",
+        "published_at": "2026-12-30 10:33:01",
+        "created_at": "2026-12-30 11:08:02",
+        "image_url": "https://i.insider.com/6b33e3560d57e526fdfcf4f3?format=jpeg",
+        "rss_category_slug": "uncategorized",
+        "author": "Brent D. Griffiths (bgriffiths@businessinsider.com)",
+        "tags": [],
+        "impact_tags": [],
+        "impact_dims": []
+      },
+      {
+        "connection_id": 24,
+        "why_it_matters_hook": "The strategic use of AI by job seekers could increase demand for AI training and data services, potentially affecting AI vendor concentration risks.",
+        "shared_force": "AI adoption and vendor dependence",
+        "relationship_type": "possible",
+        "hedge_level": "possible",
+        "id": 26134,
+        "headline": "3 ways to use AI to supercharge your job search",
+        "summary_60": "Three Business Insider interviewees suggest job seekers use AI to create interview preparation plans and impressive application materials. Candidates can feed ChatGPT information about their skills and the job description to generate tailored plans. Kristina Simmons notes that using AI to show initiative helps candidates stand out in the hiring process. These experts advise using AI tools strategically to boost job search success.",
+        "source_url": "https://www.businessinsider.com/3-tips-using-ai-supercharge-job-search-2026-12",
+        "source_name": "Business Insider",
+        "published_at": "2026-12-30 10:14:01",
+        "created_at": "2026-12-30 10:32:33",
+        "image_url": "https://i.insider.com/6b1006e50b69407d788a95b1?format=jpeg",
+        "rss_category_slug": "technology",
+        "author": "Charissa Cheong (ccheong@businessinsider.com)",
+        "tags": [],
+        "impact_tags": [],
+        "impact_dims": [],
+        "category_slug": "technology",
+        "category_name": "Technology"
+      },
+      {
+        "connection_id": 22,
+        "why_it_matters_hook": "The RBI's warning about vendor concentration in AI risks suggests that banks and financial institutions may face increased pressure to secure their AI vendor relationships against privacy breaches.",
+        "shared_force": "AI adoption and risk",
+        "relationship_type": "possible",
+        "hedge_level": "possible",
+        "id": 26192,
+        "headline": "AI Agents Are Destroying Online Privacy in Entirely New Ways",
+        "summary_60": "trying to be truly private online or while using your devices has become a futile endeavor.",
+        "source_url": "https://www.wired.com/story/expired-tired-wired-ai-agents-privacy/",
+        "source_name": "Wired",
+        "published_at": "2026-12-30 11:00:00",
+        "created_at": "2026-12-30 11:31:36",
+        "image_url": "https://media.wired.com/photos/6b1c0a34053783f18a68be40/master/pass/Security_AIAgentsAreDestroyingPrivacyInWholeNewWays-ezgif.com-video-to-gif-converter.gif",
+        "rss_category_slug": "technology",
+        "author": "Matt Burgess",
+        "tags": [],
+        "impact_tags": [],
+        "impact_dims": [],
+        "category_slug": "technology",
+        "category_name": "Technology"
+      }
+    ],
+    "connectionCount": 3,
+    "openedThroughDelegatedUI": true,
+    "ui": {
+      "titleVisible": true,
+      "relatedHeadingVisible": true,
+      "relatedRows": 3
+    },
+    "screenshot": "artifacts/wordds-visual-qa/story-26246-mobile.png"
+  },
+  "relevantNewsAudit": {
+    "sampleSize": 20,
+    "zeroRelevantCount": 14,
+    "stories": [
+      {
+        "storyId": "26388",
+        "relevantCount": 0,
+        "headingVisible": false
+      },
+      {
+        "storyId": "26382",
+        "relevantCount": 0,
+        "headingVisible": false
+      },
+      {
+        "storyId": "26371",
+        "relevantCount": 0,
+        "headingVisible": false
+      },
+      {
+        "storyId": "26369",
+        "relevantCount": 0,
+        "headingVisible": false
+      },
+      {
+        "storyId": "26348",
+        "relevantCount": 2,
+        "headingVisible": true
+      },
+      {
+        "storyId": "26306",
+        "relevantCount": 1,
+        "headingVisible": true
+      },
+      {
+        "storyId": "26282",
+        "relevantCount": 1,
+        "headingVisible": true
+      },
+      {
+        "storyId": "26246",
+        "relevantCount": 3,
+        "headingVisible": true
+      },
+      {
+        "storyId": "26243",
+        "relevantCount": 3,
+        "headingVisible": true
+      },
+      {
+        "storyId": "26227",
+        "relevantCount": 3,
+        "headingVisible": true
+      },
+      {
+        "storyId": "26135",
+        "relevantCount": 0,
+        "headingVisible": false
+      },
+      {
+        "storyId": "26118",
+        "relevantCount": 0,
+        "headingVisible": false
+      },
+      {
+        "storyId": "26105",
+        "relevantCount": 0,
+        "headingVisible": false
+      },
+      {
+        "storyId": "26063",
+        "relevantCount": 0,
+        "headingVisible": false
+      },
+      {
+        "storyId": "26001",
+        "relevantCount": 0,
+        "headingVisible": false
+      },
+      {
+        "storyId": "25814",
+        "relevantCount": 0,
+        "headingVisible": false
+      },
+      {
+        "storyId": "25805",
+        "relevantCount": 0,
+        "headingVisible": false
+      },
+      {
+        "storyId": "25769",
+        "relevantCount": 0,
+        "headingVisible": false
+      },
+      {
+        "storyId": "25758",
+        "relevantCount": 0,
+        "headingVisible": false
+      },
+      {
+        "storyId": "25745",
+        "relevantCount": 0,
+        "headingVisible": false
+      }
+    ]
+  },
+  "layoutAudit": [
+    {
+      "viewport": "390x844",
+      "viewportWidth": 390,
+      "documentWidth": 390,
+      "clientWidth": 390,
+      "horizontalOverflow": false,
+      "elements": [],
+      "excerptStyle": true
+    }
+  ],
+  "categoryTabAudit": [
+    {
+      "viewport": "390x844",
+      "count": 12,
+      "labels": [
+        "For you",
+        "Business & Economy",
+        "Markets & Finance",
+        "Technology",
+        "India / National",
+        "World / International",
+        "Politics & Governance",
+        "Science",
+        "Health",
+        "Education & Career",
+        "Sports",
+        "Entertainment"
+      ]
+    }
+  ],
+  "filterAudit": [
+    {
+      "viewport": "390x844",
+      "selectedCategory": "Business & Economy",
+      "filteredCount": 100,
+      "applied": true
+    }
+  ],
+  "failures": [
+    "Feed summary is not configured for three-line clamping: {\"lineClamp\":\"3\",\"whiteSpace\":\"normal\",\"display\":\"flow-root\",\"height\":82,\"lineHeight\":\"27.2px\"}",
+    "page.waitForFunction: Timeout 30000ms exceeded.\n    at /home/runner/work/BusinessNewsApp/BusinessNewsApp/frontend/tests/visual-qa.mjs:384:18"
+  ]
+}
