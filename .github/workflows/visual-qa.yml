@@ -20,7 +20,7 @@ jobs:
     timeout-minutes: 20
     env:
       WORDDS_API_BASE: https://business-news-app.vercel.app
-      BASE_URL: ${{ github.event_name == 'pull_request' && '' || 'https://business-news-app.vercel.app' }}
+      BASE_URL: ${{ github.event_name == 'pull_request' && 'http://127.0.0.1:4173' || 'https://business-news-app.vercel.app' }}
       EXPECT_BASE_URL: ${{ github.event_name == 'pull_request' && 'http://127.0.0.1:4173' || 'https://business-news-app.vercel.app' }}
     steps:
       - name: Checkout
