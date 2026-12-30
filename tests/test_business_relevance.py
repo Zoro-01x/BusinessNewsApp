@@ -108,5 +108,35 @@ class BusinessRelevanceTests(unittest.TestCase):
                 self.assertTrue(is_business_relevant(headline, {"category_slug": category}))
 
 
+    def test_required_business_false_negative_sample(self):
+        examples = [
+            "China Issues New Rules to Curb Food Delivery Subsidy Competition",
+            "Geothermal promises to start reshaping the grid in 2027",
+            "Nebraska’s minimum-wage workers get a 26-cent raise on Friday",
+            "6 things to know about Alexandr Wang, Meta’s chief AI officer",
+        ]
+        for headline in examples:
+            with self.subTest(headline=headline):
+                self.assertTrue(is_business_relevant(headline, {"category_slug": "uncategorized"}))
+
+    def test_source_context_can_confirm_ambiguous_business_story(self):
+        headline = "Policy changes reshape a major regional industry"
+        source = "The company says the new wage rules increase labour costs. Industry employers expect higher operating expenses and changes to hiring."
+        self.assertTrue(is_business_relevant(headline, {"category_slug": "uncategorized"}, source))
+
+    def test_required_non_business_false_positive_sample(self):
+        examples = [
+            "Bristol City appoint Oxford's Ramsey as head coach",
+            "Golf In The Bahamas: Championship Play During An Escape To Paradise",
+            "Netflix’s Best New Movie Has An Unsurprising 97% Rotten Tomatoes Audience Score",
+            "Comedian Chris Spencer Signs With SMAC Entertainment",
+            "Quiz: How well do you remember the Championship in 2026?",
+            "French Box Office Bounces Back in 2026 With 18.9% Rise, Led by ‘Spider-Man: Brand New Day’",
+        ]
+        for headline in examples:
+            with self.subTest(headline=headline):
+                self.assertFalse(is_business_relevant(headline, {"category_slug": "business-economy"}, "The publisher description mentions markets, AI, revenue and economic impact."))
+
+
 if __name__ == "__main__":
     unittest.main()
