@@ -58,6 +58,25 @@ try {
   const liveResponse = await fetch(apiBase + "/stories?limit=100&offset=0", { headers: { Accept: "application/json" } });
   if (!liveResponse.ok) throw new Error("Production 99-story audit returned HTTP " + liveResponse.status);
   const liveRows = (await liveResponse.json()).slice(0, 99);
+  const coverageSample = liveRows.slice(0, 20);
+  const coverageRows = await Promise.all(coverageSample.map(async (story) => {
+    try {
+      const response = await fetch(apiBase + "/stories/" + encodeURIComponent(story.id) + "/connections", { headers: { Accept: "application/json" } });
+      const rows = response.ok ? await response.json() : null;
+      return { id: story.id, headline: story.headline, status: response.status, count: Array.isArray(rows) ? rows.length : null };
+    } catch (error) {
+      return { id: story.id, headline: story.headline, status: 0, count: null, error: String(error) };
+    }
+  }));
+  results.matchmakerCoverage20 = {
+    sampled: coverageRows.length,
+    withOneOrMore: coverageRows.filter(row => row.count >= 1).length,
+    withThreeOrMore: coverageRows.filter(row => row.count >= 3).length,
+    zero: coverageRows.filter(row => row.count === 0).length,
+    failures: coverageRows.filter(row => row.count === null).length,
+    stories: coverageRows
+  };
+  if (results.matchmakerCoverage20.failures) failures.push("Matchmaker coverage API failed for " + results.matchmakerCoverage20.failures + " of 20 stories");
   const contaminatedBefore = liveRows.filter(row => String(row.summary_60 || "") !== cleanSummaryText(row.summary_60, row.author));
   const contaminatedAfter = liveRows.filter(row => {
     const cleaned = cleanSummaryText(row.summary_60, row.author);
