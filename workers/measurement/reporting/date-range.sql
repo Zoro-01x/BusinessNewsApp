@@ -1,16 +1,16 @@
--- Wordds measurement report (IST dates, inclusive).
+-- Wordds PRODUCTION measurement report (IST dates, inclusive).
 -- 1) Change the two date literals below.
--- 2) Replace confirmed_story_ids with IDs verified against the canonical Wordds feed.
+-- 2) Replace sentinel story ID 0 in confirmed_story_ids with IDs verified against the canonical production Wordds feed.
 --    Never add unverified IDs; those remain raw and are excluded from story tap metrics.
--- 3) Run:
---    npx wrangler d1 execute wordds-measurement-preview --remote --file=workers/measurement/reporting/date-range.sql
+-- 3) Run from the repository root:
+--    npx wrangler d1 execute wordds-measurement-production --remote --config workers/measurement/wrangler.production.toml --file=workers/measurement/reporting/date-range.sql
 
 WITH
 params AS (
-  SELECT '2026-12-28' AS start_day, '2026-12-30' AS end_day
+  SELECT '2026-12-30' AS start_day, '2026-12-30' AS end_day
 ),
 confirmed_story_ids(story_id) AS (
-  VALUES (910000001)
+  VALUES (0)
 ),
 range_visitors AS (
   SELECT DISTINCT e.visitor_id
