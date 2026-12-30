@@ -68,7 +68,7 @@
 .feed-layout,.feed-column,#feedRows,.story-row,.story-row>div,.story-title,.story-excerpt{min-width:0;max-width:100%}
 .story-row{grid-template-columns:minmax(0,1fr) minmax(0,88px)}
 .story-title{overflow-wrap:anywhere;word-break:normal}
-.story-excerpt{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.story-excerpt{max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .story-row.no-image{grid-template-columns:minmax(0,1fr)}
 .story-row.no-image .story-image{display:none}
 @media(min-width:768px){.story-row{grid-template-columns:minmax(0,1fr) minmax(0,124px)}}
