@@ -103,8 +103,8 @@ def business_relevance_reason(title, classification, evidence_text=""):
             bool(re.search(r"\b(?:industry|technology|artificial intelligence|ai|energy|geothermal|grid|delivery|manufacturing|semiconductor|chip)\b", evidence, re.I)),
             bool(re.search(r"\b(?:revenue|earnings|profit|sales|subsidy|subsidies|wage|labor|labour|investment|market|economy|economic|trade|tariff)\b", evidence, re.I)),
         )
-        if context_category in BUSINESS_CATEGORY_SLUGS and sum(corroboration) >= 2:
-            category = context_category
+        if sum(corroboration) >= 2:
+            category = context_category if context_category in BUSINESS_CATEGORY_SLUGS else "business-economy"
 
     # Keep direct corporate stories even if the taxonomy has not yet learned
     # their entity/category keyword.
