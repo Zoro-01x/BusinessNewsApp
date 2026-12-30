@@ -59,7 +59,7 @@ class PendingStoryRetryTests(unittest.TestCase):
         self.conn.execute(
             """INSERT INTO stories
                VALUES (1, ?, '', ?, 'https://example.com/1', 'Example', 'business-economy', 'pending', '2026-12-30 10:00:00')""",
-            ("Supplier costs rise", "Supplier costs rose, forcing operators to reconsider margins, contracts and inventory decisions across the business."),
+            ("Business suppliers report rising costs", "Supplier costs rose, forcing operators to reconsider margins, contracts and inventory decisions across the business."),
         )
         self.conn.execute(
             """INSERT INTO story_index_notes VALUES (1, 'pending', 1, '2026-12-30 10:00:00', '2026-12-30 10:00:00')"""
@@ -96,7 +96,7 @@ class PendingStoryRetryTests(unittest.TestCase):
         self.assertTrue(self.conn.execute("SELECT summary_60 FROM stories WHERE id = 1").fetchone()[0])
 
     def test_non_business_pending_story_is_rejected_without_model_call(self):
-        self.conn.execute("UPDATE stories SET rss_category_slug = 'entertainment' WHERE id = 1")
+        self.conn.execute("UPDATE stories SET headline = 'Netflix new series premiere this week', rss_category_slug = 'entertainment' WHERE id = 1")
         self.conn.commit()
         with patch.object(poller, "db_connection", self.db_context):
             with patch.object(poller, "match_story") as match:

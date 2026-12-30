@@ -27,6 +27,13 @@ class BusinessRelevanceTests(unittest.TestCase):
             "SwitchBot’s new AI Art Frame made me rethink color E Ink",
             "See what Cuba looked like before the Castros, when tourists flocked to Havana",
             "13 times US presidents conducted military operations without congressional authorization",
+            "John Leguizamo To Receive American Cinematheque Retrospective",
+            "French Box Office Bounces Back in 2026 With 18.9% Rise",
+            "The 100 Most-Watched Primetime Telecasts of 2026",
+            "‘Emily In Paris’: How Netflix’s Global Hit Became A Cultural And Economic Phenomenon",
+            "They learned the hard way that pushing through burnout doesn't work. Here's what helped them recover.",
+            "RECLab Prizes: Spanish Films to Track in 2027",
+            "Student debt and housing costs make Gen Z vulnerable to financial future faking, a divorce attorney says",
         ]
         for headline in examples:
             with self.subTest(headline=headline):
@@ -46,6 +53,26 @@ class BusinessRelevanceTests(unittest.TestCase):
             {"category_slug": "uncategorized"},
         ))
 
+    def test_description_only_taxonomy_hit_cannot_promote_unrelated_headline(self):
+        self.assertFalse(is_business_relevant(
+            "They learned the hard way that pushing through burnout doesn't work.",
+            {"category_slug": "technology"},
+        ))
+        self.assertFalse(is_business_relevant(
+            "‘Emily In Paris’: How Netflix’s Global Hit Became A Cultural And Economic Phenomenon",
+            {"category_slug": "world-international"},
+        ))
+
+    def test_world_story_requires_explicit_business_impact_in_headline(self):
+        self.assertTrue(is_business_relevant(
+            "How Trump is wielding Venezuela's oil to push for regime change in Cuba",
+            {"category_slug": "world-international"},
+        ))
+        self.assertFalse(is_business_relevant(
+            "Sheikh Hasina assassination attempt?",
+            {"category_slug": "world-international"},
+        ))
+
     def test_keeps_business_and_operator_decision_stories(self):
         examples = [
             ("RBI survey: Banks see vendor concentration as major AI risk", "business-economy"),
@@ -54,6 +81,7 @@ class BusinessRelevanceTests(unittest.TestCase):
             ("Where investors see opportunity in commercial real estate in 2027", "business-economy"),
             ("Restaurant bankruptcies hit record high in 2026", "business-economy"),
             ("Nvidia funded an explosion of AI companies — now it might leave them hanging", "technology"),
+            ("Streaming inflation is soaring as services increase subscription prices", "entertainment"),
         ]
         for headline, category in examples:
             with self.subTest(headline=headline):
