@@ -476,8 +476,12 @@ def poll_once(job_id=None, run_maintenance: bool = True, source_limit: int = 5, 
                    ORDER BY n.updated_at ASC, s.id ASC LIMIT 20"""
             ).fetchall()
             latest_rows = conn.execute(
-                "SELECT id, headline, published_at, created_at, moderation_status "
+                "SELECT id, headline, source_name, rss_category_slug, published_at, created_at, moderation_status "
                 "FROM stories ORDER BY created_at DESC, id DESC LIMIT 20"
+            ).fetchall()
+            latest_50_rows = conn.execute(
+                "SELECT id, headline, source_name, rss_category_slug, published_at, created_at, moderation_status "
+                "FROM stories ORDER BY created_at DESC, id DESC LIMIT 50"
             ).fetchall()
             created_24h = conn.execute(
                 "SELECT COUNT(*) FROM stories WHERE created_at >= datetime('now', '-24 hours')"
@@ -488,8 +492,11 @@ def poll_once(job_id=None, run_maintenance: bool = True, source_limit: int = 5, 
                 "ORDER BY created_at ASC"
             ).fetchall()
             gap_hours = 0.0
+            gap_from_utc = None
+            gap_to_utc = None
             previous = None
             from datetime import datetime
+            from statistics import median
             for row in gap_rows:
                 value = str(row["created_at"] or "")
                 try:
@@ -497,8 +504,51 @@ def poll_once(job_id=None, run_maintenance: bool = True, source_limit: int = 5, 
                 except ValueError:
                     continue
                 if previous is not None:
-                    gap_hours = max(gap_hours, (current - previous).total_seconds() / 3600)
+                    current_gap = (current - previous).total_seconds() / 3600
+                    if current_gap > gap_hours:
+                        gap_hours = current_gap
+                        gap_from_utc = previous.strftime("%Y-%m-%d %H:%M:%S")
+                        gap_to_utc = current.strftime("%Y-%m-%d %H:%M:%S")
                 previous = current
+
+            latest_20 = []
+            delays = []
+            for row in latest_rows:
+                item = dict(row)
+                try:
+                    created = datetime.strptime(str(item["created_at"]), "%Y-%m-%d %H:%M:%S")
+                    published = datetime.strptime(str(item["published_at"]), "%Y-%m-%d %H:%M:%S")
+                    delay = round((created - published).total_seconds() / 60, 1)
+                except (TypeError, ValueError):
+                    delay = None
+                item["delay_minutes"] = delay
+                if delay is not None:
+                    delays.append(delay)
+                latest_20.append(item)
+            sorted_delays = sorted(delays)
+            p90_delay = sorted_delays[max(0, int((0.9 * len(sorted_delays) + 0.999999)) - 1)] if sorted_delays else None
+            median_delay = round(median(sorted_delays), 1) if sorted_delays else None
+
+            non_business_latest_50 = []
+            approved_non_business_latest_50 = []
+            for row in latest_50_rows:
+                item = dict(row)
+                reason = business_relevance_reason(
+                    item.get("headline"),
+                    {"category_slug": item.get("rss_category_slug") or ""},
+                )
+                if reason:
+                    entry = {
+                        "id": int(item["id"]),
+                        "headline": str(item.get("headline") or ""),
+                        "source_name": str(item.get("source_name") or ""),
+                        "category": str(item.get("rss_category_slug") or ""),
+                        "moderation_status": str(item.get("moderation_status") or ""),
+                        "reason": reason,
+                    }
+                    non_business_latest_50.append(entry)
+                    if entry["moderation_status"] == "approved":
+                        approved_non_business_latest_50.append(entry)
         print("INGESTION_SNAPSHOT " + json.dumps({
             "pending_without_summary": int(pending_summary or 0),
             "pending_matchmaker_index": int(pending_index or 0),
@@ -508,7 +558,14 @@ def poll_once(job_id=None, run_maintenance: bool = True, source_limit: int = 5, 
             "oldest_pending_without_summary_created_at_utc": oldest_pending_summary,
             "stories_created_24h": int(created_24h or 0),
             "longest_created_at_gap_hours_last_48h": round(gap_hours, 2),
-            "latest_20": [dict(row) for row in latest_rows],
+            "longest_created_at_gap_from_utc": gap_from_utc,
+            "longest_created_at_gap_to_utc": gap_to_utc,
+            "latest_20": latest_20,
+            "latest_20_delay_median_minutes": median_delay,
+            "latest_20_delay_p90_minutes": p90_delay,
+            "latest_50_non_business_count": len(non_business_latest_50),
+            "latest_50_approved_non_business_count": len(approved_non_business_latest_50),
+            "latest_50_non_business_examples": non_business_latest_50[:20],
         }, sort_keys=True, separators=(",", ":")))
     except Exception as snapshot_exc:
         print("INGESTION_SNAPSHOT_FAILED error_type=" + type(snapshot_exc).__name__)
