@@ -349,15 +349,9 @@ async def get_stories(
             "s.summary_60 IS NOT NULL AND trim(s.summary_60) != '' "
             f"AND {summary_words_sql} >= 25"
         )
-        # Unclassified stories stay stored for later review, not in the reader feed.
+        # Uncategorized stories are over-fetched and admitted only when the deterministic
+        # business relevance gate finds explicit corporate/business evidence in the headline.
         _cat_slugs = [s.strip() for s in (categories or category or "").split(",") if s.strip()] if (categories or category) else []
-        if not _cat_slugs or "uncategorized" not in _cat_slugs:
-            inner_clauses.append(
-                "COALESCE(NULLIF(s.rss_category_slug, ''), "
-                "(SELECT MIN(c2.slug) FROM story_categories sc2 "
-                "JOIN categories c2 ON c2.id = sc2.category_id WHERE sc2.story_id = s.id), "
-                "'uncategorized') != 'uncategorized'"
-            )
         # categories param wins over legacy category; split handles both (single value -> one slug)
         if categories and _cat_slugs:
             inner_clauses.append("s.rss_category_slug IN (" + ",".join("?" for _ in _cat_slugs) + ")")

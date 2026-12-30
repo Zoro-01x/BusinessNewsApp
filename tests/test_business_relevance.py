@@ -32,6 +32,20 @@ class BusinessRelevanceTests(unittest.TestCase):
             with self.subTest(headline=headline):
                 self.assertFalse(is_business_relevant(headline, {"category_slug": "technology"}))
 
+    def test_uncategorized_headlines_need_explicit_corporate_signals(self):
+        self.assertTrue(is_business_relevant(
+            "Kering CEO's remarks about luxury clients exposes 3 truths",
+            {"category_slug": "uncategorized"},
+        ))
+        self.assertTrue(is_business_relevant(
+            "Savji Dholakia's nephews gift 12 BMW cars and gold to employees",
+            {"category_slug": "uncategorized"},
+        ))
+        self.assertFalse(is_business_relevant(
+            "How do you stack up financially against your peers?",
+            {"category_slug": "uncategorized"},
+        ))
+
     def test_keeps_business_and_operator_decision_stories(self):
         examples = [
             ("RBI survey: Banks see vendor concentration as major AI risk", "business-economy"),
