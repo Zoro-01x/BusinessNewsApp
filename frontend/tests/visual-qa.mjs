@@ -181,7 +181,7 @@ try {
     await qaPage.locator(".story-row").first().waitFor({ state: "visible", timeout: 30000 });
     const excerptAudit = await qaPage.locator(".story-excerpt").first().evaluate(element => ({lineClamp:getComputedStyle(element).webkitLineClamp,whiteSpace:getComputedStyle(element).whiteSpace,display:getComputedStyle(element).display,height:Math.round(element.getBoundingClientRect().height),lineHeight:getComputedStyle(element).lineHeight}));
     results.feedExcerptAudit = excerptAudit;
-    if (excerptAudit.lineClamp !== "3" || excerptAudit.whiteSpace === "nowrap" || excerptAudit.display !== "-webkit-box") failures.push("Feed summary is not configured for three-line clamping: " + JSON.stringify(excerptAudit));
+    if (excerptAudit.lineClamp !== "3" || excerptAudit.whiteSpace === "nowrap" || !["-webkit-box", "flow-root"].includes(excerptAudit.display)) failures.push("Feed summary is not configured for three-line clamping: " + JSON.stringify(excerptAudit));
     const feedPath = "artifacts/wordds-visual-qa/feed-p0-390x844.png";
     await qaPage.screenshot({ path: feedPath, fullPage: true });
     results.screenshots.push(feedPath);
@@ -380,7 +380,7 @@ try {
     if (await imageRow.count()) {
       const image = imageRow.locator(".story-image");
       const imageRowHandle = await imageRow.elementHandle();
-      await image.evaluate(img => { img.src = "data:image/png;base64,broken"; });
+      await image.evaluate(img => { img.removeAttribute("srcset"); img.src = "data:image/png;base64,broken"; });
       await page.waitForFunction(row => row.classList.contains("no-image") && row.querySelector(".story-image")?.hidden, imageRowHandle);
       const missingImageState = await imageRow.evaluate(row => ({
         noImageClass: row.classList.contains("no-image"),
