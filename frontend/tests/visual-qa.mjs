@@ -10,7 +10,7 @@ const apiBase = process.env.WORDDS_API_BASE || "https://business-news-app.vercel
 const port = Number(process.env.VISUAL_QA_PORT || 4173);
 const baseUrl = process.env.BASE_URL || "http://127.0.0.1:" + port;
 const failures = [];
-const results = { apiBase, baseUrl, viewports: [], screenshots: [], detailMeasurements: [], relatedSectionScreenshots: [], serviceWorkers: [], consoleErrors: [], failedApiResponses: [], brokenImages: [], failedRequests: [], imageHttpFailures: [], navDiagnostics: [], projectsNavClicks: [], sheetLayerAudit: [] };
+const results = { apiBase, baseUrl, viewports: [], screenshots: [], detailMeasurements: [], relatedSectionScreenshots: [], serviceWorkers: [], consoleErrors: [], httpErrors: [], failedApiResponses: [], brokenImages: [], failedRequests: [], imageHttpFailures: [], navDiagnostics: [], projectsNavClicks: [], sheetLayerAudit: [] };
 
 const mime = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
@@ -240,7 +240,8 @@ try {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     await context.addInitScript((api) => localStorage.setItem("bn.api", api), apiBase);
     const page = await context.newPage();
-    page.on("console", (msg) => { if (msg.type() === "error") results.consoleErrors.push({ viewport: viewport.name, message: msg.text() }); });
+    page.on("console", (msg) => { if (msg.type() === "error") results.consoleErrors.push({ viewport: viewport.name, message: msg.text(), location: msg.location() }); });
+    page.on("response", (response) => { if (response.status() >= 400) results.httpErrors.push({ viewport: viewport.name, status: response.status(), url: response.url(), resourceType: response.request().resourceType() }); });
     page.on("pageerror", (error) => results.consoleErrors.push({ viewport: viewport.name, message: error.message }));
     page.on("requestfailed", (request) => {
       const failure = { viewport: viewport.name, url: request.url(), resourceType: request.resourceType(), error: request.failure()?.errorText || "request failed" };
