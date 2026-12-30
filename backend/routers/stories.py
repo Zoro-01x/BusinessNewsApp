@@ -347,7 +347,7 @@ async def get_stories(
         )
         inner_clauses.append(
             "s.summary_60 IS NOT NULL AND trim(s.summary_60) != '' "
-            f"AND {summary_words_sql} >= 40"
+            f"AND {summary_words_sql} >= 25"
         )
         # Unclassified stories stay stored for later review, not in the reader feed.
         _cat_slugs = [s.strip() for s in (categories or category or "").split(",") if s.strip()] if (categories or category) else []
@@ -523,7 +523,7 @@ async def get_stories(
         )
         query += order_sql
         params.extend(relevance_params)
-        candidate_limit = min(500, limit + 20) if default_newest_feed and not q else limit
+        candidate_limit = min(500, limit * 3) if default_newest_feed and not q else limit
         params.extend([candidate_limit, offset])
 
         rows = conn.execute(query, params).fetchall()
