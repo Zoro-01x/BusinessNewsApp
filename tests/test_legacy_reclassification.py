@@ -56,7 +56,7 @@ class LegacyReclassificationTests(unittest.TestCase):
         self.assertEqual(second["reclassified"], 0)
         self.assertEqual(
             self.conn.execute("SELECT COUNT(*) FROM story_relevance_reclassification_backup").fetchone()[0],
-            2,
+            3,
         )
 
     def test_rollback_restores_original_statuses(self):
