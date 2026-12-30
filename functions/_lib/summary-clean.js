@@ -6,7 +6,8 @@ export function stripSummaryJunk(value) {
   do {
     previous = text;
     text = text
-      .replace(/^(?:skip\s+(?:navigation|to\s+content)\b[\s|•·—–-]*)+/i, "")
+      .replace(/^(?:[|•·]\s*)?(?:(?:[A-Z0-9][A-Z0-9&.'’\-]*\s+){0,3})skip\s+(?:navigation|to\s+(?:main\s+)?content)\b[\s|•·—–-]*/i, "")
+      .replace(/^(?:(?:comment loader|save story|save this story)\s*)+/i, "")
       .replace(/^(?:【entity-[^】]+】[\s|•·—–-]*)+/i, "")
       .replace(/^[\s\u200B\uFEFF]*[|•·]?\s*Today\s+News\s+View\s+Market\s+Dashboard\b[\s|•·—–-]*/i, "")
       .replace(/^Bloomberg\/Getty Images\s*/i, "");
