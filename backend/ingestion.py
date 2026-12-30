@@ -21,6 +21,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from config import get_section
 from database import db_connection, get_connection
 from rss_taxonomy import TAXONOMY_VERSION, classify_rss
+from text_cleaning import strip_headline_echo, strip_publisher_navigation
 from business_relevance import business_relevance_reason
 from summarization import clean_summary_text, get_configured_summarizer, validate_summary_word_count
 
