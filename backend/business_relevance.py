@@ -25,6 +25,7 @@ _NON_BUSINESS_HEADLINE_PATTERNS = (
     r"\bcampervan\b",
     r"\b(?:movie|movies|film|cinema|box office|West End|Harry Potter|Jumanji|Dune)\b",
     r"\b(?:actor|actress|star)\b.*\b(?:concert|series|controversy|controversial|producer|cast)\b",
+    r"\b(?:netflix|hbo|disney\+?|prime video|apple tv\+?)\b.*\b(?:series|show|hit|season|episode|streaming)\b",
     r"\bmockumentary\b",
     r"\bI\s+(?:ranked|paid|moved|spend|spent)\b",
     r"\bmy kids\b.*\bhobbies\b",
@@ -45,7 +46,8 @@ _COMPILED_EXCLUSIONS = tuple(
 # Uncategorized corporate stories may be admitted only when the headline
 # itself names a concrete business actor, activity, or financial outcome.
 _UNCATEGORIZED_BUSINESS_SIGNAL = re.compile(
-    r"\b(?:ceo|cfo|company|companies|firm|firms|corporate|employee|employees|"
+    r"\b(?:business|manufacturer|manufacturers|supplier|suppliers|equipment|borrowing|costs|"
+    r"ceo|cfo|company|companies|firm|firms|corporate|employee|employees|"
     r"client|clients|founder|co-founder|revenue|earnings|profit|sales|shareholders?|"
     r"merger|acquisition|workforce|enterprise|retailer|retail|investor|investors|"
     r"investment|funding|startup|startups|bankruptcy|bankruptcies|billionaire|"
