@@ -593,3 +593,44 @@ async def get_story(story_id: int):
         story["industry_slug"] = industry_slug
         story["industry_name"] = SUBCATEGORY_NAMES[industry_slug]
     return story
+
+@router.get("/stories/{story_id}/connections", response_model=List[dict])
+async def get_story_connections(story_id: int):
+    """Return only site-stored, evidence-judged Matchmaker connections."""
+    with db_connection() as conn:
+        exists = conn.execute(
+            "SELECT 1 FROM stories WHERE id = ? AND moderation_status = 'approved'",
+            (story_id,),
+        ).fetchone()
+        if not exists:
+            raise HTTPException(status_code=404, detail="Story not found")
+        try:
+            from matchmaker import connections_for_story
+            links = connections_for_story(conn, story_id)
+        except Exception:
+            # Additive migration may not yet have run on older hosted databases.
+            return []
+        if not links:
+            return []
+        ids = sorted({int(link["related_id"]) for link in links})
+        placeholders = ",".join("?" for _ in ids)
+        related_rows = conn.execute(
+            f"SELECT id, headline, summary_60, source_name, published_at, created_at, image_url "
+            f"FROM stories WHERE moderation_status = 'approved' AND id IN ({placeholders})",
+            tuple(ids),
+        ).fetchall()
+        related = {int(row["id"]): dict(row) for row in related_rows}
+        result = []
+        for link in links:
+            story = related.get(int(link["related_id"]))
+            if not story:
+                continue
+            result.append({
+                "connection_id": link["id"],
+                "story": _hydrate_story(story),
+                "why_it_matters": link["why_it_matters"],
+                "shared_force": link["shared_force"],
+                "claim_label": link["claim_label"],
+                "founder_decision": link["founder_decision"],
+            })
+        return result
