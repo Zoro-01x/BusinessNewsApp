@@ -124,5 +124,5 @@ def business_relevance_reason(title, classification, evidence_text=""):
     return None
 
 
-def is_business_relevant(title, classification):
-    return business_relevance_reason(title, classification) is None
+def is_business_relevant(title, classification, evidence_text=""):
+    return business_relevance_reason(title, classification, evidence_text) is None
