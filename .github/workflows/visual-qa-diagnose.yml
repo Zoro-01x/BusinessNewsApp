@@ -42,3 +42,5 @@ jobs:
           git add -f artifacts/wordds-visual-qa/results.json
           git commit -m "diagnose: visual QA results (temporary)" || echo "nothing to commit"
           git push origin HEAD:arena/62f5a46e-businessnewsapp
+
+# round 6 rerun trigger
