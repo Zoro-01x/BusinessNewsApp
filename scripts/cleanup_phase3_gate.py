@@ -11,7 +11,10 @@ Re-summarization:
   the same SummaryRunBudget chain used by ingestion. Only gate-passing
   results are ever written.
 
-DRY-RUN IS THE DEFAULT: without --apply this script writes nothing. The
+DRY-RUN IS THE DEFAULT: without --apply this script writes nothing.
+When every LLM provider is quota-exhausted the sample transparently
+falls back to the gated extractive summarizer (see the report's
+provider mix). The
 dry-run still calls the summarizer for a bounded sample
 (--resummarize-limit, default 25 newest eligible stories) so the pass
 rate, provider mix and per-story cost of a full run can be judged before
