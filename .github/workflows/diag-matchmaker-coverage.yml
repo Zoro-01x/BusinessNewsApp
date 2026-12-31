@@ -1,0 +1,52 @@
+name: Diagnostic matchmaker coverage (temporary)
+
+on:
+  push:
+    branches:
+      - arena/62f5a46e-businessnewsapp
+    paths:
+      - ".github/workflows/diag-matchmaker-coverage.yml"
+      - "scripts/diag_matchmaker_coverage.py"
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Run read-only coverage diagnostic
+        env:
+          BUSINESSNEWS_DB: turso
+          TURSO_URL: ${{ secrets.TURSO_URL }}
+          TURSO_TOKEN: ${{ secrets.TURSO_TOKEN }}
+        run: |
+          set -o pipefail
+          python scripts/diag_matchmaker_coverage.py 2>&1 | tee diag.log
+      - name: Post diagnostic as an issue
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 - <<'PYEOF'
+          import json, os, urllib.request
+          if os.path.exists("diag_matchmaker_coverage.json"):
+              body = open("diag_matchmaker_coverage.json", encoding="utf-8").read()
+          else:
+              body = "FAILED. Log tail:\n\n```\n" + open("diag.log", encoding="utf-8", errors="replace").read()[-6000:] + "\n```"
+          payload = json.dumps({"title": "Matchmaker coverage diagnostic " + os.environ["GITHUB_SHA"][:7], "body": "```json\n" + body + "\n```"}).encode()
+          req = urllib.request.Request(
+              "https://api.github.com/repos/" + os.environ["GITHUB_REPOSITORY"] + "/issues",
+              data=payload,
+              headers={"Authorization": "Bearer " + os.environ["GH_TOKEN"], "Accept": "application/vnd.github+json"},
+              method="POST",
+          )
+          with urllib.request.urlopen(req) as resp:
+              print("issue:", json.load(resp).get("html_url"))
+          PYEOF
