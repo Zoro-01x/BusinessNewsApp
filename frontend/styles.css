@@ -88,3 +88,56 @@
 .clear-filters-btn{margin-top:12px}
 @media(max-width:767px){.detail-top{display:flex;flex-direction:column}.detail-top .detail-summary{order:2}.detail-top .detail-image{order:3;width:100%;height:150px}}
 @media(min-width:768px){.site-header .mobile-filter{display:none}.detail-top .detail-summary{grid-column:1/-1}}
+
+/* --- Batch 1: dark theme tokens (complete token flip, locked palette family) --- */
+:root[data-theme="dark"]{color-scheme:dark;--white:#15171c;--black:#f4f4f5;--ink:#e6e8ec;--muted:#9aa3b2;--surface:#1f222a;--border:#2b2f38;--dot:#8ab0ff}
+/* --- Batch 1: compact feed cards (headline + one teaser line) --- */
+.story-row.compact{padding:15px 0}
+.story-teaser{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden;margin:4px 0 0;color:var(--muted);font-size:14px;line-height:1.45;text-overflow:ellipsis;white-space:normal}
+.story-row .story-meta{margin-top:6px}
+/* --- Batch 1: Focus Bar (saved-preference pills + topic + filter) --- */
+.focus-bar{padding:14px 0 10px;border-bottom:1px solid var(--border)}
+.focus-pills{display:flex;gap:8px;flex-wrap:wrap}
+.fpill-wrap{display:inline-flex;align-items:center;border:1px solid var(--border);border-radius:999px;background:var(--surface);overflow:hidden}
+.fpill{border:0;background:transparent;color:var(--ink);font-family:var(--font-body);font-size:14px;font-weight:700;padding:8px 6px 8px 14px;cursor:pointer}
+.fpill-x{border:0;background:transparent;color:var(--muted);font-size:15px;line-height:1;padding:8px 10px 8px 2px;cursor:pointer}
+.fpill-wrap:has(> .fpill.active){background:var(--black);border-color:var(--black)}
+.fpill-wrap:has(> .fpill.active) .fpill{color:var(--white)}
+.fpill-wrap:has(> .fpill.active) .fpill-x{color:var(--white)}
+.fpill.active{background:var(--black);color:var(--white);border-radius:999px}
+.focus-topic{display:flex;gap:8px;margin-top:10px}
+.focus-topic input{flex:1;min-width:0;border:1px solid var(--border);border-radius:999px;background:var(--white);color:var(--ink);font-family:var(--font-body);font-size:15px;padding:10px 16px}
+.focus-topic input:focus{outline:2px solid var(--dot);outline-offset:1px}
+.focus-go{border:0;border-radius:999px;background:var(--black);color:var(--white);font-family:var(--font-body);font-size:14px;font-weight:700;padding:10px 18px;cursor:pointer;flex:none}
+.focus-filter-btn{flex:none}
+.save-pref-btn{margin-top:10px;border:1px solid var(--black);border-radius:999px;background:transparent;color:var(--black);font-family:var(--font-body);font-size:14px;font-weight:700;padding:8px 16px;cursor:pointer}
+.filter-pills{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.filter-pill{display:inline-flex;align-items:center;gap:4px;border-radius:999px;background:var(--surface);color:var(--ink);font-size:13px;font-weight:700;padding:6px 6px 6px 12px}
+.filter-pill button{border:0;background:transparent;color:var(--muted);font-size:15px;line-height:1;cursor:pointer;padding:2px 6px}
+.clear-all-pills{border:0;background:transparent;color:var(--dot);font-family:var(--font-body);font-size:13px;font-weight:700;cursor:pointer;padding:6px 4px}
+.new-pill{display:block;margin:12px auto 0;border:0;border-radius:999px;background:var(--black);color:var(--white);font-family:var(--font-body);font-size:14px;font-weight:700;padding:10px 20px;cursor:pointer}
+/* --- Batch 1: settings segments + saved preference rows --- */
+.settings-static{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:999px;overflow:hidden;flex:none}
+.seg button{border:0;background:transparent;color:var(--muted);font-family:var(--font-body);font-size:14px;font-weight:700;padding:7px 16px;cursor:pointer}
+.seg button.active{background:var(--black);color:var(--white)}
+.settings-subhead{margin:22px 0 2px;font-family:var(--font-heading);font-size:17px;font-weight:800;color:var(--black)}
+.settings-subhead span{color:var(--muted);font-family:var(--font-body);font-size:13px;font-weight:700}
+.settings-apply{border:0;background:transparent;color:var(--black);font-family:var(--font-body);font-size:16px;font-weight:600;cursor:pointer;text-align:left;padding:0}
+.settings-del{border:0;background:transparent;color:var(--muted);font-size:20px;line-height:1;cursor:pointer;padding:4px 2px}
+.settings-empty{color:var(--muted);font-size:14px;padding:10px 0 4px}
+/* --- Batch 1: theme toggle teardrop (medium squash + flood, <2s, clipped) --- */
+.theme-toggle{border:0;background:transparent;cursor:pointer;padding:8px;display:inline-flex;align-items:center;justify-content:center}
+.teardrop{display:block;width:15px;height:15px;border-radius:3px 50% 50% 50%;transform:rotate(-45deg);background:var(--black);border:2px solid var(--black);box-sizing:border-box}
+.theme-toggle.squashing{animation:teardrop-squash .9s cubic-bezier(.45,0,.35,1)}
+@keyframes teardrop-squash{0%{transform:scale(1,1)}22%{transform:scale(1.35,.68)}48%{transform:scale(.66,1.28)}74%{transform:scale(1.08,.94)}100%{transform:scale(1,1)}}
+.theme-flood-wrap{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:2000}
+.theme-flood{position:absolute;width:24px;height:24px;margin:-12px 0 0 -12px;border-radius:50%;background:var(--white);transform:scale(0);animation:theme-flood .9s cubic-bezier(.45,0,.35,1) forwards}
+@keyframes theme-flood{from{transform:scale(0)}to{transform:scale(var(--flood-scale,60))}}
+/* --- Batch 1: onboarding --- */
+.ob-actions{display:flex;flex-direction:column;gap:10px;margin-top:16px}
+.ob-options{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+.ob-option{border:1px solid var(--border);border-radius:999px;background:var(--surface);color:var(--ink);font-family:var(--font-body);font-size:15px;font-weight:700;padding:10px 18px;cursor:pointer}
+.ob-option.active{background:var(--black);color:var(--white);border-color:var(--black)}
+.ob-option:disabled{opacity:.45;cursor:default}
+@media (prefers-reduced-motion: reduce){.theme-toggle.squashing{animation:none}.theme-flood{animation:none;display:none}}
