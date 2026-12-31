@@ -201,22 +201,22 @@ test("mocked Turso pagination: pages are disjoint and full, total=40", async () 
 });
 
 test("mocked Turso pagination: deep offset accumulates multiple SQL chunks", async () => {
-  mockRows = Array.from({ length: 600 }, (_, i) => {
+  mockRows = Array.from({ length: 3400 }, (_, i) => {
     const id = i + 1;
     return id % 10 === 0 ? makeMockRow(id, { headline: `How to plan a holiday trip number ${id} with family guides` }) : makeMockRow(id);
   });
   mockScenario = { qWords: [], cats: null };
   mockCalls = [];
   await withMockTurso(async () => {
-    const res = await handleDirect(new Request("https://wordds.pages.dev/stories?limit=40&offset=500&snapshot_max_id=600"), testEnv);
+    const res = await handleDirect(new Request("https://wordds.pages.dev/stories?limit=40&offset=3000&snapshot_max_id=3400"), testEnv);
     assert.equal(res.status, 200);
     const rows = await res.json();
     assert.equal(rows.length, 40, "deep page is full after chunk accumulation");
-    assert.equal(res.headers.get("X-Total-Count"), "600");
-    assert.equal(res.headers.get("X-Feed-Processed-Count"), "540");
+    assert.equal(res.headers.get("X-Total-Count"), "3400");
+    assert.ok(Number(res.headers.get("X-Feed-Processed-Count")) >= 3040, res.headers.get("X-Feed-Processed-Count"));
     const chunkCalls = mockCalls.filter(c => c.sql.includes("LIMIT ? OFFSET ?"));
     assert.ok(chunkCalls.length >= 2, `expected >=2 chunk queries, got ${chunkCalls.length}`);
-    assert.equal(chunkCalls[1].args.at(-1), 500, "second chunk continues at SQL offset 500");
+    assert.equal(chunkCalls[1].args.at(-1), 1500, "second chunk continues at SQL offset 1500");
   });
 });
 

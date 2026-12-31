@@ -57,8 +57,9 @@ function cell(c){if(!c||c.type==="null")return null;if(c.type==="integer")return
 async function query(env,sql,params=[]){
  const raw=String(env.TURSO_URL||"").replace(/^libsql:\/\//,"").replace(/^https?:\/\//,"").replace(/\/$/,"");
  if(String(env.BUSINESSNEWS_DB||"").toLowerCase()!=="turso"||!raw||!env.TURSO_TOKEN)throw new Error("Cloudflare production Turso bindings missing");
- const r=await fetch("https://"+raw+"/v2/pipeline",{method:"POST",headers:{Authorization:"Bearer "+env.TURSO_TOKEN,"Content-Type":"application/json"},body:JSON.stringify({requests:[{type:"execute",stmt:{sql,args:params.map(arg)}},{type:"close"}]})});
- if(!r.ok)throw new Error("Turso HTTP "+r.status);
+ const body=JSON.stringify({requests:[{type:"execute",stmt:{sql,args:params.map(arg)}},{type:"close"}]});let r=null,lastErr=null;
+ for(let attempt=0;attempt<3;attempt++){try{r=await fetch("https://"+raw+"/v2/pipeline",{method:"POST",headers:{Authorization:"Bearer "+env.TURSO_TOKEN,"Content-Type":"application/json"},body});if(r.ok)break;lastErr=new Error("Turso HTTP "+r.status);if(r.status!==429&&r.status<500)break}catch(e){lastErr=e;r=null}if(attempt<2)await new Promise(res=>setTimeout(res,200*(attempt+1)))}
+ if(!r||!r.ok)throw lastErr||new Error("Turso HTTP failed");
  const j=await r.json(),result=j.results?.[0]?.response?.result;if(j.results?.some(x=>x.type==="error"))throw new Error(j.results.find(x=>x.type==="error").error?.message||"Turso query error");
  const cols=(result?.cols||[]).map(x=>x.name||"");return (result?.rows||[]).map(row=>Object.fromEntries(cols.map((k,i)=>[k,cell(row[i])])));
 }
@@ -118,7 +119,7 @@ export async function handleDirect(request,env){
   // relevance/diversify processing consumes the accumulated prefix, so
   // pages are disjoint and full (previously a single limit*3 candidate
   // window was consumed differently per page and pages shrank/overlapped).
-  const needed=offset+limit,chunkSize=Math.min(500,Math.max(50,needed*3));
+  const needed=offset+limit,chunkSize=Math.min(1500,Math.max(50,needed*3));
   let sqlOffset=0;const processed=[];let selected=[];
   while(true){
    const chunkRaw=await query(env,orderedSql+" LIMIT ? OFFSET ?",[...orderedArgs,chunkSize,sqlOffset]);
@@ -127,7 +128,7 @@ export async function handleDirect(request,env){
    const hydrated=chunkRaw.map(hydrate).filter(s=>s.summary_60);
    if(defaultFeed){
     processed.push(...hydrated.filter(relevant).sort((a,b)=>priority(a)-priority(b)||String(b.published_at||b.created_at).localeCompare(String(a.published_at||a.created_at))||b.id-a.id));
-    selected=diversify(processed,needed);
+    selected=processed.length>=needed?diversify(processed,needed):processed;
    }else{
     processed.push(...hydrated);selected=processed;
    }
