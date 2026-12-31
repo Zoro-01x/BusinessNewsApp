@@ -46,10 +46,10 @@ function normalizePref(raw) {
   const categories = Array.isArray(raw.categories) ? raw.categories.map(String).filter(Boolean) : [];
   const subcategories = Array.isArray(raw.subcategories) ? raw.subcategories.map(String).filter(Boolean) : [];
   const topic = typeof raw.topic === "string" ? raw.topic.trim().slice(0, 100) : "";
-  if (!categories.length && !topic) return null;
+  if (!categories.length && !topic && !subcategories.length) return null;
   return {
     id: String(raw.id || newPrefId()),
-    label: String(raw.label || "").trim().slice(0, 40) || suggestLabel(categories, topic),
+    label: String(raw.label || "").trim().slice(0, 40) || suggestLabel(categories, topic, null, subcategories),
     categories,
     subcategories,
     topic,
@@ -102,9 +102,10 @@ export function resolveTheme(prefs, prefersDark) {
   return prefersDark ? "dark" : "light";
 }
 
-export function comboActive(categories, topic) {
+export function comboActive(categories, topic, subcategories) {
   const cats = categories instanceof Set ? [...categories] : (Array.isArray(categories) ? categories : []);
-  return cats.length > 0 || String(topic || "").trim().length > 0;
+  const subs = subcategories instanceof Set ? [...subcategories] : (Array.isArray(subcategories) ? subcategories : []);
+  return cats.length > 0 || subs.length > 0 || String(topic || "").trim().length > 0;
 }
 
 export function slugToLabel(slug) {
@@ -113,12 +114,14 @@ export function slugToLabel(slug) {
 }
 
 // Auto-suggested preference label: topic wins, else first category (+N more).
-export function suggestLabel(categories, topic, nameOf) {
+export function suggestLabel(categories, topic, nameOf, subcategories) {
   const t = String(topic || "").trim();
   if (t) return t.length > 28 ? t.slice(0, 28).trim() : t;
   const cats = Array.isArray(categories) ? categories.filter(Boolean) : [];
-  if (!cats.length) return "My feed";
+  const subs = Array.isArray(subcategories) ? subcategories.filter(Boolean) : [];
+  if (!cats.length && !subs.length) return "My feed";
   const name = slug => (typeof nameOf === "function" && nameOf(slug)) || slugToLabel(slug);
+  if (!cats.length) return subs.length > 1 ? name(subs[0]) + " +" + (subs.length - 1) : name(subs[0]);
   return cats.length > 1 ? name(cats[0]) + " +" + (cats.length - 1) : name(cats[0]);
 }
 
@@ -153,10 +156,11 @@ export function deletePreference(prefs, id) {
 }
 
 export function applyPreference(pref) {
-  if (!pref) return { categories: [], subcategories: [], topic: "", activePrefId: null };
+  if (!pref) return { categories: [], subcategories: [], topic: "", mode: "any", activePrefId: null };
   return {
     categories: [...pref.categories],
     subcategories: [...(pref.subcategories || [])],
+    mode: pref.mode === "both" ? "both" : "any",
     topic: pref.topic || "",
     activePrefId: pref.id
   };

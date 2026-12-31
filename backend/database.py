@@ -73,6 +73,19 @@ def _table_columns(conn: sqlite3.Connection, table_name: str) -> set:
     return {row[1] for row in rows}
 
 
+def ensure_ai_columns(conn: sqlite3.Connection) -> None:
+    """Add Batch 3 story columns if missing (idempotent).
+
+    Production applies migrations at startup; this covers read-only/test
+    connections opened against a pre-Batch-3 database file.
+    """
+    cols = _table_columns(conn, "stories")
+    if "subcategory_slugs" not in cols:
+        conn.execute("ALTER TABLE stories ADD COLUMN subcategory_slugs TEXT DEFAULT '[]'")
+    if "business_impact" not in cols:
+        conn.execute("ALTER TABLE stories ADD COLUMN business_impact INTEGER DEFAULT 0")
+
+
 def _apply_migrations(conn: sqlite3.Connection) -> None:
     """Apply additive, idempotent schema migrations without changing story rows."""
     columns = _table_columns(conn, "stories")
@@ -84,6 +97,8 @@ def _apply_migrations(conn: sqlite3.Connection) -> None:
         ("rss_category_slug", "rss_category_slug TEXT"),
         ("rss_subcategory_slug", "rss_subcategory_slug TEXT"),
         ("rss_taxonomy_version", "rss_taxonomy_version INTEGER DEFAULT 0"),
+        ("subcategory_slugs", "subcategory_slugs TEXT DEFAULT '[]'"),
+        ("business_impact", "business_impact INTEGER DEFAULT 0"),
     )
     for column_name, column_sql in additions:
         if column_name not in columns:

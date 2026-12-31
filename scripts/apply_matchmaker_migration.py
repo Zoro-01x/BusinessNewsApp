@@ -63,11 +63,27 @@ def apply_corporate_pending_migration(conn):
     return [dict(row) for row in rows]
 
 
+def apply_ai_subcategories_migration(conn):
+    cols = {row[1] for row in conn.execute("PRAGMA table_info(stories)").fetchall()}
+    added = []
+    if "subcategory_slugs" not in cols:
+        conn.execute("ALTER TABLE stories ADD COLUMN subcategory_slugs TEXT DEFAULT '[]'")
+        added.append("subcategory_slugs")
+    if "business_impact" not in cols:
+        conn.execute("ALTER TABLE stories ADD COLUMN business_impact INTEGER DEFAULT 0")
+        added.append("business_impact")
+    cols_after = {row[1] for row in conn.execute("PRAGMA table_info(stories)").fetchall()}
+    if not {"subcategory_slugs", "business_impact"}.issubset(cols_after):
+        raise RuntimeError("AI subcategories migration verification failed")
+    return added
+
+
 def main():
     with db_connection() as conn:
         ensure_matchmaker_schema(conn)
         apply_source_health_migration(conn)
         corporate_rows = apply_corporate_pending_migration(conn)
+        ai_columns_added = apply_ai_subcategories_migration(conn)
         tables = {
             row[0] for row in conn.execute(
                 "SELECT name FROM sqlite_master WHERE type = 'table' "
@@ -108,6 +124,11 @@ def main():
     print("CORPORATE_PENDING_RECLASSIFICATION " + json.dumps({
         "stories": corporate_rows,
         "rollback": "migrations/rollback_0007_corporate_pending_reclassification.sql",
+    }, separators=(",", ":")))
+    print("AI_SUBCATEGORIES " + json.dumps({
+        "status": "verified",
+        "columns_added": ai_columns_added,
+        "rollback": "migrations/rollback_0008_ai_subcategories.sql",
     }, separators=(",", ":")))
 
 

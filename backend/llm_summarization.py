@@ -26,6 +26,8 @@ from text_cleaning import (
     summary_gate_reason,
 )
 
+from ai_taxonomy import classification_prompt_block, split_classification_output
+
 MIN_WORDS = SUMMARY_GATE_MIN_WORDS
 MAX_WORDS = SUMMARY_GATE_MAX_WORDS
 MAX_INPUT_WORDS = 300
@@ -33,7 +35,7 @@ MAX_INPUT_WORDS = 300
 # 300 words are roughly 450 input tokens; keep enough room for the 45-68 word gated output (prompt targets 60).
 DEFAULT_PROVIDER_MIN_INTERVAL_SECONDS = 6.0
 GROQ_MIN_INTERVAL_SECONDS = 18.0
-MAX_LLM_SUMMARIES_PER_RUN = 15
+MAX_LLM_SUMMARIES_PER_RUN = 30
 MAX_LLM_BUDGET_SECONDS = 90.0
 PER_CALL_TIMEOUT_SECONDS = 12
 CLOUDFLARE_PER_CALL_TIMEOUT_SECONDS = 20
@@ -54,7 +56,8 @@ SYSTEM_PROMPT = (
     "it matters. Use only facts stated in the source; never invent figures, "
     "causes, forecasts, or details. Do not repeat or include the title. Count "
     "the words in your draft before responding and revise until it is exactly "
-    "60 words. Output only the summary, with no heading or word count."
+    "60 words. Output only the summary first, with no heading or word "
+    "count, then the classification lines described below.\n\n" + classification_prompt_block()
 )
 
 PROVIDERS = (
@@ -356,11 +359,11 @@ def _headline_hash(title):
 def _provider_user_prompt(title, article, correction):
     marker = "RETRY_ONLY:"
     if (correction or "").startswith(marker):
-        return correction[len(marker):].strip() + "\nReturn only the corrected summary."
+        return correction[len(marker):].strip() + "\nReturn only the corrected summary followed by the three classification lines."
     return (
         f"Title (context only; never repeat): {title}\n\n"
         f"Source article (facts only):\n{article}\n\n"
-        f"{correction}\nReturn only the summary."
+        f"{correction}\nReturn only the summary followed by the three classification lines."
     )
 
 def _openai_call(provider, key, title, article, correction, timeout):
@@ -375,7 +378,7 @@ def _openai_call(provider, key, title, article, correction, timeout):
                 {"role": "user", "content": prompt},
             ],
             "temperature": 0.1,
-            "max_tokens": 180,
+            "max_tokens": 220,
             "stream": False,
         },
         timeout=timeout,
@@ -741,7 +744,7 @@ class SummaryRunBudget:
                 timeout = min(timeout_cap, max(0.1, remaining))
                 correction, call_title, call_article = "", title, compressed_article
                 if attempt:
-                    previous_count = _word_count(previous_output)
+                    previous_count = _word_count(split_classification_output(previous_output)[0])
                     if previous_count < 60:
                         adjustment = f"add exactly {60 - previous_count} words"
                     elif previous_count > 60:
@@ -754,7 +757,8 @@ class SummaryRunBudget:
                         f"Failed summary: {previous_output}\n"
                         "Write exactly four complete sentences. Count the words before output "
                         "and revise until the count is exactly 60. Preserve the facts and "
-                        "meaning. Output only the corrected summary."
+                        "meaning. Output only the corrected summary followed by the three "
+                        "classification lines."
                     )
                     call_title, call_article = "", ""
                     self.llm_retry += 1
@@ -784,15 +788,20 @@ class SummaryRunBudget:
                     break
                 finally:
                     self.provider_elapsed_ms += int((self.clock() - call_started) * 1000)
-                valid = validate_llm_summary(output, title)
+                summary_candidate, ai_classification = split_classification_output(output)
+                valid = validate_llm_summary(summary_candidate, title)
                 if valid:
                     self.llm_ok += 1
                     self.provider_ok[provider["name"]] = self.provider_ok.get(provider["name"], 0) + 1
                     metadata = {"model_name": provider["model"], "model_version": provider["name"], "provider": provider["name"]}
+                    if ai_classification:
+                        metadata["ai_category_slug"] = ai_classification["category_slug"]
+                        metadata["ai_subcategory_slugs"] = list(ai_classification["subcategory_slugs"])
+                        metadata["ai_business_impact"] = bool(ai_classification["business_impact"])
                     self._remember_cluster(title, valid, metadata)
                     return valid, metadata
                 failed_output = output if isinstance(output, str) else str(output or "")
-                failed_word_count = _word_count(failed_output)
+                failed_word_count = _word_count(summary_candidate)
                 if failed_word_count < MIN_WORDS:
                     word_count_bucket = f"under_{MIN_WORDS}"
                 elif failed_word_count > MAX_WORDS:
