@@ -141,3 +141,39 @@
 .ob-option.active{background:var(--black);color:var(--white);border-color:var(--black)}
 .ob-option:disabled{opacity:.45;cursor:default}
 @media (prefers-reduced-motion: reduce){.theme-toggle.squashing{animation:none}.theme-flood{animation:none;display:none}}
+
+/* --- Batch 2: Save (bookmark) buttons + story foot row --- */
+.story-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:6px}
+.story-foot .story-meta{margin-top:0}
+.save-btn{flex:none;display:inline-flex;align-items:center;justify-content:center;border:0;background:transparent;color:var(--muted);cursor:pointer;padding:6px;border-radius:999px}
+.save-btn.saved{color:var(--black)}
+.save-btn.detail-save{gap:7px;border:1px solid var(--border);color:var(--ink);font-family:var(--font-body);font-size:14px;font-weight:700;padding:9px 16px;margin-left:8px}
+.save-btn.detail-save.saved{background:var(--black);color:var(--white);border-color:var(--black)}
+.bookmark-icon{display:block}
+.saved-pill{display:inline-flex;align-items:center;gap:6px}
+.saved-count{color:var(--muted);font-weight:700}
+.fpill.active .saved-count{color:var(--white)}
+/* --- Batch 2: text-only polish (no missing-image look) --- */
+.detail-top.no-image{grid-template-columns:minmax(0,1fr)}
+.relevant-row.no-image{grid-template-columns:minmax(0,1fr)}
+/* --- Batch 2: notes (private local + public reader notes) --- */
+.notes-section{margin-top:26px}
+.notes-list{margin-top:4px}
+.note-row{padding:12px 0;border-bottom:1px solid var(--border)}
+.note-row p{margin:0;font-size:15px;line-height:1.55;color:var(--ink)}
+.note-meta{display:block;margin-top:5px;color:var(--muted);font-size:12px;line-height:1.4}
+.note-del{border:0;background:transparent;color:var(--muted);font-size:16px;line-height:1;cursor:pointer;padding:2px 6px;float:right}
+.notes-empty{color:var(--muted);font-size:14px;padding:8px 0 2px}
+.note-form{margin-top:16px}
+.note-form .sheet-input{display:block;width:100%;margin-top:8px}
+.note-label{font-family:var(--font-heading);font-size:15px;font-weight:800;color:var(--black)}
+.note-slots{color:var(--muted);font-size:12.5px;line-height:1.45;margin:8px 0 0}
+.note-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.note-actions button:disabled{opacity:.45;cursor:default}
+/* --- Batch 2: owner inbox --- */
+.inbox-row{padding:14px 0;border-bottom:1px solid var(--border)}
+.inbox-msg{margin:0;font-size:15px;line-height:1.55;color:var(--ink)}
+.inbox-meta{margin:6px 0 0;color:var(--muted);font-size:12.5px;line-height:1.45}
+.inbox-ctx{margin:4px 0 0;color:var(--muted);font-size:12px;line-height:1.45;word-break:break-word}
+.inbox-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.inbox-storylink{color:var(--dot);cursor:pointer;font-weight:700}

@@ -1592,7 +1592,7 @@ ok("final Wordds shell exposes only Feed, Projects and Search navigation", () =>
 ok("styles.css is the sole visual source, light palette tokens intact with scoped dark theme (Batch 1)", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
-  assert.match(html, /styles\.css\?v=30/);
+  assert.match(html, /styles\.css\?v=31/);
   assert.match(css, /:root\[data-theme="dark"\]\{[^}]*--white:#15171c/);
   assert.doesNotMatch(html, /redesign\.css/);
   for (const token of ["--white:#FFFFFF","--black:#000000","--ink:#374151","--muted:#6B7280","--surface:#F3F4F6","--border:#E5E7EB","--dot:#1E40AF"]) assert.ok(css.includes(token), token);
@@ -1654,11 +1654,11 @@ ok("search is debounced server-side q with no full-corpus client download", () =
 ok("service worker cache version matches the final app and stylesheet assets", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(sw, /wordds-shell-v30/);
-  assert.match(sw, /styles\.css\?v=30/);
-  assert.match(sw, /app\.js\?v=30/);
+  assert.match(sw, /wordds-shell-v31/);
+  assert.match(sw, /styles\.css\?v=31/);
+  assert.match(sw, /app\.js\?v=31/);
   assert.doesNotMatch(sw, /redesign\.css/);
-  assert.match(html, /app\.js\?v=30/);
+  assert.match(html, /app\.js\?v=31/);
   assert.match(html, /serviceWorker\.register\("\/sw\.js"\)/);
   assert.match(sw, /SHELL_ASSETS=\["\/app"/);
 });
@@ -1803,9 +1803,9 @@ ok("styles.css no longer clips long detail headlines and the note composer stays
 
 ok("service worker precaches only imported modules, resiliently", () => {
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(sw, /wordds-shell-v30/);
+  assert.match(sw, /wordds-shell-v31/);
   assert.match(sw, /allSettled/);
-  for (const asset of ["summary-clean.mjs", "measurement.js", "image-url.mjs", "feed-prefs.mjs"]) assert.ok(sw.includes(asset), asset);
+  for (const asset of ["summary-clean.mjs", "measurement.js", "image-url.mjs", "feed-prefs.mjs", "reader-store.mjs"]) assert.ok(sw.includes(asset), asset);
   for (const dead of ["entity.mjs", "graph.mjs", "date.mjs"]) assert.doesNotMatch(sw, new RegExp(dead));
   assert.match(sw, /req\.mode === "navigate"[\s\S]*caches\.match\("\/app"\)/);
 });
@@ -1863,6 +1863,7 @@ ok("deriveTeaser returns first sentence/clause, never mid-word, empty stays empt
   assert.ok(t.length <= 61, t);
   assert.ok(!t.endsWith("…") || !/\s/.test(t.slice(-2, -1)), t);
   assert.equal(deriveTeaser("No period at end of this headline summary"), "No period at end of this headline summary");
+  assert.equal(deriveTeaser("She pleaded guilty to a $5.48 crore fraud scheme today. More detail follows."), "She pleaded guilty to a $5.48 crore fraud scheme today.");
 });
 ok("countNewStories counts only unseen ids (quiet auto-refresh)", () => {
   assert.equal(countNewStories([1, 2, 3], [{ id: 3 }, { id: 4 }, { id: "5" }, { id: 2 }]), 2);
@@ -1898,6 +1899,71 @@ ok("batch 1 app wiring: focus bar, combined q, quiet poll, theme flood, onboardi
   assert.match(app, /story-teaser/);
   assert.match(html, /data-action="theme-toggle"/);
   assert.match(html, /wordds\.feedprefs\.v1/);
+});
+
+
+import { READER_KEY, PRIVATE_PER_CATEGORY, PRIVATE_TOTAL_MAX, emptyReader, normalizeReader, readReader, writeReader, isSaved, toggleSaved, privateNotesFor, slotsLeft, addPrivateNote, deletePrivateNote } from "../lib/reader-store.mjs";
+ok("reader store defaults: empty saved list, saved view off, no private notes", () => {
+  const r = emptyReader();
+  assert.deepEqual(r.saved, []); assert.equal(r.savedView, false); assert.deepEqual(r.privateNotes, []);
+});
+ok("toggleSaved adds, removes and dedupes story ids", () => {
+  let r = toggleSaved(emptyReader(), "42");
+  assert.equal(isSaved(r, 42), true); assert.equal(isSaved(r, "42"), true);
+  r = toggleSaved(r, "42");
+  assert.equal(isSaved(r, "42"), false); assert.deepEqual(r.saved, []);
+  const dup = normalizeReader({ saved: ["1", "1", 2, ""] });
+  assert.deepEqual(dup.saved, ["1", "2"]);
+});
+ok("private notes enforce 15-per-category and 50-total limits", () => {
+  let r = emptyReader();
+  for (let i = 0; i < PRIVATE_PER_CATEGORY; i++) {
+    const res = addPrivateNote(r, { storyId: "s" + i, category: "technology", text: "note " + i });
+    assert.equal(res.ok, true); r = res.reader;
+  }
+  const catFull = addPrivateNote(r, { storyId: "extra", category: "technology", text: "one too many" });
+  assert.equal(catFull.ok, false); assert.equal(catFull.reason, "category");
+  const otherCat = addPrivateNote(r, { storyId: "extra", category: "sports", text: "different category fits" });
+  assert.equal(otherCat.ok, true);
+  const filled = normalizeReader({ privateNotes: Array.from({ length: PRIVATE_TOTAL_MAX }, (_, i) => ({ id: "n" + i, storyId: "s", category: "c" + (i % 7), text: "t" })) });
+  const totalFull = addPrivateNote(filled, { storyId: "s", category: "technology", text: "overflow" });
+  assert.equal(totalFull.ok, false); assert.equal(totalFull.reason, "total");
+  assert.equal(addPrivateNote(emptyReader(), { storyId: "s", category: "technology", text: "   " }).reason, "empty");
+});
+ok("slotsLeft reports remaining private-note capacity per category and total", () => {
+  let r = emptyReader();
+  r = addPrivateNote(r, { storyId: "s1", category: "health", text: "hello" }).reader;
+  const slots = slotsLeft(r, "health");
+  assert.equal(slots.categoryUsed, 1); assert.equal(slots.categoryLeft, PRIVATE_PER_CATEGORY - 1);
+  assert.equal(slots.totalUsed, 1); assert.equal(slots.totalLeft, PRIVATE_TOTAL_MAX - 1);
+  assert.equal(privateNotesFor(r, "s1").length, 1);
+  r = deletePrivateNote(r, privateNotesFor(r, "s1")[0].id);
+  assert.equal(privateNotesFor(r, "s1").length, 0);
+});
+ok("reader store round-trips through storage and survives corrupt data", () => {
+  const data = new Map();
+  const storage = { getItem: k => data.has(k) ? data.get(k) : null, setItem: (k, v) => data.set(k, v) };
+  let r = toggleSaved(emptyReader(), "7");
+  r = addPrivateNote(r, { storyId: "7", category: "markets-finance", text: "watch rates" }).reader;
+  writeReader({ ...r, savedView: true }, storage);
+  const back = readReader(storage);
+  assert.equal(back.savedView, true); assert.equal(isSaved(back, "7"), true);
+  assert.equal(privateNotesFor(back, "7")[0].text, "watch rates");
+  data.set(READER_KEY, "not json at all");
+  assert.deepEqual(readReader(storage), emptyReader());
+});
+ok("batch 2 app wiring: save button, notes, real report POST, owner inbox", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(app, /reader-store\.mjs/);
+  assert.match(app, /toggle-save/);
+  assert.match(app, /savedPillHtml/);
+  assert.match(app, /notesSection/);
+  assert.match(app, /Make Public/);
+  assert.match(app, /Keep Private/);
+  assert.match(app, /method:"POST",body:\{message/);
+  assert.match(app, /\/owner\/notes/);
+  assert.match(app, /inboxToken/);
+  assert.match(app, /delete-priv-note/);
 });
 
 if (failed > 0) {

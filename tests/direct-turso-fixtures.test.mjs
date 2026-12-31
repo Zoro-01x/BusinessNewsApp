@@ -91,6 +91,9 @@ let mockRows = [];
 let mockCalls = [];
 let mockScenario = { qWords: [], cats: null };
 let mockConnections = [];
+let mockReports = [];
+let mockNotes = [];
+const REPORT_COLS = ["id","message","url","story_id","context_json","status","created_at"];
 const CONN_COLS = ["connection_id","why_it_matters_hook","shared_force","relationship_type","hedge_level","id","headline","summary_60","source_url","source_name","published_at","created_at","image_url","rss_category_slug","author","tags","impact_tags"];
 const MOCK_COLS = ["id","headline","summary_60","source_url","source_name","author","published_at","category_id","industry_id","tags","impact_tags","image_url","is_breaking","moderation_status","created_at","rss_category_slug","rss_subcategory_slug","category_name","category_slug","industry_name","industry_slug"];
 
@@ -172,6 +175,54 @@ async function mockTursoFetch(url, init) {
   if (sql.includes("WHERE s.id=?")) {
     const row = mockRows.find(r => r.id === args[0]);
     return pipeline([...MOCK_COLS, "impact_dim_slugs"], row ? [{ ...row, impact_dim_slugs: "" }] : []);
+  }
+  if (sql.includes("CREATE TABLE") || sql.includes("CREATE INDEX")) return pipeline([], []);
+  if (sql.includes("COUNT(*) c FROM")) {
+    const table = sql.includes("story_public_notes") ? mockNotes : mockReports;
+    return pipeline(["c"], [{ c: table.filter(r => r.ip_hash === args[0]).length }]);
+  }
+  if (sql.includes("INSERT INTO reports")) {
+    const row = { id: mockReports.length + 1, message: args[0], url: args[1], story_id: args[2], context_json: args[3], ip_hash: args[4], status: "open", created_at: "2026-12-31 12:00:00" };
+    mockReports.push(row);
+    return pipeline(["id"], [{ id: row.id }]);
+  }
+  if (sql.includes("INSERT INTO story_public_notes")) {
+    const row = { id: mockNotes.length + 1, story_id: args[0], display_name: args[1], body: args[2], ip_hash: args[3], status: "visible", created_at: "2026-12-31 12:00:00" };
+    mockNotes.push(row);
+    return pipeline(["id", "story_id", "display_name", "body", "created_at"], [row]);
+  }
+  if (sql.includes("UPDATE reports")) {
+    const row = mockReports.find(r => r.id === args[1]);
+    if (!row) return pipeline(REPORT_COLS, []);
+    row.status = args[0];
+    return pipeline(REPORT_COLS, [row]);
+  }
+  if (sql.includes("FROM reports")) {
+    let rows = [...mockReports].reverse();
+    if (sql.includes("WHERE status=?")) rows = rows.filter(r => r.status === args[0]);
+    return pipeline(REPORT_COLS, rows);
+  }
+  if (sql.includes("LEFT JOIN stories")) {
+    const rows = [...mockNotes].reverse().map(n => ({ ...n, headline: (mockRows.find(r => r.id === n.story_id) || {}).headline || null }));
+    return pipeline(["id", "story_id", "headline", "display_name", "body", "status", "created_at"], rows);
+  }
+  if (sql.includes("UPDATE story_public_notes")) {
+    const row = mockNotes.find(n => n.id === args[1]);
+    if (!row) return pipeline(["id", "status"], []);
+    row.status = args[0];
+    return pipeline(["id", "status"], [{ id: row.id, status: row.status }]);
+  }
+  if (sql.includes("DELETE FROM story_public_notes")) {
+    const idx = mockNotes.findIndex(n => n.id === args[0]);
+    if (idx < 0) return pipeline(["id"], []);
+    const [row] = mockNotes.splice(idx, 1);
+    return pipeline(["id"], [{ id: row.id }]);
+  }
+  if (sql.includes("FROM story_public_notes")) {
+    let rows = [...mockNotes].reverse();
+    if (sql.includes("story_id=?")) rows = rows.filter(n => n.story_id === args[0]);
+    if (sql.includes("status='visible'")) rows = rows.filter(n => n.status === "visible");
+    return pipeline(["id", "story_id", "display_name", "body", "created_at"], rows);
   }
   throw new Error("unmocked SQL: " + sql.slice(0, 120));
 }
@@ -290,6 +341,61 @@ test("connections endpoint sends long-lived cache headers and filters irrelevant
     assert.equal(rows.length, 1, "irrelevant connection filtered out");
     assert.equal(rows[0].id, 2);
     const missing = await handleDirect(new Request("https://wordds.pages.dev/stories/999/connections"), testEnv);
+    assert.equal(missing.status, 404);
+  });
+});
+
+test("batch 2 pure helpers: sanitize, default reader name, admin token gate", () => {
+  assert.equal(__test.sanitizeText("Hello <b>world</b>  again", 100), "Hello world again");
+  assert.equal(__test.sanitizeText("x".repeat(50), 10).length, 10);
+  assert.equal(__test.displayNameOrDefault(""), "Reader");
+  assert.equal(__test.displayNameOrDefault("  Meera "), "Meera");
+  const req = new Request("https://wordds.pages.dev/reports", { headers: { "x-admin-token": "s3cret" } });
+  assert.equal(__test.adminAuthorized(req, {}), false);
+  assert.equal(__test.adminAuthorized(req, { ADMIN_TOKEN: "wrong" }), false);
+  assert.equal(__test.adminAuthorized(req, { ADMIN_TOKEN: "s3cret" }), true);
+});
+
+test("batch 2 reports: public POST sanitizes, owner list gated, resolve works", async () => {
+  mockRows = [makeMockRow(1)];
+  mockReports = []; mockNotes = [];
+  const env = { ...testEnv, ADMIN_TOKEN: "s3cret" };
+  await withMockTurso(async () => {
+    const created = await handleDirect(new Request("https://wordds.pages.dev/reports", { method: "POST", headers: { "Content-Type": "application/json", "x-forwarded-for": "1.2.3.4" }, body: JSON.stringify({ message: "Broken <b>button</b>", url: "https://wordds.pages.dev/app", storyId: 1, context: { viewport: "390x844" } }) }), env);
+    assert.equal(created.status, 201);
+    const body = await created.json();
+    assert.equal(body.status, "open");
+    assert.equal(mockReports[0].message, "Broken button");
+    const denied = await handleDirect(new Request("https://wordds.pages.dev/reports"), env);
+    assert.equal(denied.status, 401);
+    const listed = await handleDirect(new Request("https://wordds.pages.dev/reports", { headers: { "x-admin-token": "s3cret" } }), env);
+    assert.equal(listed.status, 200);
+    const rows = await listed.json();
+    assert.equal(rows[0].message, "Broken button");
+    assert.equal(rows[0].context.viewport, "390x844");
+    const resolved = await handleDirect(new Request(`https://wordds.pages.dev/reports/${body.id}`, { method: "PATCH", headers: { "x-admin-token": "s3cret", "Content-Type": "application/json" }, body: JSON.stringify({ status: "resolved" }) }), env);
+    assert.equal(resolved.status, 200);
+    assert.equal((await resolved.json()).status, "resolved");
+  });
+});
+
+test("batch 2 public notes: create, list, hide excludes from public", async () => {
+  mockRows = [makeMockRow(1)];
+  mockReports = []; mockNotes = [];
+  const env = { ...testEnv, ADMIN_TOKEN: "s3cret" };
+  await withMockTurso(async () => {
+    const created = await handleDirect(new Request("https://wordds.pages.dev/stories/1/notes", { method: "POST", headers: { "Content-Type": "application/json", "x-forwarded-for": "5.6.7.8" }, body: JSON.stringify({ body: "Useful <i>context</i>", display_name: "" }) }), env);
+    assert.equal(created.status, 201);
+    const note = await created.json();
+    assert.equal(note.display_name, "Reader");
+    assert.equal(note.body, "Useful context");
+    const listed = await handleDirect(new Request("https://wordds.pages.dev/stories/1/notes"), env);
+    assert.equal((await listed.json()).length, 1);
+    const hidden = await handleDirect(new Request(`https://wordds.pages.dev/notes/${note.id}`, { method: "PATCH", headers: { "x-admin-token": "s3cret", "Content-Type": "application/json" }, body: JSON.stringify({ status: "hidden" }) }), env);
+    assert.equal(hidden.status, 200);
+    const afterHide = await handleDirect(new Request("https://wordds.pages.dev/stories/1/notes"), env);
+    assert.equal((await afterHide.json()).length, 0);
+    const missing = await handleDirect(new Request("https://wordds.pages.dev/stories/999/notes"), env);
     assert.equal(missing.status, 404);
   });
 });

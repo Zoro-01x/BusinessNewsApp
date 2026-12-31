@@ -184,6 +184,7 @@ try {
     const excerptAudit = await qaPage.locator(".story-teaser").first().evaluate(element => ({lineClamp:getComputedStyle(element).webkitLineClamp,whiteSpace:getComputedStyle(element).whiteSpace,display:getComputedStyle(element).display,height:Math.round(element.getBoundingClientRect().height),lineHeight:getComputedStyle(element).lineHeight}));
     results.feedExcerptAudit = excerptAudit;
     if (excerptAudit.lineClamp !== "1" || excerptAudit.whiteSpace === "nowrap" || !["-webkit-box", "flow-root"].includes(excerptAudit.display)) failures.push("Feed compact teaser is not configured for one-line clamping: " + JSON.stringify(excerptAudit));
+    if (await qaPage.locator('[data-action="toggle-save"]').count() === 0) failures.push("Feed cards are missing the Save (bookmark) button");
     const feedPath = "artifacts/wordds-visual-qa/feed-p0-390x844.png";
     await qaPage.screenshot({ path: feedPath, fullPage: true });
     results.screenshots.push(feedPath);
@@ -537,12 +538,12 @@ try {
     // Settings is opened from Feed's header action, after returning from Search.
     await page.locator(viewport.mobile ? ".bottom-nav [data-action=feed]" : ".desktop-nav [data-action=feed]").click();
     // Batch 1 intentional change: Settings gains Theme, Feed card view, Saved preferences
-    // and Personalize Interests (5 rows total with no saved preferences seeded).
+    // and Personalize Interests; Batch 2 adds Owner Inbox (6 rows, no saved prefs seeded).
     await page.locator("[data-action=settings]").click();
     await page.locator(".settings-row").first().waitFor({ state: "visible" });
-    if (await page.locator(".settings-row").count() !== 5) failures.push("Settings does not contain exactly five rows at " + viewport.name);
+    if (await page.locator(".settings-row").count() !== 6) failures.push("Settings does not contain exactly six rows at " + viewport.name);
     const settingsText = await page.locator(".simple-page").innerText();
-    if (!settingsText.includes("Theme") || !settingsText.includes("Feed card view") || !settingsText.includes("Saved preferences") || !settingsText.includes("Personalize Interests") || !settingsText.includes("Report a problem") || !settingsText.includes("About Wordds") || /Financial Status|My notes|System/i.test(settingsText)) failures.push("Settings content mismatch at " + viewport.name);
+    if (!settingsText.includes("Theme") || !settingsText.includes("Feed card view") || !settingsText.includes("Saved preferences") || !settingsText.includes("Personalize Interests") || !settingsText.includes("Owner Inbox") || !settingsText.includes("Report a problem") || !settingsText.includes("About Wordds") || /Financial Status|My notes|System/i.test(settingsText)) failures.push("Settings content mismatch at " + viewport.name);
     const settingsPath = "artifacts/wordds-visual-qa/settings-" + viewport.name + ".png";
     await page.screenshot({ path: settingsPath }); results.screenshots.push(settingsPath);
 
@@ -551,7 +552,7 @@ try {
     results.brokenImages.push(...broken.map((src) => ({ viewport: viewport.name, src })));
     const sw = await page.evaluate(async () => {
       const reg = await navigator.serviceWorker.getRegistration("/");
-      const cacheNames = await caches.keys(); const cache = await caches.open("wordds-shell-v30"); const cachedUrls = (await cache.keys()).map(req => { const u = new URL(req.url); return u.pathname + u.search; }); return { registered: !!reg, active: !!reg?.active, scope: reg?.scope || null, cacheNames, cachedUrls };
+      const cacheNames = await caches.keys(); const cache = await caches.open("wordds-shell-v31"); const cachedUrls = (await cache.keys()).map(req => { const u = new URL(req.url); return u.pathname + u.search; }); return { registered: !!reg, active: !!reg?.active, scope: reg?.scope || null, cacheNames, cachedUrls };
     });
     results.serviceWorkers.push({ viewport: viewport.name, ...sw });
     if (!viewport.mobile) {
@@ -569,8 +570,8 @@ try {
     }));
     results.hardReloads = results.hardReloads || [];
     results.hardReloads.push({ viewport: viewport.name, ...reloadProof });
-    if (!reloadProof.appHeader || !reloadProof.storyCount || !reloadProof.active || reloadProof.cacheNames.length !== 1 || reloadProof.cacheNames[0] !== "wordds-shell-v30") failures.push("Hard reload did not retain the v30 production UI/cache at " + viewport.name);
-    if (!sw.registered || !sw.active || sw.cacheNames.length !== 1 || sw.cacheNames[0] !== "wordds-shell-v30" || !sw.cachedUrls.includes("/assets/styles.css?v=30") || !sw.cachedUrls.includes("/assets/app.js?v=30") || sw.cachedUrls.some((x) => /redesign\.css|styles\.css\?v=(?:18|20|23|24|25|26|27|28|29)|app\.js\?v=(?:14|20|23|24|25|26|27|28|29)/.test(x))) failures.push("Service worker cache version/legacy asset proof failed at " + viewport.name);
+    if (!reloadProof.appHeader || !reloadProof.storyCount || !reloadProof.active || reloadProof.cacheNames.length !== 1 || reloadProof.cacheNames[0] !== "wordds-shell-v31") failures.push("Hard reload did not retain the v31 production UI/cache at " + viewport.name);
+    if (!sw.registered || !sw.active || sw.cacheNames.length !== 1 || sw.cacheNames[0] !== "wordds-shell-v31" || !sw.cachedUrls.includes("/assets/styles.css?v=31") || !sw.cachedUrls.includes("/assets/app.js?v=31") || sw.cachedUrls.some((x) => /redesign\.css|styles\.css\?v=(?:18|20|23|24|25|26|27|28|29|30)|app\.js\?v=(?:14|20|23|24|25|26|27|28|29|30)/.test(x))) failures.push("Service worker cache version/legacy asset proof failed at " + viewport.name);
     if (results.consoleErrors.some((x) => x.viewport === viewport.name)) failures.push("Browser console errors at " + viewport.name);
     if (results.failedRequests.some((x) => x.viewport === viewport.name)) failures.push("Network request failure at " + viewport.name);
     if (results.failedApiResponses.some((x) => x.viewport === viewport.name)) failures.push("API request failure at " + viewport.name);

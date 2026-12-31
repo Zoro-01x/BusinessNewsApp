@@ -65,9 +65,76 @@ async function query(env,sql,params=[]){
 }
 const json=(data,status=200,extra={})=>new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store",...extra}});
 function csv(v){return String(v||"").split(",").map(x=>x.trim()).filter(Boolean)}
+// Batch 2: reader reports inbox + public story notes (Pages mirror of
+// backend/routers/reports.py; identical shapes, limits, sanitization).
+const READER_TABLES_SQL=[
+ "CREATE TABLE IF NOT EXISTS reports (id INTEGER PRIMARY KEY AUTOINCREMENT,message TEXT NOT NULL,url TEXT DEFAULT '',story_id INTEGER,context_json TEXT DEFAULT '{}',ip_hash TEXT DEFAULT '',status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','resolved')),created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)",
+ "CREATE TABLE IF NOT EXISTS story_public_notes (id INTEGER PRIMARY KEY AUTOINCREMENT,story_id INTEGER NOT NULL,display_name TEXT NOT NULL DEFAULT 'Reader',body TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'visible' CHECK (status IN ('visible','hidden')),ip_hash TEXT DEFAULT '',created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,FOREIGN KEY (story_id) REFERENCES stories(id))",
+ "CREATE INDEX IF NOT EXISTS idx_public_notes_story ON story_public_notes(story_id,created_at DESC)",
+ "CREATE INDEX IF NOT EXISTS idx_reports_status_created ON reports(status,created_at DESC)"
+];
+let readerTablesPromise=null;
+async function ensureReaderTables(env){if(!readerTablesPromise){readerTablesPromise=(async()=>{for(const sql of READER_TABLES_SQL)await query(env,sql)})()}try{await readerTablesPromise}catch(e){readerTablesPromise=null;throw e}}
+function adminAuthorized(request,env){const expected=String(env?.ADMIN_TOKEN||"");if(!expected)return false;const provided=request.headers.get("x-admin-token")||"";if(provided.length!==expected.length)return false;let diff=0;for(let i=0;i<expected.length;i++)diff|=expected.charCodeAt(i)^provided.charCodeAt(i);return diff===0}
+function sanitizeText(value,max){return String(value??"").replace(/<[^>]+>/g," ").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g," ").replace(/\s+/g," ").trim().slice(0,max)}
+function displayNameOrDefault(value){return sanitizeText(value,40)||"Reader"}
+function clientIp(request){const fwd=request.headers.get("x-forwarded-for")||"";if(fwd)return fwd.split(",")[0].trim();return request.headers.get("cf-connecting-ip")||""}
+async function ipHash(request){const ip=clientIp(request);if(!ip)return "";try{const buf=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(ip));return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,"0")).join("").slice(0,16)}catch{return ""}}
+async function rateLimited(env,table,hash){if(!hash)return false;const rows=await query(env,"SELECT COUNT(*) c FROM "+table+" WHERE ip_hash=? AND created_at>=datetime('now','-60 seconds')",[hash]);return Number(rows[0]?.c||0)>=5}
+async function readJsonBody(request){try{return await request.json()}catch{return null}}
+function sanitizeContext(raw){const clean={};if(raw&&typeof raw==="object"){for(const k of ["viewport","theme","feedView","language","path"]){const v=sanitizeText(raw[k],60);if(v)clean[k]=v}const ua=sanitizeText(raw.userAgent,200);if(ua)clean.userAgent=ua}return clean}
+function reportRow(row){if(!row)return row;const {context_json,ip_hash,...rest}=row;let context={};try{context=JSON.parse(context_json||"{}")}catch{}return {...rest,context}}
+async function handleReaderWrite(request,env,p){
+ const method=request.method;
+ const noteCreate=p.match(/^\/stories\/(\d+)\/notes$/);
+ const reportPatch=p.match(/^\/reports\/(\d+)$/);
+ const notePatch=p.match(/^\/notes\/(\d+)$/);
+ const isPublicWrite=method==="POST"&&(p==="/reports"||!!noteCreate);
+ if(!isPublicWrite&&!adminAuthorized(request,env))return json({detail:"admin token required"},401);
+ await ensureReaderTables(env);
+ const hash=await ipHash(request);
+ if(method==="POST"&&p==="/reports"){
+  const body=await readJsonBody(request)||{};
+  const message=sanitizeText(body.message,1000);if(!message)return json({detail:"Report message is required"},422);
+  if(await rateLimited(env,"reports",hash))return json({detail:"Too many reports, please wait a minute"},429);
+  const storyId=body.storyId!=null&&Number.isFinite(Number(body.storyId))?Number(body.storyId):null;
+  const context=JSON.stringify(sanitizeContext(body.context)).slice(0,2000);
+  const rows=await query(env,"INSERT INTO reports (message,url,story_id,context_json,ip_hash) VALUES (?,?,?,?,?) RETURNING id",[message,sanitizeText(body.url,500),storyId,context,hash]);
+  return json({id:rows[0]?.id,status:"open"},201);
+ }
+ if(method==="POST"&&noteCreate){
+  const storyId=Number(noteCreate[1]);
+  const exists=await query(env,"SELECT id FROM stories WHERE id=? AND moderation_status='approved'",[storyId]);if(!exists.length)return json({detail:"Story not found"},404);
+  const body=await readJsonBody(request)||{};
+  const text=sanitizeText(body.body,500);if(!text)return json({detail:"Note text is required"},422);
+  if(await rateLimited(env,"story_public_notes",hash))return json({detail:"Too many notes, please wait a minute"},429);
+  const rows=await query(env,"INSERT INTO story_public_notes (story_id,display_name,body,ip_hash) VALUES (?,?,?,?) RETURNING id,story_id,display_name,body,created_at",[storyId,displayNameOrDefault(body.display_name),text,hash]);
+  return json(rows[0],201);
+ }
+ if(method==="PATCH"&&reportPatch){
+  const body=await readJsonBody(request)||{};
+  if(!["open","resolved"].includes(body.status))return json({detail:"Status must be open or resolved"},422);
+  const rows=await query(env,"UPDATE reports SET status=? WHERE id=? RETURNING id,message,url,story_id,context_json,status,created_at",[body.status,Number(reportPatch[1])]);
+  if(!rows.length)return json({detail:"Report not found"},404);
+  return json(reportRow(rows[0]));
+ }
+ if(method==="PATCH"&&notePatch){
+  const body=await readJsonBody(request)||{};
+  if(!["visible","hidden"].includes(body.status))return json({detail:"Status must be visible or hidden"},422);
+  const rows=await query(env,"UPDATE story_public_notes SET status=? WHERE id=? RETURNING id,status",[body.status,Number(notePatch[1])]);
+  if(!rows.length)return json({detail:"Note not found"},404);
+  return json(rows[0]);
+ }
+ if(method==="DELETE"&&notePatch){
+  const rows=await query(env,"DELETE FROM story_public_notes WHERE id=? RETURNING id",[Number(notePatch[1])]);
+  if(!rows.length)return json({detail:"Note not found"},404);
+  return json({deleted:rows[0].id});
+ }
+ return json({detail:"Method not allowed"},405,{Allow:"GET, POST, PATCH, DELETE"});
+}
 export async function handleDirect(request,env){
  const u=new URL(request.url),p=u.pathname;
- if(request.method!=="GET")return json({detail:"Method not allowed"},405,{Allow:"GET"});
+ if(request.method!=="GET")return handleReaderWrite(request,env,p);
  if(p==="/sources")return json(await query(env,"SELECT * FROM sources ORDER BY name"));
  if(p==="/categories"){
   const rows=await query(env,"SELECT COALESCE(NULLIF(rss_category_slug,''),'uncategorized') slug,COUNT(*) story_count FROM stories WHERE moderation_status='approved' GROUP BY slug");
@@ -145,10 +212,24 @@ export async function handleDirect(request,env){
   if(m[2]){
    const exists=await query(env,"SELECT id FROM stories WHERE id=? AND moderation_status='approved'",[id]);if(!exists.length)return json({detail:"Story not found"},404);
    const rows=await query(env,"SELECT sc.id connection_id,sc.why_it_matters_hook,sc.shared_force,sc.relationship_type,sc.hedge_level,r.id,r.headline,r.summary_60,r.source_url,r.source_name,r.published_at,r.created_at,r.image_url,r.rss_category_slug,r.author,r.tags,r.impact_tags FROM story_connections sc JOIN stories r ON r.id=CASE WHEN sc.from_story_id=? THEN sc.to_story_id ELSE sc.from_story_id END WHERE (sc.from_story_id=? OR sc.to_story_id=?) AND r.moderation_status='approved' ORDER BY sc.created_at DESC,sc.id DESC LIMIT 15",[id,id,id]);
-   const out=[],seen=new Set();for(const r of rows){if(seen.has(r.id))continue;seen.add(r.id);if(!relevant(r))continue;out.push(hydrate(r));if(out.length===3)break}return json(out,200,{"Cache-Control":"public, max-age=300, s-maxage=600, stale-while-revalidate=86400"});
+   const out=[],seen=new Set();for(const r of rows){if(seen.has(r.id))continue;seen.add(r.id);if(!relevant(r))continue;out.push(hydrate(r));if(out.length===5)break}return json(out,200,{"Cache-Control":"public, max-age=300, s-maxage=600, stale-while-revalidate=86400"});
   }
   const rows=await query(env,"SELECT s.*,(SELECT c.name FROM story_categories sc JOIN categories c ON c.id=sc.category_id WHERE sc.story_id=s.id ORDER BY c.sort_order,c.id LIMIT 1) category_name,(SELECT c.slug FROM story_categories sc JOIN categories c ON c.id=sc.category_id WHERE sc.story_id=s.id ORDER BY c.sort_order,c.id LIMIT 1) category_slug,(SELECT i.name FROM story_industries si JOIN industries i ON i.id=si.industry_id WHERE si.story_id=s.id ORDER BY si.industry_id LIMIT 1) industry_name,(SELECT i.slug FROM story_industries si JOIN industries i ON i.id=si.industry_id WHERE si.story_id=s.id ORDER BY si.industry_id LIMIT 1) industry_slug,(SELECT GROUP_CONCAT(d.slug,',') FROM story_impact_tags sit JOIN impact_dimensions d ON d.id=sit.dimension_id WHERE sit.story_id=s.id) impact_dim_slugs FROM stories s WHERE s.id=? AND s.moderation_status='approved'",[id]);
   if(!rows.length)return json({detail:"Story not found"},404);return json(hydrate(rows[0]));
+ }
+ if(p==="/reports"||p==="/owner/notes"){
+  if(!adminAuthorized(request,env))return json({detail:"admin token required"},401);
+  await ensureReaderTables(env);
+  if(p==="/reports"){const st=u.searchParams.get("status");const rows=(st==="open"||st==="resolved")?await query(env,"SELECT id,message,url,story_id,context_json,status,created_at FROM reports WHERE status=? ORDER BY created_at DESC,id DESC LIMIT 100",[st]):await query(env,"SELECT id,message,url,story_id,context_json,status,created_at FROM reports ORDER BY created_at DESC,id DESC LIMIT 100");return json(rows.map(reportRow))}
+  const rows=await query(env,"SELECT n.id,n.story_id,s.headline,n.display_name,n.body,n.status,n.created_at FROM story_public_notes n LEFT JOIN stories s ON s.id=n.story_id ORDER BY n.created_at DESC,n.id DESC LIMIT 100");return json(rows);
+ }
+ const notesGet=p.match(/^\/stories\/(\d+)\/notes$/);
+ if(notesGet){
+  await ensureReaderTables(env);
+  const storyId=Number(notesGet[1]);
+  const exists=await query(env,"SELECT id FROM stories WHERE id=? AND moderation_status='approved'",[storyId]);if(!exists.length)return json({detail:"Story not found"},404);
+  const rows=await query(env,"SELECT id,story_id,display_name,body,created_at FROM story_public_notes WHERE story_id=? AND status='visible' ORDER BY created_at DESC,id DESC LIMIT 50",[storyId]);
+  return json(rows);
  }
  return json({detail:"Not found"},404);
 }
@@ -170,4 +251,4 @@ export async function listSitemapRows(env) {
   return query(env, "SELECT id, COALESCE(NULLIF(published_at,''),created_at) AS d FROM stories WHERE moderation_status='approved' AND summary_60 IS NOT NULL AND (LENGTH(trim(summary_60))-LENGTH(replace(trim(summary_60),' ',''))+1)>=25 ORDER BY COALESCE(NULLIF(published_at,''),created_at) DESC, id DESC LIMIT 50000");
 }
 
-export const __test = { cleanSummary, hydrate, relevant, priority, diversify, escapeLike, slugify, SUBCATEGORY_NAMES, LIST_COLUMNS };
+export const __test = { cleanSummary, hydrate, relevant, priority, diversify, escapeLike, slugify, SUBCATEGORY_NAMES, LIST_COLUMNS, sanitizeText, displayNameOrDefault, adminAuthorized };

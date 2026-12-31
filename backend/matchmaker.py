@@ -26,6 +26,11 @@ class MatchmakerQuotaExhausted(RuntimeError):
 
 DEFAULT_MODEL = "@cf/zai-org/glm-4.7-flash"
 MAX_CANDIDATES = 50
+# Token diet (Batch 2): the model only ever sees the strongest
+# PROMPT_CANDIDATE_LIMIT candidates, each with a teaser-length summary and
+# trimmed index note. The 50-row fetch above stays as the pre-filter pool.
+PROMPT_CANDIDATE_LIMIT = 12
+CANDIDATE_TEASER_CHARS = 160
 REQUEST_TIMEOUT_SECONDS = 20
 
 SCHEMA_STATEMENTS = (
@@ -219,12 +224,81 @@ def _story_evidence(row):
     return "\n".join(part for part in (headline, summary) if part)
 
 
+def _teaser_text(text, limit=CANDIDATE_TEASER_CHARS):
+    """First sentence of a summary, word-boundary trimmed (Matchmaker diet)."""
+    cleaned = " ".join(str(text or "").split())
+    if not cleaned:
+        return ""
+    sentence_end = -1
+    for idx, ch in enumerate(cleaned):
+        if ch in ".!?" and not (idx + 1 < len(cleaned) and cleaned[idx + 1].isdigit()):
+            sentence_end = idx
+            break
+    sentence = (cleaned[: sentence_end + 1] if sentence_end >= 0 else cleaned).strip()
+    if len(sentence) <= limit:
+        return sentence
+    head = sentence[:limit]
+    last_space = head.rfind(" ")
+    return (head[:last_space] if last_space > 40 else head).rstrip() + "…"
+
+
+def _trim_note_items(values, max_items=3, max_chars=90):
+    trimmed = []
+    for value in list(values or [])[:max_items]:
+        text = " ".join(str(value or "").split())
+        if text:
+            trimmed.append(text[:max_chars])
+    return trimmed
+
+
+def _recency_bonus(note_date, story_date):
+    try:
+        note_day = datetime.strptime(str(note_date or "")[:10], "%Y-%m-%d").date()
+        story_day = datetime.strptime(str(story_date or "")[:10], "%Y-%m-%d").date()
+    except (TypeError, ValueError):
+        return 0
+    days = abs((story_day - note_day).days)
+    if days <= 7:
+        return 2
+    if days <= 30:
+        return 1
+    return 0
+
+
+def _prefilter_candidates(story_row, entries):
+    """Rank fetched candidates against the new story; keep the strongest
+    PROMPT_CANDIDATE_LIMIT for the model payload. Deterministic lexical
+    scoring (no extra AI calls): headline token overlap counts double,
+    same-category and recency add small bonuses."""
+    if len(entries) <= PROMPT_CANDIDATE_LIMIT:
+        return entries
+    target_headline = _event_tokens(story_row["headline"] or "")
+    target_summary = _event_tokens(story_row["summary_60"] or "")
+    target_slug = story_row["rss_category_slug"] or ""
+    target_date = str(story_row["published_at"] or "")[:10]
+    scored = []
+    for entry in entries:
+        row = entry["row"]
+        score = 0
+        score += 2 * len(target_headline & _event_tokens(row["headline"] or ""))
+        score += len(target_summary & _event_tokens(row["summary_60"] or ""))
+        if target_slug and (row["rss_category_slug"] or "") == target_slug:
+            score += 3
+        score += _recency_bonus(row["note_date"], target_date)
+        scored.append((score, entry))
+    scored.sort(
+        key=lambda item: (item[0], str(item[1]["row"]["note_date"] or ""), item[1]["story_id"]),
+        reverse=True,
+    )
+    return [entry for _score, entry in scored[:PROMPT_CANDIDATE_LIMIT]]
+
+
 def _index_note_payload(note):
     return {
-        "force_changed": str(note["force_changed"] or ""),
-        "directly_affected": json.loads(note["directly_affected"] or "[]"),
-        "unstated_affected": json.loads(note["unstated_affected"] or "[]"),
-        "founder_decision_touched": str(note["founder_decision_touched"] or ""),
+        "force_changed": " ".join(str(note["force_changed"] or "").split())[:140],
+        "directly_affected": _trim_note_items(json.loads(note["directly_affected"] or "[]")),
+        "unstated_affected": _trim_note_items(json.loads(note["unstated_affected"] or "[]")),
+        "founder_decision_touched": " ".join(str(note["founder_decision_touched"] or "").split())[:120],
         "hedge_level": str(note["hedge_level"] or ""),
         "note_date": str(note["note_date"] or ""),
     }
@@ -413,20 +487,24 @@ def match_story(conn, story_id, publish_after_matchmaker=False, model_call=None)
            ORDER BY n.note_date DESC, n.story_id DESC LIMIT ?""",
         (int(story_id), MAX_CANDIDATES),
     ).fetchall()
-    candidate_map = {}
-    candidate_payload = []
+    prefilter_entries = []
     for row in candidates:
-        candidate_id = int(row["id"])
-        candidate_evidence = _story_evidence(row)
         if not is_business_relevant(
             row["headline"], {"category_slug": row["rss_category_slug"] or ""}
         ):
             continue
+        prefilter_entries.append({"row": row, "story_id": int(row["id"])})
+    candidate_map = {}
+    candidate_payload = []
+    for entry in _prefilter_candidates(story, prefilter_entries):
+        row = entry["row"]
+        candidate_id = entry["story_id"]
+        candidate_evidence = _story_evidence(row)
         candidate_map[candidate_id] = {"evidence": candidate_evidence, "headline": str(row["headline"] or "")}
         candidate_payload.append({
             "story_id": candidate_id,
             "headline": str(row["headline"] or ""),
-            "summary": str(row["summary_60"] or ""),
+            "summary": _teaser_text(row["summary_60"], CANDIDATE_TEASER_CHARS),
             "index_note": _index_note_payload(row),
         })
 
