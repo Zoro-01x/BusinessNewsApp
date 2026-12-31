@@ -471,6 +471,7 @@ try {
     await page.locator("[data-action=back]").click();
     await navProjects.click();
     await page.locator(".project-row").first().click();
+    await page.locator('.project-story[data-story="' + nextStoryId + '"]').waitFor({ state: "visible", timeout: 30000 });
     const projectDomAfterAdd = await page.evaluate(() => ({ count: document.querySelectorAll(".project-story").length, rows: [...document.querySelectorAll(".project-story")].map(row => ({ id: row.dataset.story, text: row.innerText })), store: localStorage.getItem("wordds.store.v1") }));
     addNewsDiagnostic.projectDomAfterNavigation = projectDomAfterAdd;
     const afterAddScreenshot = "artifacts/wordds-visual-qa/add-news-after-project-" + viewport.name + ".png";
