@@ -14,8 +14,12 @@ function clampTarget(targetWidth) {
   return Number.isFinite(target) && target > 0 ? target : null;
 }
 
+function httpsUpgrade(raw) {
+  return raw.startsWith("http://") ? "https://" + raw.slice(7) : raw;
+}
+
 export function sizedImage(imageUrl, targetWidth) {
-  const raw = String(imageUrl || "");
+  const raw = httpsUpgrade(String(imageUrl || ""));
   const target = clampTarget(targetWidth);
   if (!raw || !target) return raw;
   try {
@@ -39,7 +43,7 @@ export function sizedImage(imageUrl, targetWidth) {
 }
 
 export function imageSrcSet(imageUrl, widths = [176, 352]) {
-  const raw = String(imageUrl || "");
+  const raw = httpsUpgrade(String(imageUrl || ""));
   if (!raw) return "";
   const parts = [];
   for (const width of widths) {

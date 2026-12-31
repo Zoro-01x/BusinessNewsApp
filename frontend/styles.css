@@ -78,3 +78,13 @@
 
 /* Normalize header action text boxes so Settings and Filter share a centered baseline. */
 .header-actions .quiet-link{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0;line-height:1;vertical-align:middle}
+
+/* Phase 1: sticky filter-sheet footer, mobile detail stacking, desktop header intent. */
+.sheet.sheet-filter{display:flex;flex-direction:column;overflow:hidden}
+.sheet-filter>h2,.sheet-filter>.sheet-help{flex:none}
+.sheet-filter .sheet-scroll{flex:1;min-height:0;overflow-y:auto}
+.sheet-footer{flex:none;border-top:1px solid var(--border);padding-top:12px;margin-top:6px;background:var(--white)}
+.sheet-footer .sheet-primary{margin-top:0}
+.clear-filters-btn{margin-top:12px}
+@media(max-width:767px){.detail-top{display:flex;flex-direction:column}.detail-top .detail-summary{order:2}.detail-top .detail-image{order:3;width:100%;height:150px}}
+@media(min-width:768px){.site-header .mobile-filter{display:none}.detail-top .detail-summary{grid-column:1/-1}}
