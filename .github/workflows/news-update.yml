@@ -9,6 +9,7 @@ on:
       - "backend/matchmaker.py"
       - "backend/rss_taxonomy.py"
       - "backend/business_relevance.py"
+      - "backend/ai_taxonomy.py"
       - "backend/ingestion.py"
       - "backend/summarization.py"
       - "backend/text_cleaning.py"
@@ -19,6 +20,7 @@ on:
       - "data/rss_feeds.txt"
       - "migrations/0006_source_health.sql"
       - "migrations/0007_corporate_pending_reclassification.sql"
+      - "migrations/0008_ai_subcategories.sql"
       - "scripts/apply_matchmaker_migration.py"
   schedule:
     - cron: "7 * * * *" # hourly fallback until the Cloudflare dispatcher is deployed

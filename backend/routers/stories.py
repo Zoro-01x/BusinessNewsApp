@@ -20,10 +20,11 @@ from typing import Any, List, Optional
 
 from fastapi import APIRouter, HTTPException, Query, Response
 
-from database import db_connection
+from database import db_connection, ensure_ai_columns
 from summarization import clean_summary_text, validate_summary_word_count
 from rss_taxonomy import CATEGORY_NAMES, SUBCATEGORY_NAMES, TAXONOMY, UNCATEGORIZED, slugify
 from business_relevance import is_business_relevant
+from ai_taxonomy import ALL_SUBCATEGORY_SLUGS
 
 router = APIRouter()
 
@@ -213,6 +214,8 @@ def _hydrate_story(row: Any) -> dict:
     story["impact_dims"] = [x for x in (raw_dims or "").split(",") if x]
     story["tags"] = _parse_json_list(story.get("tags"))
     story["impact_tags"] = _parse_json_list(story.get("impact_tags"))
+    story["subcategories"] = _parse_json_list(story.get("subcategory_slugs"))
+    story["business_impact"] = 1 if story.get("business_impact") else 0
     return story
 
 
@@ -287,6 +290,8 @@ async def get_stories(
     industry: Optional[str] = Query(None, description="Industry slug filter (legacy)"),
     industries: Optional[str] = Query(None, description="Comma-separated industry slugs"),
     impact: Optional[str] = Query(None, description="Impact dimension slug filter"),
+    subcategories: Optional[str] = Query(None, description="Comma-separated AI subcategory slugs"),
+    mode: str = Query("any", pattern=r"^(any|both)$", description="any=OR, both=AND across categories/subcategories"),
     sources: Optional[str] = Query(None, description="Comma-separated source names"),
     source_names: Optional[List[str]] = Query(None, description="Exact source names; repeat this parameter to preserve commas"),
     source: Optional[str] = Query(None, description="Source name (legacy)"),
@@ -323,6 +328,7 @@ async def get_stories(
     include_ids = parse_ids(ids)
     omit_ids = parse_ids(exclude_ids)
     with db_connection() as conn:
+        ensure_ai_columns(conn)
         # Stable feed snapshot (Dec 16 UI): capture the max approved id once
         # and pin pagination to it until the user explicitly refreshes.
         if snapshot_max_id is None:
@@ -354,12 +360,36 @@ async def get_stories(
         # business relevance gate finds explicit corporate/business evidence in the headline.
         _cat_slugs = [s.strip() for s in (categories or category or "").split(",") if s.strip()] if (categories or category) else []
         # categories param wins over legacy category; split handles both (single value -> one slug)
+        _cat_cond = None
+        _cat_params: list = []
         if categories and _cat_slugs:
-            inner_clauses.append("s.rss_category_slug IN (" + ",".join("?" for _ in _cat_slugs) + ")")
-            inner_params.extend(_cat_slugs)
+            _cat_cond = "s.rss_category_slug IN (" + ",".join("?" for _ in _cat_slugs) + ")"
+            _cat_params = list(_cat_slugs)
         elif category:
-            inner_clauses.append("s.rss_category_slug = ?")
-            inner_params.append(category)
+            _cat_cond = "s.rss_category_slug = ?"
+            _cat_params = [category]
+        _sub_raw = [s.strip() for s in (subcategories or "").split(",") if s.strip()] if subcategories else []
+        _sub_valid = [s for s in dict.fromkeys(_sub_raw) if s in ALL_SUBCATEGORY_SLUGS]
+        _sub_cond = None
+        _sub_params: list = []
+        if _sub_raw and not _sub_valid:
+            inner_clauses.append("0 = 1")
+        else:
+            if _sub_valid:
+                _sub_cond = "(" + " OR ".join(
+                    "s.subcategory_slugs LIKE '%\"' || ? || '\"%'" for _ in _sub_valid
+                ) + ")"
+                _sub_params = list(_sub_valid)
+            if _cat_cond and _sub_cond:
+                inner_clauses.append(f"({_cat_cond} AND {_sub_cond})" if mode == "both" else f"(({_cat_cond}) OR {_sub_cond})")
+                inner_params.extend(_cat_params)
+                inner_params.extend(_sub_params)
+            elif _cat_cond:
+                inner_clauses.append(_cat_cond)
+                inner_params.extend(_cat_params)
+            elif _sub_cond:
+                inner_clauses.append(_sub_cond)
+                inner_params.extend(_sub_params)
         _ind_slugs = [s.strip() for s in (industries or industry or "").split(",") if s.strip()] if (industries or industry) else []
         if industries and _ind_slugs:
             inner_clauses.append("s.rss_subcategory_slug IN (" + ",".join("?" for _ in _ind_slugs) + ")")
@@ -413,7 +443,8 @@ async def get_stories(
                 SELECT s.id, s.headline, s.summary_60, s.source_url, s.source_name,
                        s.author, s.published_at, s.category_id, s.industry_id, s.tags,
                        s.impact_tags, s.image_url, s.is_breaking, s.moderation_status, s.created_at,
-                       s.rss_category_slug, s.rss_subcategory_slug,
+                       s.rss_category_slug, s.rss_subcategory_slug, s.subcategory_slugs,
+                       s.business_impact,
                        MIN(c.name) AS category_name,
                        MIN(c.slug) AS category_slug,
                        MIN(i.name) AS industry_name,
@@ -436,7 +467,7 @@ async def get_stories(
             SELECT id, headline, summary_60, source_url, source_name,
                    author, published_at, category_id, industry_id, tags,
                    impact_tags, image_url, is_breaking, moderation_status, created_at,
-                   rss_category_slug, rss_subcategory_slug,
+                   rss_category_slug, rss_subcategory_slug, subcategory_slugs, business_impact,
                    category_name, category_slug, industry_name, industry_slug,
                    (SELECT GROUP_CONCAT(d.slug, ',')
                     FROM story_impact_tags sit
@@ -558,11 +589,12 @@ async def get_stories(
             sql_offset += raw_chunk_len
             for row in chunk:
                 if default_newest_feed and not q:
-                    if not is_business_relevant(
+                    _row_business_ok = is_business_relevant(
                         row["headline"],
                         {"category_slug": row["rss_category_slug"]},
                         " ".join(str(dict(row).get(k) or "") for k in ("summary_60", "content")),
-                    ):
+                    ) or bool(dict(row).get("business_impact"))
+                    if not _row_business_ok:
                         continue
                 story = _hydrate_story(row)
                 if not story.get("summary_60"):
@@ -702,7 +734,7 @@ async def get_story_connections(story_id: int):
         if not is_business_relevant(
             related.get("headline"),
             {"category_slug": related.get("rss_category_slug")},
-        ):
+        ) and not related.get("business_impact"):
             continue
         hydrated = _hydrate_story(related)
         result.append(hydrated)

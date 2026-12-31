@@ -1592,7 +1592,7 @@ ok("final Wordds shell exposes only Feed, Projects and Search navigation", () =>
 ok("styles.css is the sole visual source, light palette tokens intact with scoped dark theme (Batch 1)", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
-  assert.match(html, /styles\.css\?v=31/);
+  assert.match(html, /styles\.css\?v=32/);
   assert.match(css, /:root\[data-theme="dark"\]\{[^}]*--white:#15171c/);
   assert.doesNotMatch(html, /redesign\.css/);
   for (const token of ["--white:#FFFFFF","--black:#000000","--ink:#374151","--muted:#6B7280","--surface:#F3F4F6","--border:#E5E7EB","--dot:#1E40AF"]) assert.ok(css.includes(token), token);
@@ -1617,7 +1617,7 @@ ok("final app implements all requested screens and persisted Matchmaker related 
 
 ok("filter semantics are no-ticks-all, multi-select-only, source/date and live count", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
-  assert.match(app, /No category ticked: showing all categories/);
+  assert.match(app, /No filters ticked: showing all stories/);
   assert.match(app, /data-filter-category/);
   assert.match(app, /data-rail-category/);
   assert.match(app, /state\.categoryTicks\.clear\(\)/);
@@ -1626,7 +1626,7 @@ ok("filter semantics are no-ticks-all, multi-select-only, source/date and live c
   assert.match(app, /Show "\+rows\.length\+" stories/);
   assert.match(app, /data-action="clear-filters"/);
   assert.match(app, /Clear filters/);
-  assert.match(app, /\/stories\?categories=/);
+  assert.match(app, /params\.push\(\"categories=\"\+encodeURIComponent\(checked\.join\(\",\"\)\)\)/);
   assert.doesNotMatch(app, /slice\(0,11\)/);
 });
 
@@ -1654,11 +1654,11 @@ ok("search is debounced server-side q with no full-corpus client download", () =
 ok("service worker cache version matches the final app and stylesheet assets", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(sw, /wordds-shell-v31/);
-  assert.match(sw, /styles\.css\?v=31/);
-  assert.match(sw, /app\.js\?v=31/);
+  assert.match(sw, /wordds-shell-v32/);
+  assert.match(sw, /styles\.css\?v=32/);
+  assert.match(sw, /app\.js\?v=32/);
   assert.doesNotMatch(sw, /redesign\.css/);
-  assert.match(html, /app\.js\?v=31/);
+  assert.match(html, /app\.js\?v=32/);
   assert.match(html, /serviceWorker\.register\("\/sw\.js"\)/);
   assert.match(sw, /SHELL_ASSETS=\["\/app"/);
 });
@@ -1803,7 +1803,7 @@ ok("styles.css no longer clips long detail headlines and the note composer stays
 
 ok("service worker precaches only imported modules, resiliently", () => {
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(sw, /wordds-shell-v31/);
+  assert.match(sw, /wordds-shell-v32/);
   assert.match(sw, /allSettled/);
   for (const asset of ["summary-clean.mjs", "measurement.js", "image-url.mjs", "feed-prefs.mjs", "reader-store.mjs"]) assert.ok(sw.includes(asset), asset);
   for (const dead of ["entity.mjs", "graph.mjs", "date.mjs"]) assert.doesNotMatch(sw, new RegExp(dead));
@@ -1895,7 +1895,7 @@ ok("batch 1 app wiring: focus bar, combined q, quiet poll, theme flood, onboardi
   assert.match(app, /visibilityState/);
   assert.match(app, /theme-flood/);
   assert.match(app, /ob-world/);
-  assert.match(app, /"q="\+encodeURIComponent\(q\)/);
+  assert.match(app, /"q="\+seg\.slice\(2\)/);
   assert.match(app, /story-teaser/);
   assert.match(html, /data-action="theme-toggle"/);
   assert.match(html, /wordds\.feedprefs\.v1/);
@@ -2002,4 +2002,27 @@ ok("legacy hash routes still parse for the client-side redirect", () => {
   assert.deepEqual(parseHashRoute("#/project/abc"), { kind: "project", id: "abc" });
   assert.equal(parseHashRoute(""), null);
   assert.equal(parseHashRoute("#/feed"), null);
+});
+
+import { AI_PRIMARY_CATEGORIES, AI_SUBCATEGORY_PARENT, AI_SUBCATEGORY_SLUGS, subcategoryName, subcategoriesFor } from "../lib/ai-taxonomy.mjs";
+ok("Batch 3 taxonomy: 14 primaries, 5 subcategories each, 70 total", () => {
+  assert.equal(AI_PRIMARY_CATEGORIES.length, 14);
+  for (const p of AI_PRIMARY_CATEGORIES) assert.equal(subcategoriesFor(p.slug).length, 5, p.slug);
+  assert.equal(AI_SUBCATEGORY_SLUGS.size, 70);
+  assert.equal(AI_SUBCATEGORY_PARENT["sports-business"], "sports");
+  assert.equal(AI_SUBCATEGORY_PARENT["stocks-markets"], "markets-finance");
+  assert.equal(subcategoryName("stocks-markets"), "Stocks & Markets");
+});
+ok("Batch 3 prefs: subcategory-only preference saves and restores mode", () => {
+  const r = savePreference(emptyPrefs(), { label: "Cricket", categories: [], subcategories: ["cricket"], topic: "", mode: "both" });
+  assert.equal(r.ok, true);
+  assert.equal(r.pref.mode, "both");
+  const applied = applyPreference(r.pref);
+  assert.deepEqual(applied.subcategories, ["cricket"]);
+  assert.equal(applied.mode, "both");
+});
+ok("Batch 3 prefs: comboActive and suggestLabel understand subcategories", () => {
+  assert.equal(comboActive([], "", ["cricket"]), true);
+  assert.equal(comboActive([], "", []), false);
+  assert.equal(suggestLabel([], "", null, ["cricket"]), "Cricket");
 });

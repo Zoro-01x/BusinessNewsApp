@@ -25,7 +25,7 @@ class MatchmakerQuotaExhausted(RuntimeError):
     """Workers AI daily free neuron allocation exhausted (HTTP 429, code 4006)."""
 
 DEFAULT_MODEL = "@cf/zai-org/glm-4.7-flash"
-MAX_CANDIDATES = 50
+MAX_CANDIDATES = 80
 # Token diet (Batch 2): the model only ever sees the strongest
 # PROMPT_CANDIDATE_LIMIT candidates, each with a teaser-length summary and
 # trimmed index note. The 50-row fetch above stays as the pre-filter pool.
@@ -251,6 +251,39 @@ def _trim_note_items(values, max_items=3, max_chars=90):
     return trimmed
 
 
+def _row_get(row, key, default=None):
+    try:
+        return row[key]
+    except (IndexError, KeyError, TypeError):
+        return default
+
+
+def _has_ai_columns(conn) -> bool:
+    try:
+        cols = {row[1] for row in conn.execute("PRAGMA table_info(stories)").fetchall()}
+    except Exception:
+        return False
+    return {"subcategory_slugs", "business_impact"}.issubset(cols)
+
+
+def _story_business_eligible(headline, row) -> bool:
+    """Keyword relevance gate, plus Batch 3 AI business-impact placements."""
+    if is_business_relevant(headline, {"category_slug": _row_get(row, "rss_category_slug") or ""}):
+        return True
+    return bool(_row_get(row, "business_impact"))
+
+
+def _row_subcategories(row) -> set:
+    raw = _row_get(row, "subcategory_slugs")
+    if not raw:
+        return set()
+    try:
+        values = json.loads(raw) if isinstance(raw, str) else raw
+    except (TypeError, ValueError):
+        return set()
+    return {str(v) for v in values} if isinstance(values, list) else set()
+
+
 def _recency_bonus(note_date, story_date):
     try:
         note_day = datetime.strptime(str(note_date or "")[:10], "%Y-%m-%d").date()
@@ -275,6 +308,7 @@ def _prefilter_candidates(story_row, entries):
     target_headline = _event_tokens(story_row["headline"] or "")
     target_summary = _event_tokens(story_row["summary_60"] or "")
     target_slug = story_row["rss_category_slug"] or ""
+    target_subs = _row_subcategories(story_row)
     target_date = str(story_row["published_at"] or "")[:10]
     scored = []
     for entry in entries:
@@ -284,6 +318,7 @@ def _prefilter_candidates(story_row, entries):
         score += len(target_summary & _event_tokens(row["summary_60"] or ""))
         if target_slug and (row["rss_category_slug"] or "") == target_slug:
             score += 3
+        score += 4 * len(target_subs & _row_subcategories(row))
         score += _recency_bonus(row["note_date"], target_date)
         scored.append((score, entry))
     scored.sort(
@@ -439,15 +474,17 @@ def _validate_payload(payload, current_id, current_evidence, candidate_map, note
 
 def match_story(conn, story_id, publish_after_matchmaker=False, model_call=None):
     """Index one finished story and save only evidence-validated connections."""
+    _has_ai = _has_ai_columns(conn)
+    _ai_story_cols = ", subcategory_slugs, business_impact" if _has_ai else ""
     story = conn.execute(
-        "SELECT id, headline, summary_60, published_at, rss_category_slug, moderation_status FROM stories WHERE id = ?",
+        "SELECT id, headline, summary_60, published_at, rss_category_slug, moderation_status"
+        + _ai_story_cols
+        + " FROM stories WHERE id = ?",
         (int(story_id),),
     ).fetchone()
     if not story:
         return {"status": "missing_story", "connections": 0}
-    if not is_business_relevant(
-        story["headline"], {"category_slug": story["rss_category_slug"] or ""}
-    ):
+    if not _story_business_eligible(story["headline"], story):
         return {"status": "irrelevant_story", "connections": 0}
     evidence = _story_evidence(story)
     existing = conn.execute(
@@ -477,8 +514,9 @@ def match_story(conn, story_id, publish_after_matchmaker=False, model_call=None)
         # retry pipeline clears the summary so it is regenerated.
         return {"status": "summary_gate_failed", "connections": 0}
 
+    _ai_s_cols = ", s.subcategory_slugs, s.business_impact" if _has_ai else ""
     candidates = conn.execute(
-        """SELECT s.id, s.headline, s.summary_60, s.rss_category_slug, n.force_changed,
+        """SELECT s.id, s.headline, s.summary_60, s.rss_category_slug""" + _ai_s_cols + """, n.force_changed,
                   n.directly_affected, n.unstated_affected,
                   n.founder_decision_touched, n.hedge_level, n.note_date
            FROM story_index_notes n
@@ -489,9 +527,7 @@ def match_story(conn, story_id, publish_after_matchmaker=False, model_call=None)
     ).fetchall()
     prefilter_entries = []
     for row in candidates:
-        if not is_business_relevant(
-            row["headline"], {"category_slug": row["rss_category_slug"] or ""}
-        ):
+        if not _story_business_eligible(row["headline"], row):
             continue
         prefilter_entries.append({"row": row, "story_id": int(row["id"])})
     candidate_map = {}
@@ -588,8 +624,9 @@ def backfill_matchmaker(limit=50, model_call=None):
         # index note are eligible, never-attempted stories before pending
         # retries. Repeated runs therefore advance through older stories
         # instead of revisiting the newest 50 (which are already complete).
+        _backfill_ai_cols = ", s.subcategory_slugs, s.business_impact" if _has_ai_columns(conn) else ""
         rows = conn.execute(
-            """SELECT s.id, s.headline, s.rss_category_slug
+            """SELECT s.id, s.headline, s.rss_category_slug""" + _backfill_ai_cols + """
                FROM stories s
                LEFT JOIN story_index_notes n ON n.story_id = s.id
                WHERE s.moderation_status = 'approved'
@@ -604,9 +641,7 @@ def backfill_matchmaker(limit=50, model_call=None):
         ).fetchall()
         eligible_rows = [
         row for row in rows
-        if is_business_relevant(
-            row["headline"], {"category_slug": row["rss_category_slug"] or ""}
-        )
+        if _story_business_eligible(row["headline"], row)
     ][:safe_limit]
     story_ids = [int(row["id"]) for row in eligible_rows]
     headlines = {int(row["id"]): str(row["headline"] or "") for row in eligible_rows}

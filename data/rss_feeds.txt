@@ -10,7 +10,6 @@ https://economictimes.indiatimes.com/rssfeedstopstories.cms
 
 # Tech & Startups
 https://techcrunch.com/feed/
-https://venturebeat.com/feed/
 https://www.wired.com/feed/rss
 https://feeds.arstechnica.com/arstechnica/index
 https://www.technologyreview.com/feed/
@@ -28,3 +27,15 @@ https://feeds.a.dj.com/rss/WSJcomUSBusiness.xml
 https://www.ft.com/rss/home
 https://www.livemint.com/rss/news
 # Dedicated topic feeds added 2026-12-18
+
+# Batch 3 topic-depth feeds added 2026-12-31 (each URL verified live; fills
+# thin categories science/health/environment-weather/politics-governance/crime-law)
+https://www.nature.com/nature.rss
+https://www.sciencedaily.com/rss/top/science.xml
+https://phys.org/rss-feed/
+https://www.statnews.com/feed/
+https://kffhealthnews.org/feed/
+https://news.mongabay.com/feed/
+https://feeds.bbci.co.uk/news/politics/rss.xml
+https://www.jurist.org/feed/
+https://www.scotusblog.com/feed/

@@ -399,3 +399,48 @@ test("batch 2 public notes: create, list, hide excludes from public", async () =
     assert.equal(missing.status, 404);
   });
 });
+
+test("Batch 3 taxonomy mirror has 70 subcategories across the 14 primaries",()=>{
+  assert.equal(__test.AI_SUBCATEGORY_SLUGS.size,70);
+  assert.equal(__test.AI_SUBCATEGORY_PARENT["stocks-markets"],"markets-finance");
+  assert.equal(__test.AI_SUBCATEGORY_PARENT["sports-business"],"sports");
+  assert.equal(__test.AI_SUBCATEGORY_PARENT["corporate-earnings"],"business-economy");
+});
+test("Batch 3 relevant() honors the AI business_impact flag",()=>{
+  assert.equal(__test.relevant({headline:"Local team signs sponsorship deal",rss_category_slug:"sports",business_impact:1}),true);
+  assert.equal(__test.relevant({headline:"Local team wins weekend derby match",rss_category_slug:"sports",business_impact:0}),false);
+});
+test("Batch 3 hydrate parses subcategory_slugs JSON",()=>{
+  const s=__test.hydrate({id:9,headline:"Bank reports profit",summary_60:"word ".repeat(30),source_url:"https://example.com/a",image_url:"",tags:"[]",impact_tags:"[]",subcategory_slugs:'["banking-rbi","stocks-markets"]',business_impact:1});
+  assert.deepEqual(s.subcategories,["banking-rbi","stocks-markets"]);
+  assert.equal(s.business_impact,1);
+});
+test("Batch 3 combo filter: mode=both ANDs categories+subcategories in SQL", async ()=>{
+  mockRows = Array.from({length:5},(_,i)=>makeMockRow(i+1));
+  mockScenario = { qWords: [], cats: null };
+  mockCalls = [];
+  await withMockTurso(async ()=>{
+    const res = await handleDirect(new Request("https://wordds.pages.dev/stories?categories=markets-finance&subcategories=stocks-markets,crypto-assets&mode=both&limit=5&snapshot_max_id=5"), testEnv);
+    assert.equal(res.status,200);
+    const ranked = mockCalls.find(c=>c.sql.includes("FROM ranked"));
+    assert.ok(ranked, "ranked query issued");
+    assert.ok(ranked.sql.includes("(s.rss_category_slug IN (?) AND (s.subcategory_slugs LIKE"), ranked.sql.slice(0,400));
+    assert.ok(ranked.args.includes("markets-finance")&&ranked.args.includes("stocks-markets")&&ranked.args.includes("crypto-assets"));
+  });
+});
+test("Batch 3 combo filter: mode=any ORs; unknown subcategory matches nothing", async ()=>{
+  mockRows = Array.from({length:5},(_,i)=>makeMockRow(i+1));
+  mockScenario = { qWords: [], cats: null };
+  await withMockTurso(async ()=>{
+    mockCalls = [];
+    const res = await handleDirect(new Request("https://wordds.pages.dev/stories?categories=sports&subcategories=cricket&limit=5&snapshot_max_id=5"), testEnv);
+    assert.equal(res.status,200);
+    let ranked = mockCalls.find(c=>c.sql.includes("FROM ranked"));
+    assert.ok(ranked && ranked.sql.includes("((s.rss_category_slug IN (?)) OR (s.subcategory_slugs LIKE"), ranked ? ranked.sql.slice(0,400) : "no ranked query");
+    mockCalls = [];
+    const res2 = await handleDirect(new Request("https://wordds.pages.dev/stories?subcategories=bogus-slug&limit=5&snapshot_max_id=5"), testEnv);
+    assert.equal(res2.status,200);
+    ranked = mockCalls.find(c=>c.sql.includes("FROM ranked"));
+    assert.ok(ranked && ranked.sql.includes("0=1"), ranked ? ranked.sql.slice(0,400) : "no ranked query");
+  });
+});

@@ -23,6 +23,7 @@ from database import db_connection, get_connection
 from rss_taxonomy import TAXONOMY_VERSION, classify_rss
 from text_cleaning import strip_headline_echo, strip_publisher_navigation
 from business_relevance import business_relevance_reason
+from ai_taxonomy import AI_TAXONOMY_VERSION, fallback_subcategories, is_business_primary
 from summarization import clean_summary_text, get_configured_summarizer, validate_summary_word_count
 
 _logger = logging.getLogger("businessnewsapp.ingestion")
@@ -923,6 +924,8 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, fee
     metrics.setdefault("matchmaker_completed", 0)
     metrics.setdefault("matchmaker_failed", 0)
     metrics.setdefault("business_relevance_rejected", 0)
+    metrics.setdefault("ai_classified", 0)
+    metrics.setdefault("ai_fluff_rejected", 0)
     process_started = time.perf_counter()
 
     with db_connection() as conn:
@@ -1006,12 +1009,14 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, fee
                             cursor.execute(
                                 "UPDATE stories SET source_url = ?, source_name = ?, author = ?, "
                                 "published_at = ?, image_url = ?, image_source = ?, image_fetched_at = ?, "
-                                "rss_category_slug = ?, rss_subcategory_slug = ?, rss_taxonomy_version = ? WHERE id = ?",
+                                "rss_category_slug = ?, rss_subcategory_slug = ?, rss_taxonomy_version = ?, "
+                                "subcategory_slugs = COALESCE(NULLIF(subcategory_slugs, '[]'), ?) WHERE id = ?",
                                 (
                                     link, source_name, author, published,
                                     dup_image, dup_image_source, dup_image_at,
                                     dup_class["category_slug"], dup_class["subcategory_slug"],
                                     TAXONOMY_VERSION,
+                                    json.dumps(fallback_subcategories(dup_class["category_slug"], dup_class.get("subcategory_slug") or "")),
                                     dup_row["id"],
                                 ),
                             )
@@ -1048,6 +1053,40 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, fee
                     except Exception:
                         summary_text = ""
                     summary_text = clean_summary_text(summary_text, author, title)
+                    # Batch 3: a valid AI classification from the summarizer
+                    # overrides the keyword placement in the same LLM call.
+                    # Non-business primaries without business impact are
+                    # rejected here as fluff (the keyword gate already ran).
+                    ai_classification = None
+                    if summary_meta and summary_meta.get("ai_category_slug"):
+                        ai_classification = {
+                            "category_slug": str(summary_meta["ai_category_slug"]),
+                            "subcategory_slugs": [
+                                str(s) for s in (summary_meta.get("ai_subcategory_slugs") or [])
+                            ],
+                            "business_impact": bool(summary_meta.get("ai_business_impact")),
+                        }
+                    if ai_classification is not None:
+                        if not is_business_primary(ai_classification["category_slug"]) and not ai_classification["business_impact"]:
+                            invalid_skipped += 1
+                            metrics["ai_fluff_rejected"] += 1
+                            _logger.info(
+                                "[ingestion] ai_fluff_rejected source=%s primary=%s headline_hash=%s",
+                                source_name, ai_classification["category_slug"], hash_text(title)[:12],
+                            )
+                            continue
+                        metrics["ai_classified"] += 1
+                        final_category = ai_classification["category_slug"]
+                        final_subs = ai_classification["subcategory_slugs"]
+                        final_impact = 1 if ai_classification["business_impact"] else 0
+                        taxonomy_version = AI_TAXONOMY_VERSION
+                    else:
+                        final_category = classification["category_slug"]
+                        final_subs = fallback_subcategories(
+                            final_category, classification.get("subcategory_slug") or ""
+                        )
+                        final_impact = 0
+                        taxonomy_version = TAXONOMY_VERSION
                     metrics["summary_ms"] += int((time.perf_counter() - summary_started) * 1000)
                     # No headline-as-summary fallback: an empty summary_60
                     # keeps the story eligible for the poller's later
@@ -1058,13 +1097,13 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, fee
                            (headline, summary_60, why_it_matters, source_url, source_name, author,
                             published_at, content, image_url, image_source, image_fetched_at,
                             moderation_status, is_breaking, rss_category_slug, rss_subcategory_slug,
-                            rss_taxonomy_version)
-                           VALUES (?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?) RETURNING id""",
+                            rss_taxonomy_version, subcategory_slugs, business_impact)
+                           VALUES (?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?) RETURNING id""",
                         (
                             title, summary_text, link, source_name, author, published,
                             description, image_url, image_source, image_fetched_at, moderation_status,
-                            classification["category_slug"], classification["subcategory_slug"],
-                            TAXONOMY_VERSION,
+                            final_category, classification["subcategory_slug"],
+                            taxonomy_version, json.dumps(final_subs), final_impact,
                         ),
                     )
                     story_row = cursor.fetchone()
@@ -1090,7 +1129,11 @@ def ingest_feed(source_id: int, rss_url: str, source_name: str, job_id=None, fee
                                 (story_id, dimension_id),
                             )
 
-                    category_id = categorize_story(title, description, conn, reference_data=reference_data)
+                    category_id = None
+                    if ai_classification is not None and reference_data is not None:
+                        category_id = reference_data["categories"].get(final_category)
+                    if not category_id:
+                        category_id = categorize_story(title, description, conn, reference_data=reference_data)
                     if category_id:
                         cursor.execute(
                             "INSERT OR IGNORE INTO story_categories (story_id, category_id) VALUES (?, ?)",
