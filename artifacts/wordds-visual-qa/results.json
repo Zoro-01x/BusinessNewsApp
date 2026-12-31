@@ -1,0 +1,1238 @@
+{
+  "apiBase": "https://wordds.pages.dev",
+  "baseUrl": "https://wordds.pages.dev",
+  "viewports": [
+    {
+      "name": "390x844",
+      "firstStory": "Inside India newsletter: Gold’s worst drop since 2013 puts India’s booming loan industry at risk"
+    },
+    {
+      "name": "360x640",
+      "firstStory": "Inside India newsletter: Gold’s worst drop since 2013 puts India’s booming loan industry at risk"
+    },
+    {
+      "name": "1200x800",
+      "firstStory": "Inside India newsletter: Gold’s worst drop since 2013 puts India’s booming loan industry at risk"
+    }
+  ],
+  "screenshots": [
+    "artifacts/wordds-visual-qa/category-business-economy-390x844.png",
+    "artifacts/wordds-visual-qa/category-markets-finance-390x844.png",
+    "artifacts/wordds-visual-qa/feed-p0-390x844.png",
+    "artifacts/wordds-visual-qa/story-26246-mobile.png",
+    "artifacts/wordds-visual-qa/detail-390x844.png",
+    "artifacts/wordds-visual-qa/detail-related-390x844.png",
+    "artifacts/wordds-visual-qa/detail-360x640.png",
+    "artifacts/wordds-visual-qa/detail-related-360x640.png",
+    "artifacts/wordds-visual-qa/detail-1200x800.png",
+    "artifacts/wordds-visual-qa/filter-390x844.png",
+    "artifacts/wordds-visual-qa/feed-390x844.png",
+    "artifacts/wordds-visual-qa/missing-image-390x844.png",
+    "artifacts/wordds-visual-qa/projects-390x844.png",
+    "artifacts/wordds-visual-qa/add-sheet-390x844.png",
+    "artifacts/wordds-visual-qa/add-news-before-390x844.png",
+    "artifacts/wordds-visual-qa/add-news-after-tap-390x844.png",
+    "artifacts/wordds-visual-qa/add-news-after-project-390x844.png",
+    "artifacts/wordds-visual-qa/project-390x844.png",
+    "artifacts/wordds-visual-qa/project-copied-390x844.png",
+    "artifacts/wordds-visual-qa/search-empty-390x844.png",
+    "artifacts/wordds-visual-qa/search-390x844.png",
+    "artifacts/wordds-visual-qa/search-no-results-390x844.png",
+    "artifacts/wordds-visual-qa/settings-390x844.png",
+    "artifacts/wordds-visual-qa/filter-360x640.png",
+    "artifacts/wordds-visual-qa/feed-360x640.png",
+    "artifacts/wordds-visual-qa/missing-image-360x640.png",
+    "artifacts/wordds-visual-qa/projects-360x640.png",
+    "artifacts/wordds-visual-qa/add-sheet-360x640.png",
+    "artifacts/wordds-visual-qa/add-news-before-360x640.png",
+    "artifacts/wordds-visual-qa/add-news-after-tap-360x640.png",
+    "artifacts/wordds-visual-qa/add-news-after-project-360x640.png",
+    "artifacts/wordds-visual-qa/project-360x640.png",
+    "artifacts/wordds-visual-qa/project-copied-360x640.png",
+    "artifacts/wordds-visual-qa/search-empty-360x640.png",
+    "artifacts/wordds-visual-qa/search-360x640.png",
+    "artifacts/wordds-visual-qa/search-no-results-360x640.png",
+    "artifacts/wordds-visual-qa/settings-360x640.png",
+    "artifacts/wordds-visual-qa/feed-1200x800.png",
+    "artifacts/wordds-visual-qa/missing-image-1200x800.png",
+    "artifacts/wordds-visual-qa/projects-1200x800.png",
+    "artifacts/wordds-visual-qa/add-sheet-1200x800.png",
+    "artifacts/wordds-visual-qa/add-news-before-1200x800.png",
+    "artifacts/wordds-visual-qa/add-news-after-tap-1200x800.png",
+    "artifacts/wordds-visual-qa/add-news-after-project-1200x800.png",
+    "artifacts/wordds-visual-qa/project-1200x800.png",
+    "artifacts/wordds-visual-qa/project-copied-1200x800.png",
+    "artifacts/wordds-visual-qa/search-empty-1200x800.png",
+    "artifacts/wordds-visual-qa/search-1200x800.png",
+    "artifacts/wordds-visual-qa/search-no-results-1200x800.png",
+    "artifacts/wordds-visual-qa/settings-1200x800.png"
+  ],
+  "detailMeasurements": [
+    {
+      "viewport": "390x844",
+      "storyId": "25515",
+      "longestSummaryChars": 476,
+      "summaryTop": 257,
+      "summaryBottom": 584,
+      "summaryHeight": 327,
+      "summaryLines": 13,
+      "summaryFontSize": "17px",
+      "header": {
+        "top": 10,
+        "bottom": 55,
+        "width": 354,
+        "height": 45,
+        "fontSize": "17px"
+      },
+      "category": {
+        "top": 59,
+        "bottom": 73,
+        "width": 212,
+        "height": 14,
+        "fontSize": "11px"
+      },
+      "topic": {
+        "top": 77,
+        "bottom": 248,
+        "width": 212,
+        "height": 172,
+        "fontSize": "26px"
+      },
+      "image": {
+        "top": 59,
+        "bottom": 155,
+        "width": 132,
+        "height": 96,
+        "fontSize": "17px"
+      },
+      "topicRegion": {
+        "top": 59,
+        "bottom": 248,
+        "width": 354,
+        "height": 189,
+        "fontSize": "17px"
+      },
+      "metadata": {
+        "top": 591,
+        "bottom": 606,
+        "width": 354,
+        "height": 15,
+        "fontSize": "11px"
+      },
+      "totalContent": {
+        "top": 647,
+        "bottom": 689,
+        "width": 354,
+        "height": 42,
+        "fontSize": "17px"
+      },
+      "scrollHeight": 327,
+      "clientHeight": 327,
+      "scrollY": 0,
+      "viewportHeight": 844,
+      "summaryVisible": true
+    },
+    {
+      "viewport": "360x640",
+      "storyId": "25515",
+      "longestSummaryChars": 476,
+      "summaryTop": 244,
+      "summaryBottom": 613,
+      "summaryHeight": 370,
+      "summaryLines": 15,
+      "summaryFontSize": "17px",
+      "header": {
+        "top": 8,
+        "bottom": 53,
+        "width": 324,
+        "height": 45,
+        "fontSize": "17px"
+      },
+      "category": {
+        "top": 56,
+        "bottom": 70,
+        "width": 195,
+        "height": 14,
+        "fontSize": "11px"
+      },
+      "topic": {
+        "top": 74,
+        "bottom": 236,
+        "width": 195,
+        "height": 162,
+        "fontSize": "25px"
+      },
+      "image": {
+        "top": 56,
+        "bottom": 144,
+        "width": 120,
+        "height": 88,
+        "fontSize": "17px"
+      },
+      "topicRegion": {
+        "top": 56,
+        "bottom": 236,
+        "width": 324,
+        "height": 180,
+        "fontSize": "17px"
+      },
+      "metadata": {
+        "top": 619,
+        "bottom": 634,
+        "width": 324,
+        "height": 15,
+        "fontSize": "11px"
+      },
+      "totalContent": {
+        "top": 674,
+        "bottom": 716,
+        "width": 324,
+        "height": 42,
+        "fontSize": "17px"
+      },
+      "scrollHeight": 370,
+      "clientHeight": 370,
+      "scrollY": 0,
+      "viewportHeight": 640,
+      "summaryVisible": true
+    },
+    {
+      "viewport": "1200x800",
+      "storyId": "25515",
+      "longestSummaryChars": 476,
+      "summaryTop": 191,
+      "summaryBottom": 369,
+      "summaryHeight": 179,
+      "summaryLines": 7,
+      "summaryFontSize": "17px",
+      "header": {
+        "top": 34,
+        "bottom": 79,
+        "width": 672,
+        "height": 45,
+        "fontSize": "17px"
+      },
+      "category": {
+        "top": 85,
+        "bottom": 99,
+        "width": 528,
+        "height": 14,
+        "fontSize": "11px"
+      },
+      "topic": {
+        "top": 103,
+        "bottom": 163,
+        "width": 528,
+        "height": 60,
+        "fontSize": "27px"
+      },
+      "image": {
+        "top": 85,
+        "bottom": 181,
+        "width": 132,
+        "height": 96,
+        "fontSize": "17px"
+      },
+      "topicRegion": {
+        "top": 85,
+        "bottom": 181,
+        "width": 672,
+        "height": 96,
+        "fontSize": "17px"
+      },
+      "metadata": {
+        "top": 377,
+        "bottom": 392,
+        "width": 672,
+        "height": 15,
+        "fontSize": "11px"
+      },
+      "totalContent": {
+        "top": 435,
+        "bottom": 477,
+        "width": 672,
+        "height": 42,
+        "fontSize": "17px"
+      },
+      "scrollHeight": 179,
+      "clientHeight": 179,
+      "scrollY": 0,
+      "viewportHeight": 800,
+      "summaryVisible": true
+    }
+  ],
+  "relatedSectionScreenshots": [
+    {
+      "viewport": "390x844",
+      "captured": true,
+      "storyId": "26397",
+      "relatedCount": 3,
+      "hook": "The NSA warning regarding AI security threats reinforces the materiality of the Google Gemini hack, potentially increasing scrutiny of AI asset protection."
+    },
+    {
+      "viewport": "360x640",
+      "captured": true,
+      "storyId": "26397",
+      "relatedCount": 3,
+      "hook": "The NSA warning regarding AI security threats reinforces the materiality of the Google Gemini hack, potentially increasing scrutiny of AI asset protection."
+    }
+  ],
+  "serviceWorkers": [
+    {
+      "viewport": "390x844",
+      "registered": true,
+      "active": true,
+      "scope": "https://wordds.pages.dev/",
+      "cacheNames": [
+        "wordds-shell-v25"
+      ],
+      "cachedUrls": [
+        "/assets/styles.css?v=25",
+        "/app",
+        "/assets/lib/projects-store.mjs",
+        "/assets/lib/search.mjs",
+        "/assets/lib/summary-clean.mjs",
+        "/assets/app.js?v=25",
+        "/assets/lib/image-url.mjs",
+        "/assets/manifest.webmanifest",
+        "/assets/icon.svg",
+        "/assets/lib/measurement.js",
+        "/stories/25515/connections",
+        "/stories/26401",
+        "/stories?limit=500&offset=100&snapshot_max_id=26411",
+        "/stories?limit=500&offset=600&snapshot_max_id=26411",
+        "/stories?limit=500&offset=1100&snapshot_max_id=26411",
+        "/stories?limit=500&offset=1471&snapshot_max_id=26411"
+      ]
+    },
+    {
+      "viewport": "360x640",
+      "registered": true,
+      "active": true,
+      "scope": "https://wordds.pages.dev/",
+      "cacheNames": [
+        "wordds-shell-v25"
+      ],
+      "cachedUrls": [
+        "/assets/styles.css?v=25",
+        "/assets/app.js?v=25",
+        "/app",
+        "/assets/lib/projects-store.mjs",
+        "/assets/lib/summary-clean.mjs",
+        "/assets/lib/measurement.js",
+        "/assets/lib/image-url.mjs",
+        "/assets/lib/search.mjs",
+        "/assets/manifest.webmanifest",
+        "/assets/icon.svg",
+        "/stories/25515/connections",
+        "/stories/26401",
+        "/stories?limit=500&offset=100&snapshot_max_id=26411",
+        "/stories?limit=500&offset=600&snapshot_max_id=26411",
+        "/stories?limit=500&offset=1100&snapshot_max_id=26411",
+        "/stories?limit=500&offset=1471&snapshot_max_id=26411"
+      ]
+    },
+    {
+      "viewport": "1200x800",
+      "registered": true,
+      "active": true,
+      "scope": "https://wordds.pages.dev/",
+      "cacheNames": [
+        "wordds-shell-v25"
+      ],
+      "cachedUrls": [
+        "/assets/styles.css?v=25",
+        "/assets/app.js?v=25",
+        "/app",
+        "/assets/lib/summary-clean.mjs",
+        "/assets/lib/search.mjs",
+        "/assets/lib/projects-store.mjs",
+        "/assets/lib/image-url.mjs",
+        "/assets/lib/measurement.js",
+        "/assets/manifest.webmanifest",
+        "/assets/icon.svg",
+        "/stories/25515/connections",
+        "/stories/26401",
+        "/stories?limit=500&offset=100&snapshot_max_id=26411",
+        "/stories?limit=500&offset=600&snapshot_max_id=26411",
+        "/stories?limit=500&offset=1100&snapshot_max_id=26411",
+        "/stories?limit=500&offset=1471&snapshot_max_id=26411"
+      ]
+    }
+  ],
+  "consoleErrors": [],
+  "httpErrors": [],
+  "failedApiResponses": [],
+  "brokenImages": [],
+  "failedRequests": [],
+  "imageHttpFailures": [],
+  "navDiagnostics": [
+    {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "navHidden": false,
+      "position": "fixed",
+      "zIndex": "10",
+      "display": "flex",
+      "rect": {
+        "x": 147.5,
+        "y": 788.5,
+        "width": 83,
+        "height": 48
+      },
+      "hitTag": "BUTTON",
+      "hitClass": "",
+      "hitNav": true
+    },
+    {
+      "viewport": {
+        "width": 360,
+        "height": 640
+      },
+      "navHidden": false,
+      "position": "fixed",
+      "zIndex": "10",
+      "display": "flex",
+      "rect": {
+        "x": 132.5,
+        "y": 584.5,
+        "width": 83,
+        "height": 48
+      },
+      "hitTag": "BUTTON",
+      "hitClass": "",
+      "hitNav": true
+    }
+  ],
+  "projectsNavClicks": [
+    {
+      "viewport": "390x844",
+      "passed": true
+    },
+    {
+      "viewport": "360x640",
+      "passed": true
+    },
+    {
+      "viewport": "1200x800",
+      "passed": true
+    }
+  ],
+  "sheetLayerAudit": [
+    {
+      "viewport": "390x844",
+      "sheet": "filter",
+      "visible": true,
+      "hitTarget": true,
+      "hitClass": "black-button sheet-primary",
+      "navIntercepted": false
+    },
+    {
+      "viewport": "390x844",
+      "sheet": "create-project-form",
+      "hitTarget": true,
+      "hitClass": "black-button",
+      "navIntercepted": false
+    },
+    {
+      "viewport": "390x844",
+      "sheet": "add-to-project",
+      "visible": true,
+      "hitTarget": true,
+      "hitClass": "black-button",
+      "navIntercepted": false
+    },
+    {
+      "viewport": "390x844",
+      "sheet": "add-news",
+      "visible": true,
+      "hitTarget": true,
+      "hitTag": "LABEL",
+      "hitText": "Inside India newsletter: Gold’s worst drop since 2013 puts India’s booming loan industry at risk",
+      "hitClass": "",
+      "navIntercepted": false
+    },
+    {
+      "viewport": "360x640",
+      "sheet": "filter",
+      "visible": true,
+      "hitTarget": true,
+      "hitClass": "black-button sheet-primary",
+      "navIntercepted": false
+    },
+    {
+      "viewport": "360x640",
+      "sheet": "create-project-form",
+      "hitTarget": true,
+      "hitClass": "black-button",
+      "navIntercepted": false
+    },
+    {
+      "viewport": "360x640",
+      "sheet": "add-to-project",
+      "visible": true,
+      "hitTarget": true,
+      "hitClass": "black-button",
+      "navIntercepted": false
+    },
+    {
+      "viewport": "360x640",
+      "sheet": "add-news",
+      "visible": true,
+      "hitTarget": true,
+      "hitTag": "LABEL",
+      "hitText": "Inside India newsletter: Gold’s worst drop since 2013 puts India’s booming loan industry at risk",
+      "hitClass": "",
+      "navIntercepted": false
+    },
+    {
+      "viewport": "1200x800",
+      "sheet": "create-project-form",
+      "hitTarget": true,
+      "hitClass": "black-button",
+      "navIntercepted": false
+    },
+    {
+      "viewport": "1200x800",
+      "sheet": "add-to-project",
+      "visible": true,
+      "hitTarget": true,
+      "hitClass": "black-button",
+      "navIntercepted": false
+    },
+    {
+      "viewport": "1200x800",
+      "sheet": "add-news",
+      "visible": true,
+      "hitTarget": true,
+      "hitTag": "LABEL",
+      "hitText": "Inside India newsletter: Gold’s worst drop since 2013 puts India’s booming loan industry at risk",
+      "hitClass": "",
+      "navIntercepted": false
+    }
+  ],
+  "matchmakerCoverage20": {
+    "sampled": 20,
+    "withOneOrMore": 9,
+    "withThreeOrMore": 6,
+    "zero": 11,
+    "failures": 0,
+    "stories": [
+      {
+        "id": 26401,
+        "headline": "Inside India newsletter: Gold’s worst drop since 2013 puts India’s booming loan industry at risk",
+        "status": 200,
+        "count": 0
+      },
+      {
+        "id": 26402,
+        "headline": "Kering CEO’s remarks about ‘crazy’ consumers show the luxury industry is losing its way",
+        "status": 200,
+        "count": 0
+      },
+      {
+        "id": 26397,
+        "headline": "US urges companies to accelerate efforts to upgrade encryption",
+        "status": 200,
+        "count": 3
+      },
+      {
+        "id": 26398,
+        "headline": "Meta’s AI chief Alexandr Wang says he’s about ‘empowering individuals.’ The leaked tape where he says ‘humans are so stupid’ says otherwise",
+        "status": 200,
+        "count": 3
+      },
+      {
+        "id": 26388,
+        "headline": "How the Fed’s Interest Rate Decisions Shaped Gold in 2026, and What Retirement Investors Should Know for 2027",
+        "status": 200,
+        "count": 0
+      },
+      {
+        "id": 26382,
+        "headline": "The AI fear has moved from AI taking your job to an AI agent screwing up your assignment",
+        "status": 200,
+        "count": 0
+      },
+      {
+        "id": 26371,
+        "headline": "US CEO pleads guilty to  ₹48.74 crore visa fraud; her company holds 99.83% stake in Odisha IT hub",
+        "status": 200,
+        "count": 0
+      },
+      {
+        "id": 26369,
+        "headline": "Meta AI chief Alexandr Wang’s provocative remarks set off an online firestorm",
+        "status": 200,
+        "count": 1
+      },
+      {
+        "id": 26348,
+        "headline": "How far is the Fed willing to go to smother inflation? Meeting minutes may offer more clues about the December vote — and the next one.",
+        "status": 200,
+        "count": 3
+      },
+      {
+        "id": 26306,
+        "headline": "Where investors see opportunity in commercial real estate in 2027",
+        "status": 200,
+        "count": 1
+      },
+      {
+        "id": 26282,
+        "headline": "Good news, Gen Z: One-third of employers plan to hire more entry-level talent in 2027—and only 1% are planning to replace jobs with AI",
+        "status": 200,
+        "count": 1
+      },
+      {
+        "id": 26246,
+        "headline": "RBI survey: Banks see vendor concentration as major AI risk",
+        "status": 200,
+        "count": 3
+      },
+      {
+        "id": 26243,
+        "headline": "4 key bets creator economy investors piled $7 billion into",
+        "status": 200,
+        "count": 3
+      },
+      {
+        "id": 26227,
+        "headline": "RBI warns prolonged geopolitical conflicts could push banks’ bad loan ratio to 3.8% by March 2028",
+        "status": 200,
+        "count": 3
+      },
+      {
+        "id": 26135,
+        "headline": "Streaming inflation is soaring with no end in sight. Here's how audiences are finding ways to save.",
+        "status": 200,
+        "count": 0
+      },
+      {
+        "id": 26118,
+        "headline": "You don’t need a degree to work at Dutch Bros, Chick-fil-A, or Costco. But getting a job can be tougher than Harvard",
+        "status": 200,
+        "count": 0
+      },
+      {
+        "id": 26105,
+        "headline": "Just 22% of billionaires surveyed by UBS plan to buy more real estate, down from 43% two years ago—but stocks are a different story",
+        "status": 200,
+        "count": 0
+      },
+      {
+        "id": 26063,
+        "headline": "South Korea is offering $40,000 bonuses to firms hiring young workers for AI jobs",
+        "status": 200,
+        "count": 0
+      },
+      {
+        "id": 26001,
+        "headline": "Asian bank cyberattacks led to $20 million in unauthorized transfers. What could change in 2027",
+        "status": 200,
+        "count": 0
+      },
+      {
+        "id": 25814,
+        "headline": "'India's growth to stay resilient in 2027'",
+        "status": 200,
+        "count": 0
+      }
+    ]
+  },
+  "newestInsertedStory": {
+    "id": 26373,
+    "storyStatus": 404,
+    "headline": null,
+    "summary": null,
+    "connectionsStatus": 404,
+    "connectionsCount": null
+  },
+  "summaryCleaningAudit": {
+    "requested": 99,
+    "received": 99,
+    "affectedBefore": 0,
+    "affectedAfter": 0,
+    "affectedStoryIds": []
+  },
+  "productionProbe": {
+    "status": 200,
+    "stories": 2,
+    "firstStoryId": 26401
+  },
+  "oldSavedStoryCandidate": {
+    "id": "26221",
+    "headline": "The year AI hacked it all",
+    "notInInitial100": true
+  },
+  "categoryAudit": [
+    {
+      "slug": "business-economy",
+      "name": "Business & Economy",
+      "expected": 592,
+      "status": 200,
+      "returned": 307
+    },
+    {
+      "slug": "markets-finance",
+      "name": "Markets & Finance",
+      "expected": 224,
+      "status": 200,
+      "returned": 127
+    },
+    {
+      "slug": "technology",
+      "name": "Technology",
+      "expected": 970,
+      "status": 200,
+      "returned": 478
+    },
+    {
+      "slug": "india-national",
+      "name": "India / National",
+      "expected": 499,
+      "status": 200,
+      "returned": 328
+    },
+    {
+      "slug": "world-international",
+      "name": "World / International",
+      "expected": 868,
+      "status": 200,
+      "returned": 420
+    },
+    {
+      "slug": "politics-governance",
+      "name": "Politics & Governance",
+      "expected": 73,
+      "status": 200,
+      "returned": 42
+    },
+    {
+      "slug": "science",
+      "name": "Science",
+      "expected": 12,
+      "status": 200,
+      "returned": 7
+    },
+    {
+      "slug": "health",
+      "name": "Health",
+      "expected": 109,
+      "status": 200,
+      "returned": 51
+    },
+    {
+      "slug": "education-career",
+      "name": "Education & Career",
+      "expected": 29,
+      "status": 200,
+      "returned": 18
+    },
+    {
+      "slug": "sports",
+      "name": "Sports",
+      "expected": 127,
+      "status": 200,
+      "returned": 52
+    },
+    {
+      "slug": "entertainment",
+      "name": "Entertainment",
+      "expected": 277,
+      "status": 200,
+      "returned": 199
+    },
+    {
+      "slug": "lifestyle",
+      "name": "Lifestyle",
+      "expected": 189,
+      "status": 200,
+      "returned": 113
+    },
+    {
+      "slug": "environment-weather",
+      "name": "Environment & Weather",
+      "expected": 71,
+      "status": 200,
+      "returned": 40
+    },
+    {
+      "slug": "crime-law",
+      "name": "Crime & Law",
+      "expected": 39,
+      "status": 200,
+      "returned": 24
+    },
+    {
+      "slug": "uncategorized",
+      "name": "Uncategorized",
+      "expected": 4269,
+      "status": 200,
+      "returned": 500
+    }
+  ],
+  "categoryTabScreenshots": [
+    {
+      "slug": "business-economy",
+      "name": "Business & Economy",
+      "count": 307,
+      "screenshot": "artifacts/wordds-visual-qa/category-business-economy-390x844.png"
+    },
+    {
+      "slug": "markets-finance",
+      "name": "Markets & Finance",
+      "count": 127,
+      "screenshot": "artifacts/wordds-visual-qa/category-markets-finance-390x844.png"
+    }
+  ],
+  "oldSavedStoryApi": {
+    "status": 200,
+    "id": 26221
+  },
+  "oldSavedStoryProject": {
+    "rendered": true,
+    "id": "26221",
+    "title": "The year AI hacked it all"
+  },
+  "feedExcerptAudit": {
+    "lineClamp": "3",
+    "whiteSpace": "normal",
+    "display": "flow-root",
+    "height": 82,
+    "lineHeight": "27.2px"
+  },
+  "story26246": {
+    "storyStatus": 200,
+    "connectionsStatus": 200,
+    "headline": "RBI survey: Banks see vendor concentration as major AI risk",
+    "connections": [
+      {
+        "connection_id": 27,
+        "why_it_matters_hook": "Banks' reliance on a limited number of AI vendors creates a concentration risk that could hinder their ability to adapt to the AI agent-driven changes Levie predicts.",
+        "shared_force": "AI vendor concentration",
+        "relationship_type": "possible",
+        "hedge_level": "possible",
+        "id": 26172,
+        "headline": "Box CEO says tech companies are about to look 'entirely different'",
+        "summary_60": "Box CEO Aaron Levie said there will be a premium on companies that can keep pace with AI agents. Kimberly White/Getty Images for TechCrunch Box CEO Aaron Levie says tech companies will look differently in 2027. Levie said companies will need to adapt in order to keep up with AI coding agents.",
+        "source_url": "https://www.businessinsider.com/box-ceo-tech-companies-look-different-2027-2026-12",
+        "source_name": "Business Insider",
+        "published_at": "2026-12-30 10:33:01",
+        "created_at": "2026-12-30 11:08:02",
+        "image_url": "https://i.insider.com/6b33e3560d57e526fdfcf4f3?format=jpeg",
+        "rss_category_slug": "uncategorized",
+        "author": "Brent D. Griffiths (bgriffiths@businessinsider.com)",
+        "tags": [],
+        "impact_tags": [],
+        "impact_dims": []
+      },
+      {
+        "connection_id": 24,
+        "why_it_matters_hook": "The strategic use of AI by job seekers could increase demand for AI training and data services, potentially affecting AI vendor concentration risks.",
+        "shared_force": "AI adoption and vendor dependence",
+        "relationship_type": "possible",
+        "hedge_level": "possible",
+        "id": 26134,
+        "headline": "3 ways to use AI to supercharge your job search",
+        "summary_60": "Three Business Insider interviewees suggest job seekers use AI to create interview preparation plans and impressive application materials. Candidates can feed ChatGPT information about their skills and the job description to generate tailored plans. Kristina Simmons notes that using AI to show initiative helps candidates stand out in the hiring process. These experts advise using AI tools strategically to boost job search success.",
+        "source_url": "https://www.businessinsider.com/3-tips-using-ai-supercharge-job-search-2026-12",
+        "source_name": "Business Insider",
+        "published_at": "2026-12-30 10:14:01",
+        "created_at": "2026-12-30 10:32:33",
+        "image_url": "https://i.insider.com/6b1006e50b69407d788a95b1?format=jpeg",
+        "rss_category_slug": "technology",
+        "author": "Charissa Cheong (ccheong@businessinsider.com)",
+        "tags": [],
+        "impact_tags": [],
+        "impact_dims": [],
+        "category_slug": "technology",
+        "category_name": "Technology"
+      },
+      {
+        "connection_id": 22,
+        "why_it_matters_hook": "The RBI's warning about vendor concentration in AI risks suggests that banks and financial institutions may face increased pressure to secure their AI vendor relationships against privacy breaches.",
+        "shared_force": "AI adoption and risk",
+        "relationship_type": "possible",
+        "hedge_level": "possible",
+        "id": 26192,
+        "headline": "AI Agents Are Destroying Online Privacy in Entirely New Ways",
+        "summary_60": "trying to be truly private online or while using your devices has become a futile endeavor.",
+        "source_url": "https://www.wired.com/story/expired-tired-wired-ai-agents-privacy/",
+        "source_name": "Wired",
+        "published_at": "2026-12-30 11:00:00",
+        "created_at": "2026-12-30 11:31:36",
+        "image_url": "https://media.wired.com/photos/6b1c0a34053783f18a68be40/master/pass/Security_AIAgentsAreDestroyingPrivacyInWholeNewWays-ezgif.com-video-to-gif-converter.gif",
+        "rss_category_slug": "technology",
+        "author": "Matt Burgess",
+        "tags": [],
+        "impact_tags": [],
+        "impact_dims": [],
+        "category_slug": "technology",
+        "category_name": "Technology"
+      }
+    ],
+    "connectionCount": 3,
+    "openedThroughDelegatedUI": true,
+    "ui": {
+      "titleVisible": true,
+      "relatedHeadingVisible": true,
+      "relatedRows": 3
+    },
+    "screenshot": "artifacts/wordds-visual-qa/story-26246-mobile.png"
+  },
+  "relevantNewsAudit": {
+    "sampleSize": 20,
+    "zeroRelevantCount": 11,
+    "stories": [
+      {
+        "storyId": "26401",
+        "relevantCount": 0,
+        "headingVisible": false
+      },
+      {
+        "storyId": "26402",
+        "relevantCount": 0,
+        "headingVisible": false
+      },
+      {
+        "storyId": "26397",
+        "relevantCount": 3,
+        "headingVisible": true
+      },
+      {
+        "storyId": "26398",
+        "relevantCount": 3,
+        "headingVisible": true
+      },
+      {
+        "storyId": "26388",
+        "relevantCount": 0,
+        "headingVisible": false
+      },
+      {
+        "storyId": "26382",
+        "relevantCount": 0,
+        "headingVisible": false
+      },
+      {
+        "storyId": "26371",
+        "relevantCount": 0,
+        "headingVisible": false
+      },
+      {
+        "storyId": "26369",
+        "relevantCount": 1,
+        "headingVisible": true
+      },
+      {
+        "storyId": "26348",
+        "relevantCount": 3,
+        "headingVisible": true
+      },
+      {
+        "storyId": "26306",
+        "relevantCount": 1,
+        "headingVisible": true
+      },
+      {
+        "storyId": "26282",
+        "relevantCount": 1,
+        "headingVisible": true
+      },
+      {
+        "storyId": "26246",
+        "relevantCount": 3,
+        "headingVisible": true
+      },
+      {
+        "storyId": "26243",
+        "relevantCount": 3,
+        "headingVisible": true
+      },
+      {
+        "storyId": "26227",
+        "relevantCount": 3,
+        "headingVisible": true
+      },
+      {
+        "storyId": "26135",
+        "relevantCount": 0,
+        "headingVisible": false
+      },
+      {
+        "storyId": "26118",
+        "relevantCount": 0,
+        "headingVisible": false
+      },
+      {
+        "storyId": "26105",
+        "relevantCount": 0,
+        "headingVisible": false
+      },
+      {
+        "storyId": "26063",
+        "relevantCount": 0,
+        "headingVisible": false
+      },
+      {
+        "storyId": "26001",
+        "relevantCount": 0,
+        "headingVisible": false
+      },
+      {
+        "storyId": "25814",
+        "relevantCount": 0,
+        "headingVisible": false
+      }
+    ]
+  },
+  "layoutAudit": [
+    {
+      "viewport": "390x844",
+      "viewportWidth": 390,
+      "documentWidth": 390,
+      "clientWidth": 390,
+      "horizontalOverflow": false,
+      "elements": [],
+      "excerptStyle": true
+    },
+    {
+      "viewport": "360x640",
+      "viewportWidth": 360,
+      "documentWidth": 360,
+      "clientWidth": 360,
+      "horizontalOverflow": false,
+      "elements": [],
+      "excerptStyle": true
+    },
+    {
+      "viewport": "1200x800",
+      "viewportWidth": 1200,
+      "documentWidth": 1200,
+      "clientWidth": 1200,
+      "horizontalOverflow": false,
+      "elements": [],
+      "excerptStyle": true
+    }
+  ],
+  "categoryTabAudit": [
+    {
+      "viewport": "390x844",
+      "count": 12,
+      "labels": [
+        "For you",
+        "Business & Economy",
+        "Markets & Finance",
+        "Technology",
+        "India / National",
+        "World / International",
+        "Politics & Governance",
+        "Science",
+        "Health",
+        "Education & Career",
+        "Sports",
+        "Entertainment"
+      ]
+    },
+    {
+      "viewport": "360x640",
+      "count": 12,
+      "labels": [
+        "For you",
+        "Business & Economy",
+        "Markets & Finance",
+        "Technology",
+        "India / National",
+        "World / International",
+        "Politics & Governance",
+        "Science",
+        "Health",
+        "Education & Career",
+        "Sports",
+        "Entertainment"
+      ]
+    },
+    {
+      "viewport": "1200x800",
+      "count": 12,
+      "labels": [
+        "For you",
+        "Business & Economy",
+        "Markets & Finance",
+        "Technology",
+        "India / National",
+        "World / International",
+        "Politics & Governance",
+        "Science",
+        "Health",
+        "Education & Career",
+        "Sports",
+        "Entertainment"
+      ]
+    }
+  ],
+  "filterAudit": [
+    {
+      "viewport": "390x844",
+      "selectedCategory": "Business & Economy",
+      "filteredCount": 100,
+      "applied": true
+    },
+    {
+      "viewport": "360x640",
+      "selectedCategory": "Business & Economy",
+      "filteredCount": 100,
+      "applied": true
+    }
+  ],
+  "missingImageAudit": {
+    "viewport": "1200x800",
+    "noImageClass": true,
+    "imageHidden": true,
+    "gridColumns": "720px"
+  },
+  "addNewsDiagnostics": [
+    {
+      "viewport": "390x844",
+      "projectTitle": "QA-DELETE",
+      "selectedStoryId": "26401",
+      "selectedHeadline": "Inside India newsletter: Gold’s worst drop since 2013 puts India’s booming loan industry at risk",
+      "projectStoryIdsBeforeAdd": [],
+      "hitTest": {
+        "visible": true,
+        "hitTarget": true,
+        "hitTag": "LABEL",
+        "hitText": "Inside India newsletter: Gold’s worst drop since 2013 puts India’s booming loan industry at risk",
+        "hitClass": "",
+        "navIntercepted": false
+      },
+      "localStorageBefore": "{\"version\":1,\"projects\":[{\"id\":\"0a95e244-d085-43f8-84fc-2b8bbb47af4c\",\"title\":\"QA-DELETE\",\"created\":\"2026-12-31T04:27:01.249Z\"},{\"id\":\"a2aa0c9b-5351-4214-863b-97d5801127b8\",\"title\":\"QA-DELETE-ADD\",\"created\":\"2026-12-31T04:27:02.215Z\"}],\"projectStories\":[{\"projectId\":\"a2aa0c9b-5351-4214-863b-97d5801127b8\",\"storyId\":\"25515\",\"added\":\"2026-12-31T04:27:02.215Z\"}],\"notes\":[{\"id\":\"e84519df-c167-4ba5-a430-86e2d02f83e8\",\"projectId\":\"0a95e244-d085-43f8-84fc-2b8bbb47af4c\",\"storyId\":null,\"text\":\"Visual QA note\",\"created\":\"2026-12-31T04:27:02.366Z\"}],\"migrationVersion\":1}",
+      "sheetCountAfterTap": 0,
+      "localStorageAfterTap": "{\"version\":1,\"projects\":[{\"id\":\"0a95e244-d085-43f8-84fc-2b8bbb47af4c\",\"title\":\"QA-DELETE\",\"created\":\"2026-12-31T04:27:01.249Z\"},{\"id\":\"a2aa0c9b-5351-4214-863b-97d5801127b8\",\"title\":\"QA-DELETE-ADD\",\"created\":\"2026-12-31T04:27:02.215Z\"}],\"projectStories\":[{\"projectId\":\"a2aa0c9b-5351-4214-863b-97d5801127b8\",\"storyId\":\"25515\",\"added\":\"2026-12-31T04:27:02.215Z\"},{\"projectId\":\"0a95e244-d085-43f8-84fc-2b8bbb47af4c\",\"storyId\":\"26401\",\"added\":\"2026-12-31T04:27:02.483Z\"}],\"notes\":[{\"id\":\"e84519df-c167-4ba5-a430-86e2d02f83e8\",\"projectId\":\"0a95e244-d085-43f8-84fc-2b8bbb47af4c\",\"storyId\":null,\"text\":\"Visual QA note\",\"created\":\"2026-12-31T04:27:02.366Z\"}],\"migrationVersion\":1}",
+      "projectStoryIdsAfterTap": [
+        "26401"
+      ],
+      "projectDomAfterNavigation": {
+        "count": 0,
+        "rows": [],
+        "store": "{\"version\":1,\"projects\":[{\"id\":\"0a95e244-d085-43f8-84fc-2b8bbb47af4c\",\"title\":\"QA-DELETE\",\"created\":\"2026-12-31T04:27:01.249Z\"},{\"id\":\"a2aa0c9b-5351-4214-863b-97d5801127b8\",\"title\":\"QA-DELETE-ADD\",\"created\":\"2026-12-31T04:27:02.215Z\"}],\"projectStories\":[{\"projectId\":\"a2aa0c9b-5351-4214-863b-97d5801127b8\",\"storyId\":\"25515\",\"added\":\"2026-12-31T04:27:02.215Z\"},{\"projectId\":\"0a95e244-d085-43f8-84fc-2b8bbb47af4c\",\"storyId\":\"26401\",\"added\":\"2026-12-31T04:27:02.483Z\"}],\"notes\":[{\"id\":\"e84519df-c167-4ba5-a430-86e2d02f83e8\",\"projectId\":\"0a95e244-d085-43f8-84fc-2b8bbb47af4c\",\"storyId\":null,\"text\":\"Visual QA note\",\"created\":\"2026-12-31T04:27:02.366Z\"}],\"migrationVersion\":1}"
+      }
+    },
+    {
+      "viewport": "360x640",
+      "projectTitle": "QA-DELETE",
+      "selectedStoryId": "26401",
+      "selectedHeadline": "Inside India newsletter: Gold’s worst drop since 2013 puts India’s booming loan industry at risk",
+      "projectStoryIdsBeforeAdd": [],
+      "hitTest": {
+        "visible": true,
+        "hitTarget": true,
+        "hitTag": "LABEL",
+        "hitText": "Inside India newsletter: Gold’s worst drop since 2013 puts India’s booming loan industry at risk",
+        "hitClass": "",
+        "navIntercepted": false
+      },
+      "localStorageBefore": "{\"version\":1,\"projects\":[{\"id\":\"ff9c6953-3ea2-4906-a019-fbf518a43a62\",\"title\":\"QA-DELETE\",\"created\":\"2026-12-31T04:27:58.514Z\"},{\"id\":\"e78260ff-f333-44c0-9ab9-4d3b303388ea\",\"title\":\"QA-DELETE-ADD\",\"created\":\"2026-12-31T04:27:59.480Z\"}],\"projectStories\":[{\"projectId\":\"e78260ff-f333-44c0-9ab9-4d3b303388ea\",\"storyId\":\"25515\",\"added\":\"2026-12-31T04:27:59.481Z\"}],\"notes\":[{\"id\":\"aabdb36c-d427-4688-89ca-6f8babef15eb\",\"projectId\":\"ff9c6953-3ea2-4906-a019-fbf518a43a62\",\"storyId\":null,\"text\":\"Visual QA note\",\"created\":\"2026-12-31T04:27:59.630Z\"}],\"migrationVersion\":1}",
+      "sheetCountAfterTap": 0,
+      "localStorageAfterTap": "{\"version\":1,\"projects\":[{\"id\":\"ff9c6953-3ea2-4906-a019-fbf518a43a62\",\"title\":\"QA-DELETE\",\"created\":\"2026-12-31T04:27:58.514Z\"},{\"id\":\"e78260ff-f333-44c0-9ab9-4d3b303388ea\",\"title\":\"QA-DELETE-ADD\",\"created\":\"2026-12-31T04:27:59.480Z\"}],\"projectStories\":[{\"projectId\":\"e78260ff-f333-44c0-9ab9-4d3b303388ea\",\"storyId\":\"25515\",\"added\":\"2026-12-31T04:27:59.481Z\"},{\"projectId\":\"ff9c6953-3ea2-4906-a019-fbf518a43a62\",\"storyId\":\"26401\",\"added\":\"2026-12-31T04:27:59.747Z\"}],\"notes\":[{\"id\":\"aabdb36c-d427-4688-89ca-6f8babef15eb\",\"projectId\":\"ff9c6953-3ea2-4906-a019-fbf518a43a62\",\"storyId\":null,\"text\":\"Visual QA note\",\"created\":\"2026-12-31T04:27:59.630Z\"}],\"migrationVersion\":1}",
+      "projectStoryIdsAfterTap": [
+        "26401"
+      ],
+      "projectDomAfterNavigation": {
+        "count": 0,
+        "rows": [],
+        "store": "{\"version\":1,\"projects\":[{\"id\":\"ff9c6953-3ea2-4906-a019-fbf518a43a62\",\"title\":\"QA-DELETE\",\"created\":\"2026-12-31T04:27:58.514Z\"},{\"id\":\"e78260ff-f333-44c0-9ab9-4d3b303388ea\",\"title\":\"QA-DELETE-ADD\",\"created\":\"2026-12-31T04:27:59.480Z\"}],\"projectStories\":[{\"projectId\":\"e78260ff-f333-44c0-9ab9-4d3b303388ea\",\"storyId\":\"25515\",\"added\":\"2026-12-31T04:27:59.481Z\"},{\"projectId\":\"ff9c6953-3ea2-4906-a019-fbf518a43a62\",\"storyId\":\"26401\",\"added\":\"2026-12-31T04:27:59.747Z\"}],\"notes\":[{\"id\":\"aabdb36c-d427-4688-89ca-6f8babef15eb\",\"projectId\":\"ff9c6953-3ea2-4906-a019-fbf518a43a62\",\"storyId\":null,\"text\":\"Visual QA note\",\"created\":\"2026-12-31T04:27:59.630Z\"}],\"migrationVersion\":1}"
+      }
+    },
+    {
+      "viewport": "1200x800",
+      "projectTitle": "QA-DELETE",
+      "selectedStoryId": "26401",
+      "selectedHeadline": "Inside India newsletter: Gold’s worst drop since 2013 puts India’s booming loan industry at risk",
+      "projectStoryIdsBeforeAdd": [],
+      "hitTest": {
+        "visible": true,
+        "hitTarget": true,
+        "hitTag": "LABEL",
+        "hitText": "Inside India newsletter: Gold’s worst drop since 2013 puts India’s booming loan industry at risk",
+        "hitClass": "",
+        "navIntercepted": false
+      },
+      "localStorageBefore": "{\"version\":1,\"projects\":[{\"id\":\"86e4cc0d-0a4c-444c-baa0-9a8fd4be397d\",\"title\":\"QA-DELETE\",\"created\":\"2026-12-31T04:28:51.911Z\"},{\"id\":\"aa2b8ebe-38ad-4ffb-8034-bf783feb1ff3\",\"title\":\"QA-DELETE-ADD\",\"created\":\"2026-12-31T04:28:52.928Z\"}],\"projectStories\":[{\"projectId\":\"aa2b8ebe-38ad-4ffb-8034-bf783feb1ff3\",\"storyId\":\"25515\",\"added\":\"2026-12-31T04:28:52.928Z\"}],\"notes\":[{\"id\":\"af9ec8a9-78ee-47c4-bb01-9e3e4b4def72\",\"projectId\":\"86e4cc0d-0a4c-444c-baa0-9a8fd4be397d\",\"storyId\":null,\"text\":\"Visual QA note\",\"created\":\"2026-12-31T04:28:53.078Z\"}],\"migrationVersion\":1}",
+      "sheetCountAfterTap": 0,
+      "localStorageAfterTap": "{\"version\":1,\"projects\":[{\"id\":\"86e4cc0d-0a4c-444c-baa0-9a8fd4be397d\",\"title\":\"QA-DELETE\",\"created\":\"2026-12-31T04:28:51.911Z\"},{\"id\":\"aa2b8ebe-38ad-4ffb-8034-bf783feb1ff3\",\"title\":\"QA-DELETE-ADD\",\"created\":\"2026-12-31T04:28:52.928Z\"}],\"projectStories\":[{\"projectId\":\"aa2b8ebe-38ad-4ffb-8034-bf783feb1ff3\",\"storyId\":\"25515\",\"added\":\"2026-12-31T04:28:52.928Z\"},{\"projectId\":\"86e4cc0d-0a4c-444c-baa0-9a8fd4be397d\",\"storyId\":\"26401\",\"added\":\"2026-12-31T04:28:53.211Z\"}],\"notes\":[{\"id\":\"af9ec8a9-78ee-47c4-bb01-9e3e4b4def72\",\"projectId\":\"86e4cc0d-0a4c-444c-baa0-9a8fd4be397d\",\"storyId\":null,\"text\":\"Visual QA note\",\"created\":\"2026-12-31T04:28:53.078Z\"}],\"migrationVersion\":1}",
+      "projectStoryIdsAfterTap": [
+        "26401"
+      ],
+      "projectDomAfterNavigation": {
+        "count": 0,
+        "rows": [],
+        "store": "{\"version\":1,\"projects\":[{\"id\":\"86e4cc0d-0a4c-444c-baa0-9a8fd4be397d\",\"title\":\"QA-DELETE\",\"created\":\"2026-12-31T04:28:51.911Z\"},{\"id\":\"aa2b8ebe-38ad-4ffb-8034-bf783feb1ff3\",\"title\":\"QA-DELETE-ADD\",\"created\":\"2026-12-31T04:28:52.928Z\"}],\"projectStories\":[{\"projectId\":\"aa2b8ebe-38ad-4ffb-8034-bf783feb1ff3\",\"storyId\":\"25515\",\"added\":\"2026-12-31T04:28:52.928Z\"},{\"projectId\":\"86e4cc0d-0a4c-444c-baa0-9a8fd4be397d\",\"storyId\":\"26401\",\"added\":\"2026-12-31T04:28:53.211Z\"}],\"notes\":[{\"id\":\"af9ec8a9-78ee-47c4-bb01-9e3e4b4def72\",\"projectId\":\"86e4cc0d-0a4c-444c-baa0-9a8fd4be397d\",\"storyId\":null,\"text\":\"Visual QA note\",\"created\":\"2026-12-31T04:28:53.078Z\"}],\"migrationVersion\":1}"
+      }
+    }
+  ],
+  "searchAudit": [
+    {
+      "viewport": "390x844",
+      "matchingQuery": "Inside",
+      "partialQuery": "In",
+      "matchingResultCount": 14,
+      "partialResultCount": 0
+    },
+    {
+      "viewport": "360x640",
+      "matchingQuery": "Inside",
+      "partialQuery": "In",
+      "matchingResultCount": 14,
+      "partialResultCount": 0
+    },
+    {
+      "viewport": "1200x800",
+      "matchingQuery": "Inside",
+      "partialQuery": "In",
+      "matchingResultCount": 14,
+      "partialResultCount": 0
+    }
+  ],
+  "hardReloads": [
+    {
+      "viewport": "390x844",
+      "appHeader": true,
+      "storyCount": 100,
+      "cacheNames": [
+        "wordds-shell-v25"
+      ],
+      "active": true
+    },
+    {
+      "viewport": "360x640",
+      "appHeader": true,
+      "storyCount": 100,
+      "cacheNames": [
+        "wordds-shell-v25"
+      ],
+      "active": true
+    },
+    {
+      "viewport": "1200x800",
+      "appHeader": true,
+      "storyCount": 100,
+      "cacheNames": [
+        "wordds-shell-v25"
+      ],
+      "active": true
+    }
+  ],
+  "desktopNavAudit": {
+    "topNavVisible": true,
+    "bottomNavDisplay": "none"
+  },
+  "failures": [
+    "Add-news selected story 26401 did not appear in project DOM; diagnostic={\"viewport\":\"390x844\",\"projectTitle\":\"QA-DELETE\",\"selectedStoryId\":\"26401\",\"selectedHeadline\":\"Inside India newsletter: Gold’s worst drop since 2013 puts India’s booming loan industry at risk\",\"projectStoryIdsBeforeAdd\":[],\"hitTest\":{\"visible\":true,\"hitTarget\":true,\"hitTag\":\"LABEL\",\"hitText\":\"Inside India newsletter: Gold’s worst drop since 2013 puts India’s booming loan industry at risk\",\"hitClass\":\"\",\"navIntercepted\":false},\"localStorageBefore\":\"{\\\"version\\\":1,\\\"projects\\\":[{\\\"id\\\":\\\"0a95e244-d085-43f8-84fc-2b8bbb47af4c\\\",\\\"title\\\":\\\"QA-DELETE\\\",\\\"created\\\":\\\"2026-12-31T04:27:01.249Z\\\"},{\\\"id\\\":\\\"a2aa0c9b-5351-4214-863b-97d5801127b8\\\",\\\"title\\\":\\\"QA-DELETE-ADD\\\",\\\"created\\\":\\\"2026-12-31T04:27:02.215Z\\\"}],\\\"projectStories\\\":[{\\\"projectId\\\":\\\"a2aa0c9b-5351-4214-863b-97d5801127b8\\\",\\\"storyId\\\":\\\"25515\\\",\\\"added\\\":\\\"2026-12-31T04:27:02.215Z\\\"}],\\\"notes\\\":[{\\\"id\\\":\\\"e84519df-c167-4ba5-a430-86e2d02f83e8\\\",\\\"projectId\\\":\\\"0a95e244-d085-43f8-84fc-2b8bbb47af4c\\\",\\\"storyId\\\":null,\\\"text\\\":\\\"Visual QA note\\\",\\\"created\\\":\\\"2026-12-31T04:27:02.366Z\\\"}],\\\"migrationVersion\\\":1}\",\"sheetCountAfterTap\":0,\"localStorageAfterTap\":\"{\\\"version\\\":1,\\\"projects\\\":[{\\\"id\\\":\\\"0a95e244-d085-43f8-84fc-2b8bbb47af4c\\\",\\\"title\\\":\\\"QA-DELETE\\\",\\\"created\\\":\\\"2026-12-31T04:27:01.249Z\\\"},{\\\"id\\\":\\\"a2aa0c9b-5351-4214-863b-97d5801127b8\\\",\\\"title\\\":\\\"QA-DELETE-ADD\\\",\\\"created\\\":\\\"2026-12-31T04:27:02.215Z\\\"}],\\\"projectStories\\\":[{\\\"projectId\\\":\\\"a2aa0c9b-5351-4214-863b-97d5801127b8\\\",\\\"storyId\\\":\\\"25515\\\",\\\"added\\\":\\\"2026-12-31T04:27:02.215Z\\\"},{\\\"projectId\\\":\\\"0a95e244-d085-43f8-84fc-2b8bbb47af4c\\\",\\\"storyId\\\":\\\"26401\\\",\\\"added\\\":\\\"2026-12-31T04:27:02.483Z\\\"}],\\\"notes\\\":[{\\\"id\\\":\\\"e84519df-c167-4ba5-a430-86e2d02f83e8\\\",\\\"projectId\\\":\\\"0a95e244-d085-43f8-84fc-2b8bbb47af4c\\\",\\\"storyId\\\":null,\\\"text\\\":\\\"Visual QA note\\\",\\\"created\\\":\\\"2026-12-31T04:27:02.366Z\\\"}],\\\"migrationVersion\\\":1}\",\"projectStoryIdsAfterTap\":[\"26401\"],\"projectDomAfterNavigation\":{\"count\":0,\"rows\":[],\"store\":\"{\\\"version\\\":1,\\\"projects\\\":[{\\\"id\\\":\\\"0a95e244-d085-43f8-84fc-2b8bbb47af4c\\\",\\\"title\\\":\\\"QA-DELETE\\\",\\\"created\\\":\\\"2026-12-31T04:27:01.249Z\\\"},{\\\"id\\\":\\\"a2aa0c9b-5351-4214-863b-97d5801127b8\\\",\\\"title\\\":\\\"QA-DELETE-ADD\\\",\\\"created\\\":\\\"2026-12-31T04:27:02.215Z\\\"}],\\\"projectStories\\\":[{\\\"projectId\\\":\\\"a2aa0c9b-5351-4214-863b-97d5801127b8\\\",\\\"storyId\\\":\\\"25515\\\",\\\"added\\\":\\\"2026-12-31T04:27:02.215Z\\\"},{\\\"projectId\\\":\\\"0a95e244-d085-43f8-84fc-2b8bbb47af4c\\\",\\\"storyId\\\":\\\"26401\\\",\\\"added\\\":\\\"2026-12-31T04:27:02.483Z\\\"}],\\\"notes\\\":[{\\\"id\\\":\\\"e84519df-c167-4ba5-a430-86e2d02f83e8\\\",\\\"projectId\\\":\\\"0a95e244-d085-43f8-84fc-2b8bbb47af4c\\\",\\\"storyId\\\":null,\\\"text\\\":\\\"Visual QA note\\\",\\\"created\\\":\\\"2026-12-31T04:27:02.366Z\\\"}],\\\"migrationVersion\\\":1}\"}}",
+    "Add-news selected story 26401 did not appear in project DOM; diagnostic={\"viewport\":\"360x640\",\"projectTitle\":\"QA-DELETE\",\"selectedStoryId\":\"26401\",\"selectedHeadline\":\"Inside India newsletter: Gold’s worst drop since 2013 puts India’s booming loan industry at risk\",\"projectStoryIdsBeforeAdd\":[],\"hitTest\":{\"visible\":true,\"hitTarget\":true,\"hitTag\":\"LABEL\",\"hitText\":\"Inside India newsletter: Gold’s worst drop since 2013 puts India’s booming loan industry at risk\",\"hitClass\":\"\",\"navIntercepted\":false},\"localStorageBefore\":\"{\\\"version\\\":1,\\\"projects\\\":[{\\\"id\\\":\\\"ff9c6953-3ea2-4906-a019-fbf518a43a62\\\",\\\"title\\\":\\\"QA-DELETE\\\",\\\"created\\\":\\\"2026-12-31T04:27:58.514Z\\\"},{\\\"id\\\":\\\"e78260ff-f333-44c0-9ab9-4d3b303388ea\\\",\\\"title\\\":\\\"QA-DELETE-ADD\\\",\\\"created\\\":\\\"2026-12-31T04:27:59.480Z\\\"}],\\\"projectStories\\\":[{\\\"projectId\\\":\\\"e78260ff-f333-44c0-9ab9-4d3b303388ea\\\",\\\"storyId\\\":\\\"25515\\\",\\\"added\\\":\\\"2026-12-31T04:27:59.481Z\\\"}],\\\"notes\\\":[{\\\"id\\\":\\\"aabdb36c-d427-4688-89ca-6f8babef15eb\\\",\\\"projectId\\\":\\\"ff9c6953-3ea2-4906-a019-fbf518a43a62\\\",\\\"storyId\\\":null,\\\"text\\\":\\\"Visual QA note\\\",\\\"created\\\":\\\"2026-12-31T04:27:59.630Z\\\"}],\\\"migrationVersion\\\":1}\",\"sheetCountAfterTap\":0,\"localStorageAfterTap\":\"{\\\"version\\\":1,\\\"projects\\\":[{\\\"id\\\":\\\"ff9c6953-3ea2-4906-a019-fbf518a43a62\\\",\\\"title\\\":\\\"QA-DELETE\\\",\\\"created\\\":\\\"2026-12-31T04:27:58.514Z\\\"},{\\\"id\\\":\\\"e78260ff-f333-44c0-9ab9-4d3b303388ea\\\",\\\"title\\\":\\\"QA-DELETE-ADD\\\",\\\"created\\\":\\\"2026-12-31T04:27:59.480Z\\\"}],\\\"projectStories\\\":[{\\\"projectId\\\":\\\"e78260ff-f333-44c0-9ab9-4d3b303388ea\\\",\\\"storyId\\\":\\\"25515\\\",\\\"added\\\":\\\"2026-12-31T04:27:59.481Z\\\"},{\\\"projectId\\\":\\\"ff9c6953-3ea2-4906-a019-fbf518a43a62\\\",\\\"storyId\\\":\\\"26401\\\",\\\"added\\\":\\\"2026-12-31T04:27:59.747Z\\\"}],\\\"notes\\\":[{\\\"id\\\":\\\"aabdb36c-d427-4688-89ca-6f8babef15eb\\\",\\\"projectId\\\":\\\"ff9c6953-3ea2-4906-a019-fbf518a43a62\\\",\\\"storyId\\\":null,\\\"text\\\":\\\"Visual QA note\\\",\\\"created\\\":\\\"2026-12-31T04:27:59.630Z\\\"}],\\\"migrationVersion\\\":1}\",\"projectStoryIdsAfterTap\":[\"26401\"],\"projectDomAfterNavigation\":{\"count\":0,\"rows\":[],\"store\":\"{\\\"version\\\":1,\\\"projects\\\":[{\\\"id\\\":\\\"ff9c6953-3ea2-4906-a019-fbf518a43a62\\\",\\\"title\\\":\\\"QA-DELETE\\\",\\\"created\\\":\\\"2026-12-31T04:27:58.514Z\\\"},{\\\"id\\\":\\\"e78260ff-f333-44c0-9ab9-4d3b303388ea\\\",\\\"title\\\":\\\"QA-DELETE-ADD\\\",\\\"created\\\":\\\"2026-12-31T04:27:59.480Z\\\"}],\\\"projectStories\\\":[{\\\"projectId\\\":\\\"e78260ff-f333-44c0-9ab9-4d3b303388ea\\\",\\\"storyId\\\":\\\"25515\\\",\\\"added\\\":\\\"2026-12-31T04:27:59.481Z\\\"},{\\\"projectId\\\":\\\"ff9c6953-3ea2-4906-a019-fbf518a43a62\\\",\\\"storyId\\\":\\\"26401\\\",\\\"added\\\":\\\"2026-12-31T04:27:59.747Z\\\"}],\\\"notes\\\":[{\\\"id\\\":\\\"aabdb36c-d427-4688-89ca-6f8babef15eb\\\",\\\"projectId\\\":\\\"ff9c6953-3ea2-4906-a019-fbf518a43a62\\\",\\\"storyId\\\":null,\\\"text\\\":\\\"Visual QA note\\\",\\\"created\\\":\\\"2026-12-31T04:27:59.630Z\\\"}],\\\"migrationVersion\\\":1}\"}}",
+    "Add-news selected story 26401 did not appear in project DOM; diagnostic={\"viewport\":\"1200x800\",\"projectTitle\":\"QA-DELETE\",\"selectedStoryId\":\"26401\",\"selectedHeadline\":\"Inside India newsletter: Gold’s worst drop since 2013 puts India’s booming loan industry at risk\",\"projectStoryIdsBeforeAdd\":[],\"hitTest\":{\"visible\":true,\"hitTarget\":true,\"hitTag\":\"LABEL\",\"hitText\":\"Inside India newsletter: Gold’s worst drop since 2013 puts India’s booming loan industry at risk\",\"hitClass\":\"\",\"navIntercepted\":false},\"localStorageBefore\":\"{\\\"version\\\":1,\\\"projects\\\":[{\\\"id\\\":\\\"86e4cc0d-0a4c-444c-baa0-9a8fd4be397d\\\",\\\"title\\\":\\\"QA-DELETE\\\",\\\"created\\\":\\\"2026-12-31T04:28:51.911Z\\\"},{\\\"id\\\":\\\"aa2b8ebe-38ad-4ffb-8034-bf783feb1ff3\\\",\\\"title\\\":\\\"QA-DELETE-ADD\\\",\\\"created\\\":\\\"2026-12-31T04:28:52.928Z\\\"}],\\\"projectStories\\\":[{\\\"projectId\\\":\\\"aa2b8ebe-38ad-4ffb-8034-bf783feb1ff3\\\",\\\"storyId\\\":\\\"25515\\\",\\\"added\\\":\\\"2026-12-31T04:28:52.928Z\\\"}],\\\"notes\\\":[{\\\"id\\\":\\\"af9ec8a9-78ee-47c4-bb01-9e3e4b4def72\\\",\\\"projectId\\\":\\\"86e4cc0d-0a4c-444c-baa0-9a8fd4be397d\\\",\\\"storyId\\\":null,\\\"text\\\":\\\"Visual QA note\\\",\\\"created\\\":\\\"2026-12-31T04:28:53.078Z\\\"}],\\\"migrationVersion\\\":1}\",\"sheetCountAfterTap\":0,\"localStorageAfterTap\":\"{\\\"version\\\":1,\\\"projects\\\":[{\\\"id\\\":\\\"86e4cc0d-0a4c-444c-baa0-9a8fd4be397d\\\",\\\"title\\\":\\\"QA-DELETE\\\",\\\"created\\\":\\\"2026-12-31T04:28:51.911Z\\\"},{\\\"id\\\":\\\"aa2b8ebe-38ad-4ffb-8034-bf783feb1ff3\\\",\\\"title\\\":\\\"QA-DELETE-ADD\\\",\\\"created\\\":\\\"2026-12-31T04:28:52.928Z\\\"}],\\\"projectStories\\\":[{\\\"projectId\\\":\\\"aa2b8ebe-38ad-4ffb-8034-bf783feb1ff3\\\",\\\"storyId\\\":\\\"25515\\\",\\\"added\\\":\\\"2026-12-31T04:28:52.928Z\\\"},{\\\"projectId\\\":\\\"86e4cc0d-0a4c-444c-baa0-9a8fd4be397d\\\",\\\"storyId\\\":\\\"26401\\\",\\\"added\\\":\\\"2026-12-31T04:28:53.211Z\\\"}],\\\"notes\\\":[{\\\"id\\\":\\\"af9ec8a9-78ee-47c4-bb01-9e3e4b4def72\\\",\\\"projectId\\\":\\\"86e4cc0d-0a4c-444c-baa0-9a8fd4be397d\\\",\\\"storyId\\\":null,\\\"text\\\":\\\"Visual QA note\\\",\\\"created\\\":\\\"2026-12-31T04:28:53.078Z\\\"}],\\\"migrationVersion\\\":1}\",\"projectStoryIdsAfterTap\":[\"26401\"],\"projectDomAfterNavigation\":{\"count\":0,\"rows\":[],\"store\":\"{\\\"version\\\":1,\\\"projects\\\":[{\\\"id\\\":\\\"86e4cc0d-0a4c-444c-baa0-9a8fd4be397d\\\",\\\"title\\\":\\\"QA-DELETE\\\",\\\"created\\\":\\\"2026-12-31T04:28:51.911Z\\\"},{\\\"id\\\":\\\"aa2b8ebe-38ad-4ffb-8034-bf783feb1ff3\\\",\\\"title\\\":\\\"QA-DELETE-ADD\\\",\\\"created\\\":\\\"2026-12-31T04:28:52.928Z\\\"}],\\\"projectStories\\\":[{\\\"projectId\\\":\\\"aa2b8ebe-38ad-4ffb-8034-bf783feb1ff3\\\",\\\"storyId\\\":\\\"25515\\\",\\\"added\\\":\\\"2026-12-31T04:28:52.928Z\\\"},{\\\"projectId\\\":\\\"86e4cc0d-0a4c-444c-baa0-9a8fd4be397d\\\",\\\"storyId\\\":\\\"26401\\\",\\\"added\\\":\\\"2026-12-31T04:28:53.211Z\\\"}],\\\"notes\\\":[{\\\"id\\\":\\\"af9ec8a9-78ee-47c4-bb01-9e3e4b4def72\\\",\\\"projectId\\\":\\\"86e4cc0d-0a4c-444c-baa0-9a8fd4be397d\\\",\\\"storyId\\\":null,\\\"text\\\":\\\"Visual QA note\\\",\\\"created\\\":\\\"2026-12-31T04:28:53.078Z\\\"}],\\\"migrationVersion\\\":1}\"}}"
+  ]
+}
