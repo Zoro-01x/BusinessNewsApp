@@ -125,6 +125,7 @@ try {
         notes: [],
         migrationVersion: 1
       }));
+      localStorage.setItem("wordds.feedprefs.v1", JSON.stringify({version:1,onboardingDismissed:true,theme:"light",feedView:"compact",activePrefId:null,prefs:[]}));
     }, { api: apiBase, oldId: oldSavedStoryId });
     const qaPage = await qaContext.newPage();
     const firstPageDiagnostics = { console: [], pageErrors: [], failedRequests: [], responses: [] };
@@ -179,9 +180,10 @@ try {
     await qaPage.locator('.back-button[data-action="back"]').click();
     await qaPage.locator('.bottom-nav [data-action="feed"]').click();
     await qaPage.locator(".story-row").first().waitFor({ state: "visible", timeout: 30000 });
-    const excerptAudit = await qaPage.locator(".story-excerpt").first().evaluate(element => ({lineClamp:getComputedStyle(element).webkitLineClamp,whiteSpace:getComputedStyle(element).whiteSpace,display:getComputedStyle(element).display,height:Math.round(element.getBoundingClientRect().height),lineHeight:getComputedStyle(element).lineHeight}));
+    // Batch 1 intentional change: default feed cards are Compact (headline + 1-line teaser).
+    const excerptAudit = await qaPage.locator(".story-teaser").first().evaluate(element => ({lineClamp:getComputedStyle(element).webkitLineClamp,whiteSpace:getComputedStyle(element).whiteSpace,display:getComputedStyle(element).display,height:Math.round(element.getBoundingClientRect().height),lineHeight:getComputedStyle(element).lineHeight}));
     results.feedExcerptAudit = excerptAudit;
-    if (excerptAudit.lineClamp !== "3" || excerptAudit.whiteSpace === "nowrap" || !["-webkit-box", "flow-root"].includes(excerptAudit.display)) failures.push("Feed summary is not configured for three-line clamping: " + JSON.stringify(excerptAudit));
+    if (excerptAudit.lineClamp !== "1" || excerptAudit.whiteSpace === "nowrap" || !["-webkit-box", "flow-root"].includes(excerptAudit.display)) failures.push("Feed compact teaser is not configured for one-line clamping: " + JSON.stringify(excerptAudit));
     const feedPath = "artifacts/wordds-visual-qa/feed-p0-390x844.png";
     await qaPage.screenshot({ path: feedPath, fullPage: true });
     results.screenshots.push(feedPath);
@@ -220,11 +222,11 @@ try {
   // Dedicated detail-only pass measures the longest real feed summary at each viewport.
   for (const viewport of viewports) {
     const dc = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height }, deviceScaleFactor: 1 });
-    await dc.addInitScript((api) => localStorage.setItem("bn.api", api), apiBase);
+    await dc.addInitScript((api) => { localStorage.setItem("bn.api", api); localStorage.setItem("wordds.feedprefs.v1", JSON.stringify({version:1,onboardingDismissed:true,theme:"light",feedView:"compact",activePrefId:null,prefs:[]})); }, apiBase);
     const dp = await dc.newPage();
     await dp.goto(baseUrl + "/app", { waitUntil: "domcontentloaded", timeout: 60000 });
     await dp.locator(".story-row").first().waitFor({ state: "visible" });
-    const target = await dp.locator(".story-row").evaluateAll(rows => rows.map(row => ({ id: row.dataset.story, chars: row.querySelector(".story-excerpt")?.innerText.length || 0 })).sort((a,b) => b.chars-a.chars)[0]);
+    const target = await dp.locator(".story-row").evaluateAll(rows => rows.map(row => ({ id: row.dataset.story, chars: row.querySelector(".story-teaser,.story-excerpt")?.innerText.length || 0 })).sort((a,b) => b.chars-a.chars)[0]);
     await dp.locator('.story-row[data-story="' + target.id + '"]').click();
     await dp.locator(".detail-summary").waitFor({ state: "visible" });
     if (!(await dp.locator("[data-action=add-to-project]").isVisible())) failures.push("+Project action is not visible at " + viewport.name);
@@ -275,7 +277,7 @@ try {
 
   {
     const auditContext = await browser.newContext({ viewport: { width: 1200, height: 800 }, deviceScaleFactor: 1 });
-    await auditContext.addInitScript(api => localStorage.setItem("bn.api", api), apiBase);
+    await auditContext.addInitScript(api => { localStorage.setItem("bn.api", api); localStorage.setItem("wordds.feedprefs.v1", JSON.stringify({version:1,onboardingDismissed:true,theme:"light",feedView:"compact",activePrefId:null,prefs:[]})); }, apiBase);
     const auditPage = await auditContext.newPage();
     await auditPage.goto(baseUrl + "/app", { waitUntil: "domcontentloaded", timeout: 60000 });
     await auditPage.locator(".story-row").first().waitFor({ state: "visible", timeout: 30000 });
@@ -301,7 +303,7 @@ try {
   for (const viewport of viewports) {
     const context = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height }, deviceScaleFactor: 1, isMobile: false, hasTouch: viewport.mobile });
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-    await context.addInitScript((api) => localStorage.setItem("bn.api", api), apiBase);
+    await context.addInitScript((api) => { localStorage.setItem("bn.api", api); localStorage.setItem("wordds.feedprefs.v1", JSON.stringify({version:1,onboardingDismissed:true,theme:"light",feedView:"compact",activePrefId:null,prefs:[]})); }, apiBase);
     const page = await context.newPage();
     // Search-corpus pagination (limit=500 pages) can hit transient Turso/edge 502/503s under concurrent ingestion; the app and the Pages function both retry those, and the search assertions below verify the end state, so a retried corpus-page transient is not counted as a console/API failure.
     const isCorpusPage = url => /\/stories\?limit=500&/.test(url || "");
@@ -336,7 +338,7 @@ try {
           selector, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth,
           overflows: el.scrollWidth > el.clientWidth
         }))).filter(item => item.overflows),
-        excerptStyle: [...document.querySelectorAll(".story-excerpt")].every(el => {
+        excerptStyle: [...document.querySelectorAll(".story-teaser,.story-excerpt")].every(el => {
           const style = getComputedStyle(el);
           return style.overflow === "hidden" && style.textOverflow === "ellipsis" &&
             el.getBoundingClientRect().right <= el.parentElement.getBoundingClientRect().right + 1;
@@ -429,7 +431,7 @@ try {
     // Add the longest loaded real story to the created project.
     await page.locator(viewport.mobile ? ".bottom-nav [data-action=feed]" : ".desktop-nav [data-action=feed]").click();
     await page.locator(".story-row").first().waitFor({ state: "visible", timeout: 30000 });
-    const detailTarget = await page.locator(".story-row").evaluateAll(rows => rows.map(row => ({id:row.dataset.story,chars:row.querySelector(".story-excerpt")?.innerText.length||0})).sort((a,b)=>b.chars-a.chars)[0]);
+    const detailTarget = await page.locator(".story-row").evaluateAll(rows => rows.map(row => ({id:row.dataset.story,chars:row.querySelector(".story-teaser,.story-excerpt")?.innerText.length||0})).sort((a,b)=>b.chars-a.chars)[0]);
     await page.locator('.story-row[data-story="' + detailTarget.id + '"]').click();
     await page.locator("[data-action=add-to-project]").click();
     const addSheetPath = "artifacts/wordds-visual-qa/add-sheet-" + viewport.name + ".png";
@@ -534,12 +536,13 @@ try {
     if (await page.locator(".search-hint,.search-count,.no-results,.story-row").count()) failures.push("Feed-to-search navigation did not show blank state at " + viewport.name);
     // Settings is opened from Feed's header action, after returning from Search.
     await page.locator(viewport.mobile ? ".bottom-nav [data-action=feed]" : ".desktop-nav [data-action=feed]").click();
-    // Settings has exactly the two requested rows and no removed system/theme entries.
+    // Batch 1 intentional change: Settings gains Theme, Feed card view, Saved preferences
+    // and Personalize Interests (5 rows total with no saved preferences seeded).
     await page.locator("[data-action=settings]").click();
     await page.locator(".settings-row").first().waitFor({ state: "visible" });
-    if (await page.locator(".settings-row").count() !== 2) failures.push("Settings does not contain exactly two rows at " + viewport.name);
+    if (await page.locator(".settings-row").count() !== 5) failures.push("Settings does not contain exactly five rows at " + viewport.name);
     const settingsText = await page.locator(".simple-page").innerText();
-    if (!settingsText.includes("Report a problem") || !settingsText.includes("About Wordds") || /Financial Status|My notes|Theme|System/i.test(settingsText)) failures.push("Settings content mismatch at " + viewport.name);
+    if (!settingsText.includes("Theme") || !settingsText.includes("Feed card view") || !settingsText.includes("Saved preferences") || !settingsText.includes("Personalize Interests") || !settingsText.includes("Report a problem") || !settingsText.includes("About Wordds") || /Financial Status|My notes|System/i.test(settingsText)) failures.push("Settings content mismatch at " + viewport.name);
     const settingsPath = "artifacts/wordds-visual-qa/settings-" + viewport.name + ".png";
     await page.screenshot({ path: settingsPath }); results.screenshots.push(settingsPath);
 
@@ -548,7 +551,7 @@ try {
     results.brokenImages.push(...broken.map((src) => ({ viewport: viewport.name, src })));
     const sw = await page.evaluate(async () => {
       const reg = await navigator.serviceWorker.getRegistration("/");
-      const cacheNames = await caches.keys(); const cache = await caches.open("wordds-shell-v29"); const cachedUrls = (await cache.keys()).map(req => { const u = new URL(req.url); return u.pathname + u.search; }); return { registered: !!reg, active: !!reg?.active, scope: reg?.scope || null, cacheNames, cachedUrls };
+      const cacheNames = await caches.keys(); const cache = await caches.open("wordds-shell-v30"); const cachedUrls = (await cache.keys()).map(req => { const u = new URL(req.url); return u.pathname + u.search; }); return { registered: !!reg, active: !!reg?.active, scope: reg?.scope || null, cacheNames, cachedUrls };
     });
     results.serviceWorkers.push({ viewport: viewport.name, ...sw });
     if (!viewport.mobile) {
@@ -566,8 +569,8 @@ try {
     }));
     results.hardReloads = results.hardReloads || [];
     results.hardReloads.push({ viewport: viewport.name, ...reloadProof });
-    if (!reloadProof.appHeader || !reloadProof.storyCount || !reloadProof.active || reloadProof.cacheNames.length !== 1 || reloadProof.cacheNames[0] !== "wordds-shell-v29") failures.push("Hard reload did not retain the v29 production UI/cache at " + viewport.name);
-    if (!sw.registered || !sw.active || sw.cacheNames.length !== 1 || sw.cacheNames[0] !== "wordds-shell-v29" || !sw.cachedUrls.includes("/assets/styles.css?v=29") || !sw.cachedUrls.includes("/assets/app.js?v=29") || sw.cachedUrls.some((x) => /redesign\.css|styles\.css\?v=(?:18|20|23|24|25|26|27|28)|app\.js\?v=(?:14|20|23|24|25|26|27|28)/.test(x))) failures.push("Service worker cache version/legacy asset proof failed at " + viewport.name);
+    if (!reloadProof.appHeader || !reloadProof.storyCount || !reloadProof.active || reloadProof.cacheNames.length !== 1 || reloadProof.cacheNames[0] !== "wordds-shell-v30") failures.push("Hard reload did not retain the v30 production UI/cache at " + viewport.name);
+    if (!sw.registered || !sw.active || sw.cacheNames.length !== 1 || sw.cacheNames[0] !== "wordds-shell-v30" || !sw.cachedUrls.includes("/assets/styles.css?v=30") || !sw.cachedUrls.includes("/assets/app.js?v=30") || sw.cachedUrls.some((x) => /redesign\.css|styles\.css\?v=(?:18|20|23|24|25|26|27|28|29)|app\.js\?v=(?:14|20|23|24|25|26|27|28|29)/.test(x))) failures.push("Service worker cache version/legacy asset proof failed at " + viewport.name);
     if (results.consoleErrors.some((x) => x.viewport === viewport.name)) failures.push("Browser console errors at " + viewport.name);
     if (results.failedRequests.some((x) => x.viewport === viewport.name)) failures.push("Network request failure at " + viewport.name);
     if (results.failedApiResponses.some((x) => x.viewport === viewport.name)) failures.push("API request failure at " + viewport.name);

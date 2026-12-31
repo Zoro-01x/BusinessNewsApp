@@ -1,10 +1,10 @@
 // Re-trigger production build after correcting Pages path filter.
 // Wordds Pages production cutover trigger (no runtime behavior change).
 /* Wordds service worker — versioned shell with network-first story data. */
-const SHELL="wordds-shell-v29";
+const SHELL="wordds-shell-v30";
 // Only assets the app actually imports are precached. The entity/graph/date
 // modules are unit-test-only and stay out of the shell (~36 KB saved).
-const SHELL_ASSETS=["/app", "/assets/styles.css?v=29", "/assets/app.js?v=29", "/assets/lib/projects-store.mjs", "/assets/lib/search.mjs", "/assets/lib/summary-clean.mjs", "/assets/lib/measurement.js", "/assets/lib/image-url.mjs", "/assets/lib/story-route.mjs", "/assets/manifest.webmanifest", "/assets/icon.svg"];
+const SHELL_ASSETS=["/app", "/assets/styles.css?v=30", "/assets/app.js?v=30", "/assets/lib/projects-store.mjs", "/assets/lib/feed-prefs.mjs", "/assets/lib/search.mjs", "/assets/lib/summary-clean.mjs", "/assets/lib/measurement.js", "/assets/lib/image-url.mjs", "/assets/lib/story-route.mjs", "/assets/manifest.webmanifest", "/assets/icon.svg"];
 self.addEventListener("install", event => event.waitUntil(
   // Per-asset adds: one 404 must not kill the whole SW install.
   caches.open(SHELL)

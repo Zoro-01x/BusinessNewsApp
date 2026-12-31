@@ -1589,10 +1589,11 @@ ok("final Wordds shell exposes only Feed, Projects and Search navigation", () =>
   assert.doesNotMatch(html, /Home|Markets|Briefing|Profile|Saved|Menu/);
 });
 
-ok("styles.css is the sole light-only visual source and uses the approved palette", () => {
+ok("styles.css is the sole visual source, light palette tokens intact with scoped dark theme (Batch 1)", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
-  assert.match(html, /styles\.css\?v=29/);
+  assert.match(html, /styles\.css\?v=30/);
+  assert.match(css, /:root\[data-theme="dark"\]\{[^}]*--white:#15171c/);
   assert.doesNotMatch(html, /redesign\.css/);
   for (const token of ["--white:#FFFFFF","--black:#000000","--ink:#374151","--muted:#6B7280","--surface:#F3F4F6","--border:#E5E7EB","--dot:#1E40AF"]) assert.ok(css.includes(token), token);
   assert.match(css, /font-family:Nunito/);
@@ -1653,11 +1654,11 @@ ok("search is debounced server-side q with no full-corpus client download", () =
 ok("service worker cache version matches the final app and stylesheet assets", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(sw, /wordds-shell-v29/);
-  assert.match(sw, /styles\.css\?v=29/);
-  assert.match(sw, /app\.js\?v=29/);
+  assert.match(sw, /wordds-shell-v30/);
+  assert.match(sw, /styles\.css\?v=30/);
+  assert.match(sw, /app\.js\?v=30/);
   assert.doesNotMatch(sw, /redesign\.css/);
-  assert.match(html, /app\.js\?v=29/);
+  assert.match(html, /app\.js\?v=30/);
   assert.match(html, /serviceWorker\.register\("\/sw\.js"\)/);
   assert.match(sw, /SHELL_ASSETS=\["\/app"/);
 });
@@ -1802,11 +1803,101 @@ ok("styles.css no longer clips long detail headlines and the note composer stays
 
 ok("service worker precaches only imported modules, resiliently", () => {
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(sw, /wordds-shell-v29/);
+  assert.match(sw, /wordds-shell-v30/);
   assert.match(sw, /allSettled/);
-  for (const asset of ["summary-clean.mjs", "measurement.js", "image-url.mjs"]) assert.ok(sw.includes(asset), asset);
+  for (const asset of ["summary-clean.mjs", "measurement.js", "image-url.mjs", "feed-prefs.mjs"]) assert.ok(sw.includes(asset), asset);
   for (const dead of ["entity.mjs", "graph.mjs", "date.mjs"]) assert.doesNotMatch(sw, new RegExp(dead));
   assert.match(sw, /req\.mode === "navigate"[\s\S]*caches\.match\("\/app"\)/);
+});
+
+
+import { PREFS_KEY, MAX_SAVED_PREFS, emptyPrefs, normalizePrefs, readPrefs, writePrefs, resolveTheme, comboActive, suggestLabel, savePreference, deletePreference, findPreference, applyPreference, deriveTeaser, countNewStories, ROLE_OPTIONS, WORLD_PRESETS } from "../lib/feed-prefs.mjs";
+ok("feed prefs defaults: compact view, system theme, no prefs, onboarding not dismissed", () => {
+  const p = emptyPrefs();
+  assert.equal(p.feedView, "compact"); assert.equal(p.theme, null); assert.equal(p.onboardingDismissed, false);
+  assert.deepEqual(p.prefs, []); assert.equal(p.activePrefId, null);
+});
+ok("saved preferences enforce strict max of 3 with reason max", () => {
+  let prefs = emptyPrefs();
+  for (let i = 0; i < MAX_SAVED_PREFS; i++) { const r = savePreference(prefs, { label: "P" + i, categories: ["technology"], topic: "" }); assert.equal(r.ok, true); prefs = r.prefs; }
+  const fourth = savePreference(prefs, { label: "P4", categories: ["sports"], topic: "" });
+  assert.equal(fourth.ok, false); assert.equal(fourth.reason, "max"); assert.equal(fourth.prefs.prefs.length, 3);
+});
+ok("savePreference rejects empty combo and normalizes mode/subcategories", () => {
+  assert.equal(savePreference(emptyPrefs(), { label: "X", categories: [], topic: "  " }).ok, false);
+  const r = savePreference(emptyPrefs(), { label: "EV", categories: ["technology"], topic: "EV batteries", mode: "bogus" });
+  assert.equal(r.ok, true); assert.equal(r.pref.mode, "any"); assert.deepEqual(r.pref.subcategories, []); assert.equal(r.pref.topic, "EV batteries");
+});
+ok("deletePreference removes entry and clears activePrefId", () => {
+  const r = savePreference(emptyPrefs(), { label: "A", categories: ["sports"], topic: "" });
+  const after = deletePreference({ ...r.prefs, activePrefId: r.pref.id }, r.pref.id);
+  assert.equal(after.prefs.length, 0); assert.equal(after.activePrefId, null);
+});
+ok("normalizePrefs clamps to 3, validates theme/feedView, drops invalid entries", () => {
+  const n = normalizePrefs({ theme: "neon", feedView: "wide", prefs: [0, 1, 2, 3].map(i => ({ id: "p" + i, label: "L" + i, categories: ["technology"], topic: "" })) });
+  assert.equal(n.theme, null); assert.equal(n.feedView, "compact"); assert.equal(n.prefs.length, 3);
+  assert.equal(normalizePrefs({ prefs: [{ id: "x", label: "bad", categories: [], topic: "" }] }).prefs.length, 0);
+});
+ok("suggestLabel prefers topic, else first category name plus count", () => {
+  assert.equal(suggestLabel(["technology"], "EV batteries"), "EV batteries");
+  assert.equal(suggestLabel(["technology", "sports"], "", s => "Name:" + s), "Name:technology +1");
+  assert.equal(suggestLabel([], ""), "My feed");
+});
+ok("applyPreference returns one-click combo (categories + topic + active id)", () => {
+  const a = applyPreference({ id: "p1", categories: ["markets-finance"], topic: "RBI", subcategories: [] });
+  assert.deepEqual(a.categories, ["markets-finance"]); assert.equal(a.topic, "RBI"); assert.equal(a.activePrefId, "p1");
+  assert.equal(comboActive(["technology"], ""), true); assert.equal(comboActive([], "tariffs"), true); assert.equal(comboActive([], ""), false);
+});
+ok("resolveTheme honors stored choice else system preference", () => {
+  assert.equal(resolveTheme({ theme: "dark" }, false), "dark");
+  assert.equal(resolveTheme({ theme: "light" }, true), "light");
+  assert.equal(resolveTheme({ theme: null }, true), "dark");
+  assert.equal(resolveTheme({ theme: null }, false), "light");
+});
+ok("deriveTeaser returns first sentence/clause, never mid-word, empty stays empty", () => {
+  assert.equal(deriveTeaser(""), "");
+  assert.equal(deriveTeaser("   "), "");
+  assert.equal(deriveTeaser("Shares rose today. More detail follows here."), "Shares rose today.");
+  const long = "The central bank kept rates unchanged while signalling a longer pause, citing sticky food inflation and weak rural demand across districts.";
+  const t = deriveTeaser(long, 60);
+  assert.ok(t.length <= 61, t);
+  assert.ok(!t.endsWith("…") || !/\s/.test(t.slice(-2, -1)), t);
+  assert.equal(deriveTeaser("No period at end of this headline summary"), "No period at end of this headline summary");
+});
+ok("countNewStories counts only unseen ids (quiet auto-refresh)", () => {
+  assert.equal(countNewStories([1, 2, 3], [{ id: 3 }, { id: 4 }, { id: "5" }, { id: 2 }]), 2);
+  assert.equal(countNewStories([], []), 0);
+});
+ok("feed prefs round-trip through storage and survive corrupt data", () => {
+  const data = new Map();
+  const storage = { getItem: k => data.has(k) ? data.get(k) : null, setItem: (k, v) => data.set(k, v) };
+  const saved = savePreference(emptyPrefs(), { label: "Markets", categories: ["markets-finance"], topic: "RBI" });
+  writePrefs({ ...saved.prefs, theme: "dark", feedView: "full", activePrefId: saved.pref.id, onboardingDismissed: true }, storage);
+  const back = readPrefs(storage);
+  assert.equal(back.theme, "dark"); assert.equal(back.feedView, "full"); assert.equal(back.activePrefId, saved.pref.id); assert.equal(back.onboardingDismissed, true);
+  assert.equal(findPreference(back, saved.pref.id).topic, "RBI");
+  data.set(PREFS_KEY, "{not json");
+  assert.deepEqual(readPrefs(storage), emptyPrefs());
+});
+ok("onboarding world presets map to locked taxonomy categories with typed topics", () => {
+  assert.equal(ROLE_OPTIONS.length, 4);
+  assert.equal(WORLD_PRESETS.length, 4);
+  for (const w of WORLD_PRESETS) { assert.ok(w.topic.length > 0, w.id); assert.ok(w.categories.length > 0, w.id); }
+});
+ok("batch 1 app wiring: focus bar, combined q, quiet poll, theme flood, onboarding", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  assert.match(app, /feed-prefs\.mjs/);
+  assert.match(app, /focusTopicInput/);
+  assert.match(app, /"load-new"/);
+  assert.match(app, /setInterval\(pollForNew,180000\)/);
+  assert.match(app, /visibilityState/);
+  assert.match(app, /theme-flood/);
+  assert.match(app, /ob-world/);
+  assert.match(app, /"q="\+encodeURIComponent\(q\)/);
+  assert.match(app, /story-teaser/);
+  assert.match(html, /data-action="theme-toggle"/);
+  assert.match(html, /wordds\.feedprefs\.v1/);
 });
 
 if (failed > 0) {

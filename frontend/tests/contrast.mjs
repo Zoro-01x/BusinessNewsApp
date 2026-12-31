@@ -30,3 +30,21 @@ const overlay = { surface: "#2c2c2e", text: "#f5f5f7" };
 const overlayRatio = contrast(overlay.text, overlay.surface);
 console.log("overlay text on drawer/sheet: " + overlayRatio.toFixed(2) + ":1 (normal text AA needs 4.5:1)");
 if (overlayRatio < 4.5) process.exitCode = 1;
+
+// Batch 1: verify the shipped dark-theme tokens in styles.css meet AA contrast.
+import { readFileSync } from "node:fs";
+const cssText = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+const darkBlock = cssText.match(/:root\[data-theme="dark"\]\{([^}]*)\}/)?.[1] || "";
+const darkToken = name => darkBlock.match(new RegExp(name + ":([^;}]+)"))?.[1].trim();
+const darkBg = darkToken("--white"), darkInk = darkToken("--ink"), darkMuted = darkToken("--muted"), darkDot = darkToken("--dot");
+if (!darkBg || !darkInk || !darkMuted || !darkDot) {
+  console.log("dark theme token block missing or incomplete in styles.css");
+  process.exitCode = 1;
+} else {
+  for (const [label, fg] of [["ink on bg", darkInk], ["muted on bg", darkMuted], ["dot on bg", darkDot]]) {
+    const ratio = contrast(fg, darkBg);
+    console.log("dark theme " + label + ": " + ratio.toFixed(2) + ":1 (normal text AA needs 4.5:1)");
+    if (ratio < 4.5) process.exitCode = 1;
+  }
+}
+
