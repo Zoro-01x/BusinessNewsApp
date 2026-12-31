@@ -10,6 +10,7 @@ from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Red
 
 from config import FRONTEND_DIR, get_section
 from database import db_connection
+from story_ssr import parse_story_path, render_sitemap, render_story_shell
 from summarization import get_configured_summarizer
 
 router = APIRouter()
@@ -66,20 +67,59 @@ async def robots_txt(request: Request):
     )
 
 
+@router.get("/story/{story_id}", include_in_schema=False)
+async def story_page(story_id: str):
+    """Canonical story page (Phase 4): SSR meta + story text in the initial
+    HTML for crawlers/unfurlers; the SPA shell hydrates over it. Accepts
+    /story/{id} and /story/{id}-{slug}; anything else is a 404 shell."""
+    numeric_id = parse_story_path(f"/story/{story_id}")
+    story = None
+    if numeric_id is not None:
+        with db_connection() as conn:
+            row = conn.execute(
+                "SELECT id, headline, summary_60, image_url, source_name, published_at, created_at "
+                "FROM stories WHERE id = ? AND moderation_status = 'approved'",
+                (int(numeric_id),),
+            ).fetchone()
+        if row is not None:
+            story = dict(row)
+    frontend_path = FRONTEND_DIR / "index.html"
+    try:
+        template = frontend_path.read_text(encoding="utf-8")
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Frontend not found") from exc
+    html = render_story_shell(template, story)
+    cache_control = (
+        "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400"
+        if story
+        else "public, max-age=60, s-maxage=60"
+    )
+    return HTMLResponse(
+        content=html,
+        status_code=200 if story else 404,
+        headers={"Cache-Control": cache_control},
+    )
+
+
 @router.get("/sitemap.xml", include_in_schema=False)
 async def sitemap_xml(request: Request):
-    """Minimal single-page sitemap for the Wordds shell."""
+    """Dynamic sitemap: /app plus every approved story's canonical URL."""
     base = str(request.base_url).rstrip("/")
-    body = (
-        '<?xml version="1.0" encoding="UTF-8"?>\n'
-        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
-        f"  <url><loc>{base}/app</loc></url>\n"
-        "</urlset>\n"
-    )
+    try:
+        with db_connection() as conn:
+            rows = conn.execute(
+                "SELECT id, COALESCE(NULLIF(published_at,''), created_at) AS d FROM stories "
+                "WHERE moderation_status = 'approved' AND summary_60 IS NOT NULL "
+                "AND (LENGTH(trim(summary_60)) - LENGTH(replace(trim(summary_60), ' ', '')) + 1) >= 25 "
+                "ORDER BY COALESCE(NULLIF(published_at,''), created_at) DESC, id DESC LIMIT 50000"
+            ).fetchall()
+        body = render_sitemap(base, [dict(r) for r in rows])
+    except Exception:
+        body = render_sitemap(base, [])
     return Response(
         content=body,
         media_type="application/xml",
-        headers={"Cache-Control": "public, max-age=86400"},
+        headers={"Cache-Control": "public, max-age=3600"},
     )
 
 

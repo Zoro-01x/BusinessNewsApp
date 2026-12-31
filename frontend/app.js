@@ -3,6 +3,7 @@ import {searchStories} from "./lib/search.mjs";
 import {cleanSummaryText} from "./lib/summary-clean.mjs";
 import {startFeedMeasurement,flushFeedImpressions,trackStoryOpen} from "./lib/measurement.js";
 import {sizedImage,imageSrcSet} from "./lib/image-url.mjs";
+import {parseStoryPath,parseHashRoute,storyUrl} from "./lib/story-route.mjs";
 
 const API=localStorage.getItem("bn.api")||(location.protocol==="http:"||location.protocol==="https:"?location.origin:"https://business-news-app.vercel.app");
 const app=document.getElementById("app"),sheetRoot=document.getElementById("sheetRoot"),toastEl=document.getElementById("toast");
@@ -14,13 +15,45 @@ const dateValue=v=>{const raw=String(v||"").trim();if(!raw)return null;const nor
 const meta=s=>[s.source_name,s.category_name,fmt(s.published_at||s.created_at)].filter(Boolean).join(" · ");
 const title=s=>s.headline||"Untitled";
 const summary=s=>cleanSummaryText(s.summary_60||"",s.author)||"Summary unavailable.";
+const DEFAULT_TITLE="wordds. — Business news in 60 wordds";
+const DEFAULT_DESCRIPTION="Business news in 60 wordds. Updated automatically for busy people.";
+function upsertMetaTag(kind,key,content){let el=document.head.querySelector("meta["+kind+"=\""+key+"\"]");if(!el){el=document.createElement("meta");el.setAttribute(kind,key);document.head.appendChild(el)}if(content==null)el.removeAttribute("content");else el.setAttribute("content",content)}
+function upsertCanonical(href){let el=document.head.querySelector("link[rel=\"canonical\"]");if(!el){el=document.createElement("link");el.setAttribute("rel","canonical");document.head.appendChild(el)}el.setAttribute("href",href)}
+function applyPageMeta(story){
+ if(story&&story.id){
+  const head=title(story),desc=summary(story),url=location.origin+storyUrl(story.id);
+  document.title=head+" — wordds.";
+  upsertMetaTag("name","description",desc);
+  upsertMetaTag("property","og:title",head+" — wordds.");
+  upsertMetaTag("property","og:description",desc);
+  upsertMetaTag("property","og:url",url);
+  upsertMetaTag("name","twitter:title",head+" — wordds.");
+  upsertMetaTag("name","twitter:description",desc);
+  const img=story.image_url?String(story.image_url).replace(/^http:\/\//i,"https://"):"";
+  upsertMetaTag("property","og:image",img||null);
+  upsertMetaTag("name","twitter:image",img||null);
+  upsertMetaTag("name","twitter:card",img?"summary_large_image":"summary");
+  upsertCanonical(url);
+ }else{
+  document.title=DEFAULT_TITLE;
+  upsertMetaTag("name","description",DEFAULT_DESCRIPTION);
+  upsertMetaTag("property","og:title",DEFAULT_TITLE);
+  upsertMetaTag("property","og:description",DEFAULT_DESCRIPTION);
+  upsertMetaTag("property","og:url",location.origin+"/app");
+  upsertMetaTag("name","twitter:title",DEFAULT_TITLE);
+  upsertMetaTag("name","twitter:description",DEFAULT_DESCRIPTION);
+  upsertMetaTag("property","og:image",null);
+  upsertMetaTag("name","twitter:image",null);
+  upsertMetaTag("name","twitter:card","summary");
+  upsertCanonical(location.origin+"/app");
+ }
+}
 const toast=m=>{toastEl.textContent=m;toastEl.hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>toastEl.hidden=true,2400)};
 const normSource=v=>String(v||"").trim().toLowerCase().replace(/\s+/g," ");
 function dedupeSources(list){const seen=new Set(),out=[];for(const s of list||[]){const name=typeof s==="string"?s:(s?.name||"");const key=normSource(name);if(!name||seen.has(key))continue;seen.add(key);out.push(typeof s==="string"?{name}:s)}return out}
 let hashRoutePushed=false;
 const routeStack=[];
 let sheetTrigger=null;
-function parseHashRoute(){const m=String(location.hash||"").match(/^#\/(story|project)\/([^/]+)\/?$/);return m?{kind:m[1],id:decodeURIComponent(m[2])}:null}
 function scrollActiveCategoryTab(){const tab=document.querySelector(".category-tabs [aria-current=\"true\"]");if(!tab)return;const strip=tab.closest(".category-tabs");if(!strip)return;const stripRect=strip.getBoundingClientRect(),tabRect=tab.getBoundingClientRect();if(!stripRect.width)return;if(tabRect.left<stripRect.left)strip.scrollLeft-=stripRect.left-tabRect.left;else if(tabRect.right>stripRect.right)strip.scrollLeft+=tabRect.right-stripRect.right}
 function focusSavedRow(saved){if(!saved)return;const attr=saved.kind==="project"?"data-project":"data-story";const el=document.querySelector("["+attr+"=\""+String(saved.id).replace(/"/g,"")+"\"]");if(el)el.focus({preventScroll:true})}
 
@@ -39,7 +72,7 @@ async function boot(){
   const [stories,cats,srcs]=await Promise.all([api("/stories?limit=100&offset=0"),api("/categories"),api("/sources")]);
   state.snapshotMaxId=stories?._snapshotMaxId??null;state.stories=Array.isArray(stories)?stories:(stories.stories||[]);
   state.categories=(cats||[]).filter(c=>c.slug!=="uncategorized"&&c.name!=="Uncategorized");const categoryOrder=["Business & Economy","Markets & Finance","Technology","India / National","World / International","Politics & Governance","Science","Health","Education & Career","Sports","Entertainment","Lifestyle","Environment & Weather","Crime & Law"];const rankOf=n=>{const i=categoryOrder.indexOf(n);return i<0?999:i};state.categories.sort((a,b)=>rankOf(a.name)-rankOf(b.name)||a.name.localeCompare(b.name));
-  state.sources=dedupeSources(srcs||[]);const bootRoute=parseHashRoute();if(bootRoute?.kind==="story"){state.view="detail";state.storyId=bootRoute.id;state.returnView="feed"}else if(bootRoute?.kind==="project"){state.view="project";state.projectId=bootRoute.id}
+  state.sources=dedupeSources(srcs||[]);const pathStoryId=parseStoryPath(location.pathname);const hashRoute=parseHashRoute(location.hash);if(!pathStoryId&&hashRoute?.kind==="story")history.replaceState({route:"story",id:hashRoute.id},"",storyUrl(hashRoute.id));const bootRoute=pathStoryId?{kind:"story",id:pathStoryId}:hashRoute;if(bootRoute?.kind==="story"){state.view="detail";state.storyId=bootRoute.id;state.returnView="feed"}else if(bootRoute?.kind==="project"){state.view="project";state.projectId=bootRoute.id}
   render();
  }catch(e){app.innerHTML='<div class="state"><h2>Could not load stories</h2><p>'+esc(e.message)+'</p><button class="outline-button" data-action="retry">Try again</button></div>'}
 }
@@ -58,7 +91,7 @@ function relatedSection(relatedStories,fallbackStories,story){
 }
 function paintDetail(s,relatedStories,fallbackStories){
  app.innerHTML=backHeader()+'<section class="detail-top"><div><div class="category-label">'+esc(s.category_name||"Business news")+'</div><h1 class="detail-title">'+esc(title(s))+'</h1></div>'+(s.image_url?'<img class="detail-image" src="'+esc(sizedImage(s.image_url,640))+'" alt="'+esc(title(s))+'" decoding="async" onerror="this.hidden=true">':'')+'<p class="detail-summary">'+esc(summary(s))+'</p></section><p class="detail-meta">'+esc(meta(s))+'</p><a class="text-link" href="'+esc(s.source_url||"#")+'" target="_blank" rel="noopener noreferrer">Read full article ↗</a><div class="detail-actions"><button class="outline-button" data-action="add-to-project" data-story="'+esc(s.id)+'">+ Project</button></div>'+relatedSection(relatedStories,fallbackStories,s);
- $("#feedHeaderActions").hidden=true;
+ $("#feedHeaderActions").hidden=true;applyPageMeta(s);
 }
 async function renderDetail(id){
  const seq=++state.detailSeq,myId=String(id);state.storyId=myId;state.returnView=state.returnView||"feed";
@@ -82,9 +115,9 @@ async function renderProject(id){const p=state.store.projects.find(x=>x.id===id)
 
 function renderSearch(){const q=state.query;const trimmed=q.trim();let body="";if(state.searchState==="loading")body='<p class="search-hint">Searching stories…</p>';else if(trimmed.length>0&&trimmed.length<3)body='<p class="search-hint">Keep typing. Search starts at 3 characters.</p>';else if(trimmed&&state.searchState==="error")body='<p class="search-hint">Search could not load results. Try again.</p>';else if(trimmed&&state.searchState==="done"){const rows=state.searchResults;body=rows.length?'<p class="search-count">'+rows.length+' '+(rows.length===1?'story':'stories')+'</p>'+rows.map((s,i)=>storyRow(s,{index:i})).join(""):'<div class="no-results">No stories match "'+esc(trimmed)+'".<br><a href="#" data-action="clear-search">Clear search</a></div>'}app.innerHTML='<section class="simple-page"><input class="search-input" id="searchInput" type="search" placeholder="Search stories" value="'+esc(q)+'" autocomplete="off">'+body+'</section>';$("#feedHeaderActions").hidden=true}
 function renderSettings(){app.innerHTML='<section class="simple-page">'+backHeader()+'<h1 class="page-title">Settings</h1><button type="button" class="settings-row" data-action="report">Report a problem <span>›</span></button><button type="button" class="settings-row" data-action="about">About Wordds <span>›</span></button></section>'}
-async function render(){document.querySelectorAll(".bottom-nav button").forEach(b=>b.classList.toggle("active",b.dataset.action===state.view));document.querySelectorAll(".desktop-nav button").forEach(b=>{if(b.dataset.action===state.view)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});$(".bottom-nav").hidden=state.view==="detail"||state.view==="project";$(".site-header").hidden=state.view==="detail"||state.view==="project";let pending=null;if(state.view==="feed")renderFeed();else if(state.view==="projects")renderProjects();else if(state.view==="project")pending=renderProject(state.projectId);else if(state.view==="detail")pending=renderDetail(state.storyId);else if(state.view==="search")renderSearch();else if(state.view==="settings")renderSettings();const actions=$("#feedHeaderActions");actions.hidden=state.view==="detail"||state.view==="project";const filter=actions.querySelector('[data-action="filter"]');filter.hidden=state.view!=="feed";return pending}
+async function render(){document.querySelectorAll(".bottom-nav button").forEach(b=>b.classList.toggle("active",b.dataset.action===state.view));document.querySelectorAll(".desktop-nav button").forEach(b=>{if(b.dataset.action===state.view)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});$(".bottom-nav").hidden=state.view==="detail"||state.view==="project";$(".site-header").hidden=state.view==="detail"||state.view==="project";let pending=null;if(state.view==="feed")renderFeed();else if(state.view==="projects")renderProjects();else if(state.view==="project")pending=renderProject(state.projectId);else if(state.view==="detail")pending=renderDetail(state.storyId);else if(state.view==="search")renderSearch();else if(state.view==="settings")renderSettings();const actions=$("#feedHeaderActions");actions.hidden=state.view==="detail"||state.view==="project";const filter=actions.querySelector('[data-action="filter"]');filter.hidden=state.view!=="feed";if(state.view!=="detail")applyPageMeta(null);return pending}
 
-function navigate(view){flushFeedImpressions();const keepProject=state.projectId;state.view=view;state.storyId=null;if(view==="project"){state.projectId=keepProject;return renderProject(keepProject)}else if(view!=="detail")state.projectId=null;if(view!=="detail"&&location.hash.startsWith("#/")){history.replaceState({route:view},"",location.pathname+location.search);hashRoutePushed=false;routeStack.length=0}render();window.scrollTo(0,0)}
+function navigate(view){flushFeedImpressions();const keepProject=state.projectId;state.view=view;state.storyId=null;if(view==="project"){state.projectId=keepProject;return renderProject(keepProject)}else if(view!=="detail")state.projectId=null;if(view!=="detail"&&(parseStoryPath(location.pathname)!==null||location.hash.startsWith("#/"))){history.replaceState({route:view},"","/app"+location.search);hashRoutePushed=false;routeStack.length=0}render();window.scrollTo(0,0)}
 
 function sheetFocusables(root){return [...root.querySelectorAll('button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),a[href],[tabindex]:not([tabindex="-1"])')].filter(el=>el.offsetParent!==null||el===document.activeElement)}
 function setBackgroundInert(inert){[document.querySelector(".site-header"),document.getElementById("app"),document.querySelector(".bottom-nav")].forEach(el=>{if(el)el.inert=inert})}
@@ -101,7 +134,7 @@ document.addEventListener("click",async e=>{
  const story=e.target.closest("[data-story]")?.dataset.story;
  const category=e.target.closest("[data-category]");
  if(category){state.activeCategory=category.dataset.category||null;state.categoryTicks.clear();await loadFeed();return}
- if(story&&!["add-to-project","add-existing","add-news-story"].includes(action)){flushFeedImpressions();trackStoryOpen(story);const returnView=state.view,scrollY=window.scrollY;state.returnView=returnView;state.view="detail";state.storyId=String(story);history.pushState({route:"story",id:String(story)},"","#/story/"+encodeURIComponent(story));hashRoutePushed=true;routeStack.push({kind:"story",id:String(story),returnView,scrollY,projectId:state.projectId});render();window.scrollTo(0,0);return}
+ if(story&&!["add-to-project","add-existing","add-news-story"].includes(action)){flushFeedImpressions();trackStoryOpen(story);const returnView=state.view,scrollY=window.scrollY;state.returnView=returnView;state.view="detail";state.storyId=String(story);history.pushState({route:"story",id:String(story)},"",storyUrl(story));hashRoutePushed=true;routeStack.push({kind:"story",id:String(story),returnView,scrollY,projectId:state.projectId});render();window.scrollTo(0,0);return}
  const projectRow=e.target.closest(".project-row[data-project]");if(projectRow&&!action){const pid=projectRow.dataset.project,scrollY=window.scrollY;state.projectId=pid;state.view="project";history.pushState({route:"project",id:pid},"","#/project/"+encodeURIComponent(pid));hashRoutePushed=true;routeStack.push({kind:"project",id:pid,returnView:"projects",scrollY});render();window.scrollTo(0,0);return}
  if(!action)return;
  if(action==="feed"||action==="projects"||action==="search"||action==="settings"){navigate(action);return}
@@ -146,7 +179,7 @@ document.addEventListener("keydown",e=>{
  if((e.key==="Enter"||e.key===" ")&&e.target.matches("[data-story]")){e.preventDefault();e.target.click()}
 });
 window.addEventListener("popstate",async()=>{
- const route=parseHashRoute();
+ const route=parseStoryPath(location.pathname)?{kind:"story",id:parseStoryPath(location.pathname)}:parseHashRoute(location.hash);
  if(route){
   const prevView=state.view,prevScroll=window.scrollY;
   const top=routeStack[routeStack.length-1];

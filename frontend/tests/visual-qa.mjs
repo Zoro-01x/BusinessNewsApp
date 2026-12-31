@@ -548,7 +548,7 @@ try {
     results.brokenImages.push(...broken.map((src) => ({ viewport: viewport.name, src })));
     const sw = await page.evaluate(async () => {
       const reg = await navigator.serviceWorker.getRegistration("/");
-      const cacheNames = await caches.keys(); const cache = await caches.open("wordds-shell-v28"); const cachedUrls = (await cache.keys()).map(req => { const u = new URL(req.url); return u.pathname + u.search; }); return { registered: !!reg, active: !!reg?.active, scope: reg?.scope || null, cacheNames, cachedUrls };
+      const cacheNames = await caches.keys(); const cache = await caches.open("wordds-shell-v29"); const cachedUrls = (await cache.keys()).map(req => { const u = new URL(req.url); return u.pathname + u.search; }); return { registered: !!reg, active: !!reg?.active, scope: reg?.scope || null, cacheNames, cachedUrls };
     });
     results.serviceWorkers.push({ viewport: viewport.name, ...sw });
     if (!viewport.mobile) {
@@ -566,8 +566,8 @@ try {
     }));
     results.hardReloads = results.hardReloads || [];
     results.hardReloads.push({ viewport: viewport.name, ...reloadProof });
-    if (!reloadProof.appHeader || !reloadProof.storyCount || !reloadProof.active || reloadProof.cacheNames.length !== 1 || reloadProof.cacheNames[0] !== "wordds-shell-v28") failures.push("Hard reload did not retain the v28 production UI/cache at " + viewport.name);
-    if (!sw.registered || !sw.active || sw.cacheNames.length !== 1 || sw.cacheNames[0] !== "wordds-shell-v28" || !sw.cachedUrls.includes("/assets/styles.css?v=28") || !sw.cachedUrls.includes("/assets/app.js?v=28") || sw.cachedUrls.some((x) => /redesign\.css|styles\.css\?v=(?:18|20|23|24|25|26|27)|app\.js\?v=(?:14|20|23|24|25|26|27)/.test(x))) failures.push("Service worker cache version/legacy asset proof failed at " + viewport.name);
+    if (!reloadProof.appHeader || !reloadProof.storyCount || !reloadProof.active || reloadProof.cacheNames.length !== 1 || reloadProof.cacheNames[0] !== "wordds-shell-v29") failures.push("Hard reload did not retain the v29 production UI/cache at " + viewport.name);
+    if (!sw.registered || !sw.active || sw.cacheNames.length !== 1 || sw.cacheNames[0] !== "wordds-shell-v29" || !sw.cachedUrls.includes("/assets/styles.css?v=29") || !sw.cachedUrls.includes("/assets/app.js?v=29") || sw.cachedUrls.some((x) => /redesign\.css|styles\.css\?v=(?:18|20|23|24|25|26|27|28)|app\.js\?v=(?:14|20|23|24|25|26|27|28)/.test(x))) failures.push("Service worker cache version/legacy asset proof failed at " + viewport.name);
     if (results.consoleErrors.some((x) => x.viewport === viewport.name)) failures.push("Browser console errors at " + viewport.name);
     if (results.failedRequests.some((x) => x.viewport === viewport.name)) failures.push("Network request failure at " + viewport.name);
     if (results.failedApiResponses.some((x) => x.viewport === viewport.name)) failures.push("API request failure at " + viewport.name);

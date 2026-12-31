@@ -1,6 +1,7 @@
 import "./final-design.test.mjs";
 import assert from "node:assert/strict";
 import { cleanSummaryText } from "../lib/summary-clean.mjs";
+import { parseStoryPath, parseHashRoute, storyUrl } from "../lib/story-route.mjs";
 import {
   fmtDateLocal,
   fmtIST,
@@ -1591,7 +1592,7 @@ ok("final Wordds shell exposes only Feed, Projects and Search navigation", () =>
 ok("styles.css is the sole light-only visual source and uses the approved palette", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
-  assert.match(html, /styles\.css\?v=28/);
+  assert.match(html, /styles\.css\?v=29/);
   assert.doesNotMatch(html, /redesign\.css/);
   for (const token of ["--white:#FFFFFF","--black:#000000","--ink:#374151","--muted:#6B7280","--surface:#F3F4F6","--border:#E5E7EB","--dot:#1E40AF"]) assert.ok(css.includes(token), token);
   assert.match(css, /font-family:Nunito/);
@@ -1652,11 +1653,11 @@ ok("search is debounced server-side q with no full-corpus client download", () =
 ok("service worker cache version matches the final app and stylesheet assets", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(sw, /wordds-shell-v28/);
-  assert.match(sw, /styles\.css\?v=28/);
-  assert.match(sw, /app\.js\?v=28/);
+  assert.match(sw, /wordds-shell-v29/);
+  assert.match(sw, /styles\.css\?v=29/);
+  assert.match(sw, /app\.js\?v=29/);
   assert.doesNotMatch(sw, /redesign\.css/);
-  assert.match(html, /app\.js\?v=28/);
+  assert.match(html, /app\.js\?v=29/);
   assert.match(html, /serviceWorker\.register\("\/sw\.js"\)/);
   assert.match(sw, /SHELL_ASSETS=\["\/app"/);
 });
@@ -1801,7 +1802,7 @@ ok("styles.css no longer clips long detail headlines and the note composer stays
 
 ok("service worker precaches only imported modules, resiliently", () => {
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(sw, /wordds-shell-v28/);
+  assert.match(sw, /wordds-shell-v29/);
   assert.match(sw, /allSettled/);
   for (const asset of ["summary-clean.mjs", "measurement.js", "image-url.mjs"]) assert.ok(sw.includes(asset), asset);
   for (const dead of ["entity.mjs", "graph.mjs", "date.mjs"]) assert.doesNotMatch(sw, new RegExp(dead));
@@ -1828,4 +1829,20 @@ ok("removes the audited author prefix when RSS author metadata is missing", () =
 });
 ok("removes article chrome and boilerplate while preserving business facts", () => {
   assert.equal(cleanSummaryText("The company raised revenue by 12%. Listen to this article. All rights reserved."), "The company raised revenue by 12%.");
+});
+
+ok("canonical story paths parse ids and reject lookalikes", () => {
+  assert.equal(parseStoryPath("/story/26246"), "26246");
+  assert.equal(parseStoryPath("/story/26246-rbi-flags-ai-risk"), "26246");
+  assert.equal(parseStoryPath("/story/26246/"), "26246");
+  assert.equal(parseStoryPath("/stories/26246"), null);
+  assert.equal(parseStoryPath("/story/"), null);
+  assert.equal(parseStoryPath("/app"), null);
+  assert.equal(storyUrl(26246), "/story/26246");
+});
+ok("legacy hash routes still parse for the client-side redirect", () => {
+  assert.deepEqual(parseHashRoute("#/story/26246"), { kind: "story", id: "26246" });
+  assert.deepEqual(parseHashRoute("#/project/abc"), { kind: "project", id: "abc" });
+  assert.equal(parseHashRoute(""), null);
+  assert.equal(parseHashRoute("#/feed"), null);
 });

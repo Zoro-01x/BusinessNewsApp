@@ -1,4 +1,5 @@
-import { handleDirect } from "./_lib/direct-turso.js";
+import { handleDirect, getStoryForSsr, listSitemapRows } from "./_lib/direct-turso.js";
+import { CANONICAL_ORIGIN, FALLBACK_TEMPLATE, parseStoryPath, renderSitemap, renderStoryShell } from "./_lib/story-ssr.js";
 import { stripSummaryJunk } from "./_lib/summary-clean.js";
 
 const DIRECT_PATH = path => path === "/stories" || path === "/categories" ||
@@ -49,12 +50,68 @@ function robotsResponse(origin) {
   ));
 }
 
-function sitemapResponse(origin) {
-  const body = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${origin}/app</loc></url>\n</urlset>\n`;
+function staticSitemapResponse() {
+  const body = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${CANONICAL_ORIGIN}/app</loc></url>\n</urlset>\n`;
   return withSecurityHeaders(new Response(body, {
     status: 200,
-    headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "public, max-age=86400" }
+    headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "public, max-age=3600" }
   }));
+}
+
+async function sitemapResponse(env) {
+  try {
+    const rows = await listSitemapRows(env);
+    return withSecurityHeaders(new Response(renderSitemap(CANONICAL_ORIGIN, rows), {
+      status: 200,
+      headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "public, max-age=3600, s-maxage=3600" }
+    }));
+  } catch (error) {
+    console.error("sitemap_error", { message: String(error?.message || error).replace(/Bearer\s+\S+/ig, "Bearer [redacted]") });
+    return staticSitemapResponse();
+  }
+}
+
+async function fetchShellTemplate(context) {
+  const assets = context.env?.ASSETS;
+  if (assets && typeof assets.fetch === "function") {
+    for (const p of ["/index.html", "/app"]) {
+      try {
+        const res = await assets.fetch(new Request(new URL(p, context.request.url).origin + p));
+        if (res.ok) return await res.text();
+      } catch (_) { /* try the next candidate */ }
+    }
+  }
+  return FALLBACK_TEMPLATE;
+}
+
+// Canonical /story/{id} pages: server-rendered meta + story text in the
+// initial HTML (crawlers/unfurlers), SPA shell hydrates over it.
+async function storySsrResponse(context, storyId) {
+  let story = null;
+  try {
+    story = await getStoryForSsr(context.env, Number(storyId));
+  } catch (error) {
+    console.error("story_ssr_error", {
+      id: String(storyId),
+      message: String(error?.message || error).replace(/Bearer\s+\S+/ig, "Bearer [redacted]")
+    });
+    const template = await fetchShellTemplate(context);
+    return withSecurityHeaders(new Response(template, {
+      status: 200,
+      headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" }
+    }), { csp: true });
+  }
+  const template = await fetchShellTemplate(context);
+  const html = renderStoryShell(template, story, CANONICAL_ORIGIN);
+  return withSecurityHeaders(new Response(html, {
+    status: story ? 200 : 404,
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": story
+        ? "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400"
+        : "public, max-age=60, s-maxage=60"
+    }
+  }), { csp: true });
 }
 
 const STATIC_EXACT = new Set(["/", "/app", "/sw.js", "/robots.txt", "/sitemap.xml"]);
@@ -66,7 +123,7 @@ export async function onRequest(context) {
   const path = url.pathname;
 
   if (path === "/robots.txt") return robotsResponse(url.origin);
-  if (path === "/sitemap.xml") return sitemapResponse(url.origin);
+  if (path === "/sitemap.xml") return sitemapResponse(env);
 
   if (DIRECT_PATH(path)) {
     try {
@@ -109,6 +166,10 @@ export async function onRequest(context) {
     if (/^\/stories\/[^/]+$/.test(path)) return jsonNotFound("Story not found");
     return jsonNotFound("Not found");
   }
+  // Canonical story URLs (/story/{id}) are server-rendered before the
+  // unknown-path 404 below; /stories/{id} stays the JSON API.
+  const ssrStoryId = request.method === "GET" ? parseStoryPath(path) : null;
+  if (ssrStoryId !== null) return storySsrResponse(context, ssrStoryId);
   // Unknown non-API paths are a real 404: only the known static shell/asset
   // paths fall through to Pages static serving, so broken links are visible
   // instead of being masked by the SPA shell.

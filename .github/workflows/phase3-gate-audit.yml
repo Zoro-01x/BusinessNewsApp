@@ -2,12 +2,6 @@ name: Phase 3 gate audit (read-only)
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - arena/62f5a46e-businessnewsapp
-    paths:
-      - ".github/workflows/phase3-gate-audit.yml"
-      - "scripts/phase3_gate_audit.py"
 
 permissions:
   contents: read
