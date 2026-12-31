@@ -12,6 +12,7 @@ on:
 
 permissions:
   contents: read
+  issues: write
 
 jobs:
   visual:
@@ -150,3 +151,40 @@ jobs:
           path: artifacts/wordds-visual-qa/
           if-no-files-found: error
           retention-days: 14
+
+      - name: Post Visual QA failures to an issue for diagnosis
+        if: ${{ failure() && (github.event_name == 'push' || github.event_name == 'workflow_run') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RUN_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PYEOF'
+          import json, os, pathlib
+          path = pathlib.Path("artifacts/wordds-visual-qa/results.json")
+          results = {}
+          if path.exists():
+              try:
+                  results = json.loads(path.read_text())
+              except Exception:
+                  results = {}
+          failures = results.get("failures") or ["Visual QA failed before results.json was written; see the run log."]
+          def count(key):
+              value = results.get(key)
+              return len(value) if isinstance(value, list) else 0
+          lines = [
+              "# Wordds Visual QA failures on master",
+              "",
+              f"- Run: {os.environ.get('RUN_ID', '')} ({os.environ.get('RUN_URL', '')})",
+              f"- Commit: {os.environ.get('RUN_SHA', '')}",
+              f"- consoleErrors: {count('consoleErrors')} · failedRequests: {count('failedRequests')} · failedApiResponses: {count('failedApiResponses')} · brokenImages: {count('brokenImages')} · imageHttpFailures: {count('imageHttpFailures')}",
+              "",
+              "## failures[]",
+              "",
+              *[f"- {str(item)[:500]}" for item in failures[:40]],
+          ]
+          pathlib.Path("/tmp/visual-failures.md").write_text("\n".join(lines)[:12000])
+          PYEOF
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "Visual QA failures on master (run $RUN_ID)" --body-file /tmp/visual-failures.md
