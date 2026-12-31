@@ -19,11 +19,18 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 
 import requests
 
-MIN_WORDS = 55
-MAX_WORDS = 65
+from text_cleaning import (
+    SUMMARY_GATE_MAX_WORDS,
+    SUMMARY_GATE_MIN_WORDS,
+    strip_breadcrumb_boilerplate,
+    summary_gate_reason,
+)
+
+MIN_WORDS = SUMMARY_GATE_MIN_WORDS
+MAX_WORDS = SUMMARY_GATE_MAX_WORDS
 MAX_INPUT_WORDS = 300
 # Free Groq currently advertises 8K TPM / 10 RPM for GPT-OSS 20B.
-# 300 words are roughly 450 input tokens; keep enough room for the 55-65 word output.
+# 300 words are roughly 450 input tokens; keep enough room for the 45-68 word gated output (prompt targets 60).
 DEFAULT_PROVIDER_MIN_INTERVAL_SECONDS = 6.0
 GROQ_MIN_INTERVAL_SECONDS = 18.0
 MAX_LLM_SUMMARIES_PER_RUN = 15
@@ -169,6 +176,7 @@ def fetch_article_text(url, opener=None):
 def clean_summary_text(text, headline=""):
     """Remove publisher metadata, duplicated headlines and incomplete fragments."""
     value = re.sub(r"\s+", " ", str(text or "")).strip()
+    value = strip_breadcrumb_boilerplate(value)
     value = re.sub(r"(?i)\bToday\s+News\s+View\s+Market\s+Dashboard\b", " ", value)
     title = str(headline or "").strip()
     if title and len(title.split()) >= 3:
@@ -230,7 +238,7 @@ def validate_llm_summary(summary, title=""):
     text = clean_summary_text(summary, headline=title).strip('"“”')
     if _is_quote_led_summary(text):
         return ""
-    if not text or _word_count(text) < max(40, MIN_WORDS) or _word_count(text) > MAX_WORDS:
+    if not text or summary_gate_reason(text):
         return ""
     if not re.search(r"[.!?][\"'”’)]?$", text):
         return ""
@@ -610,7 +618,7 @@ class SummaryRunBudget:
         self.llm_input_words_calls = 0
         self.retry_input_words = 0
         self.summary_validation_failures = 0
-        self.summary_word_count_distribution = {"under_55": 0, "55_to_65": 0, "over_65": 0}
+        self.summary_word_count_distribution = {f"under_{MIN_WORDS}": 0, f"{MIN_WORDS}_to_{MAX_WORDS}": 0, f"over_{MAX_WORDS}": 0}
         self.summary_word_count_total = 0
         self.summary_word_count_min = None
         self.summary_word_count_max = None
@@ -786,11 +794,11 @@ class SummaryRunBudget:
                 failed_output = output if isinstance(output, str) else str(output or "")
                 failed_word_count = _word_count(failed_output)
                 if failed_word_count < MIN_WORDS:
-                    word_count_bucket = "under_55"
+                    word_count_bucket = f"under_{MIN_WORDS}"
                 elif failed_word_count > MAX_WORDS:
-                    word_count_bucket = "over_65"
+                    word_count_bucket = f"over_{MAX_WORDS}"
                 else:
-                    word_count_bucket = "55_to_65"
+                    word_count_bucket = f"{MIN_WORDS}_to_{MAX_WORDS}"
                 self.summary_validation_failures += 1
                 self.summary_word_count_distribution[word_count_bucket] += 1
                 self.summary_word_count_total += failed_word_count

@@ -33,6 +33,16 @@ class SummaryLengthTests(unittest.TestCase):
     def setUp(self):
         self.summarizer = MockSummarizer()
 
+    def test_pronoun_led_long_source_is_rejected_by_gate(self):
+        source = (
+            "He announced a major expansion across regional manufacturing facilities this morning. "
+            "Investors welcomed the plan because demand has strengthened in several important markets today. "
+            "Management expects new production capacity to support additional customer orders next year. "
+            "Suppliers will receive larger contracts while local businesses benefit from hiring plans. "
+            "Analysts said execution risks remain as construction costs and financing conditions change."
+        )
+        self.assertEqual(validate_summary_word_count(source), "")
+
     def test_limits_configure_55_to_65_words(self):
         self.assertEqual(SUMMARY_MIN_WORDS, 55)
         self.assertEqual(SUMMARY_MAX_WORDS, 65)

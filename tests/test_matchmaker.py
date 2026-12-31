@@ -157,6 +157,90 @@ class MatchmakerTests(unittest.TestCase):
         ).fetchone()[0]
         self.assertEqual(status, "complete")
 
+    def _seed_event_candidates(self):
+        rows = [
+            (3, "Hacker steals Gemini AI code from cloud testing environment",
+             "A hacker breached a cloud testing environment and stole copies of Google Gemini AI model code, alarming security experts about model theft risks."),
+            (4, "Google confirms Gemini model code stolen in cyberattack on testing systems",
+             "Google confirmed attackers stole Gemini model code during a cyberattack on cloud testing systems, raising security concerns among AI researchers."),
+            (5, "Airlines cut fares as jet fuel prices fall",
+             "Airlines announced fare reductions as jet fuel prices declined for a third consecutive month, intensifying competition on domestic routes."),
+        ]
+        for sid, headline, summary in rows:
+            self.conn.execute(
+                "INSERT INTO stories (id, headline, summary_60, published_at, moderation_status) VALUES (?, ?, ?, ?, 'approved')",
+                (sid, headline, summary, "2026-12-30"),
+            )
+            self.conn.execute(
+                """INSERT INTO story_index_notes
+                   (story_id, status, force_changed, directly_affected, unstated_affected,
+                    founder_decision_touched, hedge_level, note_date)
+                   VALUES (?, 'complete', ?, ?, ?, ?, ?, ?)""",
+                (
+                    sid,
+                    "Indexed event force",
+                    json.dumps(["operators"]),
+                    json.dumps(["suppliers"]),
+                    "Whether to adjust spending",
+                    "possible",
+                    "2026-12-30",
+                ),
+            )
+        self.conn.commit()
+
+    def _conn_item(self, to_id, hook, evidence_to):
+        return {
+            "to_story_id": to_id,
+            "why_it_matters_hook": hook,
+            "shared_force": "Shared pressure",
+            "relationship_type": "possible",
+            "evidence_from_story": "manufacturers report delayed equipment purchases as financing costs rise",
+            "evidence_to_story": evidence_to,
+            "founder_decision_touched": "Whether to delay spending or renegotiate",
+            "hedge_level": "possible",
+        }
+
+    def _multi_response(self, connections):
+        return json.dumps({
+            "index_note": {
+                "force_changed": "Financing costs are affecting equipment decisions",
+                "directly_affected": ["small manufacturers"],
+                "unstated_affected": ["equipment suppliers"],
+                "founder_decision_touched": "Whether to delay capital spending or renegotiate financing",
+                "hedge_level": "possible",
+            },
+            "connections": connections,
+        })
+
+    def test_same_event_candidates_collapse_to_one_connection(self):
+        self._seed_event_candidates()
+        result = match_story(
+            self.conn,
+            2,
+            model_call=lambda _prompt: self._multi_response([
+                self._conn_item(3, "Stolen model code could raise security spending across AI labs", "breached a cloud testing environment and stole copies"),
+                self._conn_item(4, "The confirmed theft could push rivals toward tighter model security", "attackers stole Gemini model code during a cyberattack"),
+                self._conn_item(5, "Cheaper fuel could squeeze rivals that hedged at higher prices", "jet fuel prices declined for a third consecutive month"),
+            ]),
+        )
+        self.assertEqual(result["status"], "complete")
+        self.assertEqual(result["connections"], 2)
+        saved = {r[0] for r in self.conn.execute("SELECT to_story_id FROM story_connections WHERE from_story_id = 2")}
+        self.assertEqual(saved, {3, 5})
+
+    def test_duplicate_hook_text_is_suppressed(self):
+        self._seed_event_candidates()
+        hook = "Higher costs could delay investment decisions across sectors"
+        result = match_story(
+            self.conn,
+            2,
+            model_call=lambda _prompt: self._multi_response([
+                self._conn_item(3, hook, "breached a cloud testing environment and stole copies"),
+                self._conn_item(5, hook, "jet fuel prices declined for a third consecutive month"),
+            ]),
+        )
+        self.assertEqual(result["connections"], 1)
+
     def test_cloudflare_request_explicitly_disables_reasoning(self):
         response = Mock()
         response.json.return_value = {

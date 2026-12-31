@@ -53,9 +53,10 @@ class SummaryCleaningTests(unittest.TestCase):
         self.assertNotIn("Comment Loader", cleaned)
         self.assertNotIn("Save this story", cleaned)
 
-    def test_short_honest_summary_survives_validation(self):
+    def test_honest_summary_survives_gate_validation(self):
         cleaned = clean_summary_text(self.contaminated, headline=self.headline)
-        self.assertEqual(validate_summary_word_count(cleaned), cleaned)
+        extended = cleaned + " The warning covers cloud providers, data vendors and software suppliers serving banks across domestic and foreign markets today."
+        self.assertEqual(validate_summary_word_count(extended), extended)
 
     def test_rss_content_cleaner_removes_html_chrome_and_duplicate_headline(self):
         raw = (

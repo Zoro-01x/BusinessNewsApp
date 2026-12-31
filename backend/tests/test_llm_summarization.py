@@ -25,10 +25,27 @@ VALID_60 = (
     "The company will publish detailed milestones after its board approves the final budget."
 )
 SHORT = "The company reported higher quarterly revenue after customer demand improved."
-LONG = " ".join(["reported"] * 66) + "."
+LONG = " ".join(["reported"] * 70) + "."
 
 
 class LlmSummaryTests(unittest.TestCase):
+    def test_gate_accepts_45_to_68_and_rejects_outside_bounds(self):
+        def words(count):
+            return " ".join(["business"] * (count - 1) + ["grows."])
+        self.assertEqual(validate_llm_summary(words(44), ""), "")
+        self.assertEqual(validate_llm_summary(words(45), ""), words(45))
+        self.assertEqual(validate_llm_summary(words(68), ""), words(68))
+        self.assertEqual(validate_llm_summary(words(69), ""), "")
+
+    def test_gate_rejects_orphan_pronoun_opener(self):
+        text = VALID_60.replace("Company leaders announced", "They announced", 1)
+        self.assertEqual(validate_llm_summary(text, ""), "")
+
+    def test_gate_rejects_unbalanced_quotes_parens_and_stray_fragments(self):
+        self.assertEqual(validate_llm_summary(VALID_60.replace("expansion", 'expansion "', 1), ""), "")
+        self.assertEqual(validate_llm_summary(VALID_60.replace("expansion", "expansion (Reuters", 1), ""), "")
+        self.assertEqual(validate_llm_summary(VALID_60.replace("expansion after", 'expansion") after', 1), ""), "")
+
     def budget(self, responses=None, env=None, fetcher=None):
         queue = list(responses or [])
         calls = []
@@ -574,16 +591,16 @@ class LlmSummaryTests(unittest.TestCase):
                 summary, metadata = budget.summarize(f"Story {index}", VALID_60)
                 self.assertEqual(metadata["provider"], "groq")
         log_text = "\\n".join(captured.output)
-        self.assertIn("summary_validation_failed provider=groq attempt=1 word_count=10 bucket=under_55", log_text)
-        self.assertIn("summary_validation_failed provider=groq attempt=1 word_count=70 bucket=over_65", log_text)
-        self.assertIn("summary_validation_failed provider=groq attempt=1 word_count=60 bucket=55_to_65", log_text)
+        self.assertIn("summary_validation_failed provider=groq attempt=1 word_count=10 bucket=under_45", log_text)
+        self.assertIn("summary_validation_failed provider=groq attempt=1 word_count=70 bucket=over_68", log_text)
+        self.assertIn("summary_validation_failed provider=groq attempt=1 word_count=60 bucket=45_to_68", log_text)
         self.assertNotIn(SHORT, log_text)
         self.assertNotIn("excess excess", log_text)
         self.assertNotIn("plain plain", log_text)
         metrics = budget.metrics()
         self.assertEqual(metrics["summary_validation_failures"], 3)
         self.assertEqual(metrics["summary_word_count_distribution"],
-                         {"under_55": 1, "55_to_65": 1, "over_65": 1})
+                         {"under_45": 1, "45_to_68": 1, "over_68": 1})
         self.assertEqual(metrics["summary_word_count_min"], 10)
         self.assertEqual(metrics["summary_word_count_max"], 70)
         self.assertEqual(metrics["summary_word_count_avg"], 46.67)
