@@ -200,6 +200,7 @@ try {
     });
     await qaPage.locator(".detail-title").waitFor({ state: "visible", timeout: 30000 }).catch(() => {});
     await qaPage.locator(".section-title").filter({ hasText: "Relevant news" }).waitFor({ state: "visible", timeout: 30000 }).catch(() => {});
+    await qaPage.locator('[data-connections-state="loading"]').waitFor({ state: "detached", timeout: 30000 }).catch(() => {});
     const ui = { titleVisible: await qaPage.locator(".detail-title").isVisible().catch(() => false), relatedHeadingVisible: await qaPage.locator(".section-title").filter({ hasText: "Relevant news" }).isVisible().catch(() => false), relatedRows: await qaPage.locator(".relevant-row").count() };
     results.story26246 = { ...proof, ui, screenshot: "artifacts/wordds-visual-qa/story-26246-mobile.png" };
     await qaPage.screenshot({ path: results.story26246.screenshot, fullPage: true });
@@ -242,6 +243,7 @@ try {
       for (const storyId of candidateIds) {
         await dp.locator('.story-row[data-story="' + storyId + '"]').click();
         await dp.locator(".detail-summary").waitFor({ state: "visible" });
+        await dp.locator('[data-connections-state="loading"]').waitFor({ state: "detached", timeout: 30000 }).catch(() => {});
         const relatedCount = await dp.locator(".relevant-row").count();
         if (relatedCount > 0) {
           const heading = dp.locator(".section-title").filter({ hasText: "Relevant news" });
@@ -282,6 +284,7 @@ try {
     for (const id of sampleIds) {
       await auditPage.locator('.story-row[data-story="' + id + '"]').click();
       await auditPage.locator(".detail-summary").waitFor({ state: "visible" });
+      await auditPage.locator('[data-connections-state="loading"]').waitFor({ state: "detached", timeout: 30000 }).catch(() => {});
       const state = await auditPage.evaluate(() => ({
         heading: [...document.querySelectorAll(".section-title")].some(el => el.textContent.trim() === "Relevant news"),
         rows: document.querySelectorAll(".relevant-row").length
@@ -503,7 +506,7 @@ try {
     await page.screenshot({ path: emptySearchPath }); results.screenshots.push(emptySearchPath);
     await page.locator("#searchInput").fill(partialTerm);
     await page.locator(".search-hint").waitFor({ state: "visible" });
-    if ((await page.locator(".search-hint").innerText()) !== "Keep typing. Search matches whole words.") failures.push("Incomplete search query hint incorrect at " + viewport.name);
+    if ((await page.locator(".search-hint").innerText()) !== "Keep typing. Search starts at 3 characters.") failures.push("Incomplete search query hint incorrect at " + viewport.name);
     const partialResultCount = await page.locator(".story-row").count();
     if (partialResultCount !== 0) failures.push("Incomplete two-character query unexpectedly returned story rows at " + viewport.name);
     await page.locator("#searchInput").fill(searchTerm);

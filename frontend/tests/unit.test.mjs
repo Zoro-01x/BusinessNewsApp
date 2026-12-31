@@ -1591,7 +1591,7 @@ ok("final Wordds shell exposes only Feed, Projects and Search navigation", () =>
 ok("styles.css is the sole light-only visual source and uses the approved palette", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
-  assert.match(html, /styles\.css\?v=26/);
+  assert.match(html, /styles\.css\?v=27/);
   assert.doesNotMatch(html, /redesign\.css/);
   for (const token of ["--white:#FFFFFF","--black:#000000","--ink:#374151","--muted:#6B7280","--surface:#F3F4F6","--border:#E5E7EB","--dot:#1E40AF"]) assert.ok(css.includes(token), token);
   assert.match(css, /font-family:Nunito/);
@@ -1622,6 +1622,10 @@ ok("filter semantics are no-ticks-all, multi-select-only, source/date and live c
   assert.match(app, /filterSource/);
   assert.match(app, /filterRange/);
   assert.match(app, /Show "\+rows\.length\+" stories/);
+  assert.match(app, /data-action="clear-filters"/);
+  assert.match(app, /Clear filters/);
+  assert.match(app, /\/stories\?categories=/);
+  assert.doesNotMatch(app, /slice\(0,11\)/);
 });
 
 ok("project storage migrates legacy data without deleting backup keys", () => {
@@ -1634,11 +1638,13 @@ ok("project storage migrates legacy data without deleting backup keys", () => {
   assert.doesNotMatch(store, /storage\.removeItem/);
 });
 
-ok("whole-word search covers the full loaded corpus and source fields", () => {
+ok("search is debounced server-side q with no full-corpus client download", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
   const search = fs.readFileSync(new URL("../lib/search.mjs", import.meta.url), "utf8");
-  assert.match(app, /ensureSearchCorpus/);
-  assert.match(app, /snapshot_max_id/);
+  assert.match(app, /"\/stories\?q="\+encodeURIComponent\(trimmed\)/);
+  assert.doesNotMatch(app, /ensureSearchCorpus/);
+  assert.doesNotMatch(app, /searchCorpus/);
+  assert.doesNotMatch(app, /snapshot_max_id/);
   assert.match(search, /wholeWordMatch/);
   assert.match(search, /s\.source_name/);
 });
@@ -1646,11 +1652,11 @@ ok("whole-word search covers the full loaded corpus and source fields", () => {
 ok("service worker cache version matches the final app and stylesheet assets", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(sw, /wordds-shell-v26/);
-  assert.match(sw, /styles\.css\?v=26/);
-  assert.match(sw, /app\.js\?v=26/);
+  assert.match(sw, /wordds-shell-v27/);
+  assert.match(sw, /styles\.css\?v=27/);
+  assert.match(sw, /app\.js\?v=27/);
   assert.doesNotMatch(sw, /redesign\.css/);
-  assert.match(html, /app\.js\?v=26/);
+  assert.match(html, /app\.js\?v=27/);
   assert.match(html, /serviceWorker\.register\("\/sw\.js"\)/);
   assert.match(sw, /SHELL_ASSETS=\["\/app"/);
 });
@@ -1728,12 +1734,21 @@ ok("sizedImage never upscales and leaves other URLs unchanged", () => {
   assert.equal(imageSrcSet("https://cdn.example.com/a.jpg?w=2400", [176, 352]), "https://cdn.example.com/a.jpg?w=176 176w, https://cdn.example.com/a.jpg?w=352 352w");
 });
 
+ok("sizedImage and imageSrcSet upgrade http image URLs to https", () => {
+  assert.equal(sizedImage("http://cdn.example.com/a.jpg?w=1200", 176), "https://cdn.example.com/a.jpg?w=176");
+  assert.equal(sizedImage("http://cdn.example.com/a.jpg", 352), "https://cdn.example.com/a.jpg");
+  assert.equal(imageSrcSet("http://cdn.example.com/a.jpg?w=2400", [176, 352]), "https://cdn.example.com/a.jpg?w=176 176w, https://cdn.example.com/a.jpg?w=352 352w");
+});
+
 ok("app.js implements the deep-audit interaction fixes", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
-  // separate search corpus, loop until empty/no-new page
-  assert.match(app, /searchCorpus/);
-  assert.match(app, /if\(!fresh\.length\)break/);
-  assert.match(app, /searchStories\(state\.searchCorpus/);
+  // server-side debounced search; no full-corpus client download
+  assert.doesNotMatch(app, /searchCorpus/);
+  assert.doesNotMatch(app, /if\(!fresh\.length\)break/);
+  assert.doesNotMatch(app, /ensureSearchCorpus/);
+  assert.match(app, /searchTimer/);
+  assert.match(app, /data-connections-state/);
+  assert.match(app, /scrollRestoration/);
   // sheet focus trap + inert background + focus restore
   assert.match(app, /el\.inert=inert/);
   assert.match(app, /sheetFocusables/);
@@ -1771,7 +1786,7 @@ ok("styles.css no longer clips long detail headlines and the note composer stays
 
 ok("service worker precaches only imported modules, resiliently", () => {
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(sw, /wordds-shell-v26/);
+  assert.match(sw, /wordds-shell-v27/);
   assert.match(sw, /allSettled/);
   for (const asset of ["summary-clean.mjs", "measurement.js", "image-url.mjs"]) assert.ok(sw.includes(asset), asset);
   for (const dead of ["entity.mjs", "graph.mjs", "date.mjs"]) assert.doesNotMatch(sw, new RegExp(dead));
