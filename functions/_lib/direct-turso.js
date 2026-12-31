@@ -53,6 +53,9 @@ function hydrate(row) {
  return s;
 }
 function priority(s){if(s.rss_subcategory_slug==="startups")return 2;return {"business-economy":0,"markets-finance":1,technology:2,"india-national":3,"world-international":4}[s.rss_category_slug]??5}
+// Default feed: recency first; category priority only breaks exact
+// timestamp ties so older Business stories cannot bury newer stories.
+function compareDefaultFeed(a,b){return String(b.published_at||b.created_at||"").localeCompare(String(a.published_at||a.created_at||""))||priority(a)-priority(b)||b.id-a.id}
 function entities(h){const stop=new Set(["The","This","That","What","When","After","Before","How","Why","New","More","Latest","Breaking","India","Indian","United","States","World"]);return new Set((String(h||"").match(/\b[A-Z][a-z]{2,}(?:\s+[A-Z][a-z]{2,})*/g)||[]).filter(x=>!stop.has(x.split(" ")[0])).map(x=>x.toLowerCase()))}
 function diversify(rows,limit){
  const nonWorld=rows.filter(x=>x.rss_category_slug!=="world-international").length,bmt=rows.filter(x=>priority(x)<=2).length,out=[],prev=[];let wc=0,ic=0;
@@ -196,7 +199,7 @@ export async function handleDirect(request,env){
    for(const w of words){const pattern="%"+escapeLike(w)+"%";for(const [col,weight] of [["headline",12],["summary_60",11],["source_name",11]]){scoreParts.push("(CASE WHEN lower("+col+") LIKE ? ESCAPE '\\' THEN "+weight+" ELSE 0 END)");scoreArgs.push(pattern)}}
    orderSql=" ORDER BY ("+scoreParts.join(" + ")+") DESC,COALESCE(NULLIF(published_at,''),created_at) DESC,id DESC";orderArgs=scoreArgs;
   }else if(defaultFeed){
-   orderSql=" ORDER BY CASE WHEN rss_subcategory_slug='startups' THEN 2 WHEN rss_category_slug='business-economy' THEN 0 WHEN rss_category_slug='markets-finance' THEN 1 WHEN rss_category_slug='technology' THEN 2 WHEN rss_category_slug='india-national' THEN 3 WHEN rss_category_slug='world-international' THEN 4 ELSE 5 END,COALESCE(NULLIF(published_at,''),created_at) DESC,id DESC";
+   orderSql=" ORDER BY COALESCE(NULLIF(published_at,''),created_at) DESC,CASE WHEN rss_subcategory_slug='startups' THEN 2 WHEN rss_category_slug='business-economy' THEN 0 WHEN rss_category_slug='markets-finance' THEN 1 WHEN rss_category_slug='technology' THEN 2 WHEN rss_category_slug='india-national' THEN 3 WHEN rss_category_slug='world-international' THEN 4 ELSE 5 END,id DESC";
   }else{
    const direction=q.get("sort")==="oldest"?"ASC":"DESC";
    orderSql=" ORDER BY COALESCE(NULLIF(published_at,''),created_at) "+direction+",id "+direction;
@@ -215,7 +218,7 @@ export async function handleDirect(request,env){
    sqlOffset+=chunkRaw.length;
    const hydrated=chunkRaw.map(hydrate).filter(s=>s.summary_60);
    if(defaultFeed){
-    processed.push(...hydrated.filter(relevant).sort((a,b)=>priority(a)-priority(b)||String(b.published_at||b.created_at).localeCompare(String(a.published_at||a.created_at))||b.id-a.id));
+    processed.push(...hydrated.filter(relevant).sort(compareDefaultFeed));
     selected=processed.length>=needed?diversify(processed,needed):processed;
    }else{
     processed.push(...hydrated);selected=processed;
@@ -272,4 +275,4 @@ export async function listSitemapRows(env) {
   return query(env, "SELECT id, COALESCE(NULLIF(published_at,''),created_at) AS d FROM stories WHERE moderation_status='approved' AND summary_60 IS NOT NULL AND (LENGTH(trim(summary_60))-LENGTH(replace(trim(summary_60),' ',''))+1)>=25 ORDER BY COALESCE(NULLIF(published_at,''),created_at) DESC, id DESC LIMIT 50000");
 }
 
-export const __test = { cleanSummary, hydrate, relevant, priority, diversify, escapeLike, slugify, SUBCATEGORY_NAMES, LIST_COLUMNS, sanitizeText, displayNameOrDefault, adminAuthorized, AI_SUBCATEGORY_SLUGS, AI_SUBCATEGORY_PARENT };
+export const __test = { cleanSummary, hydrate, relevant, priority, compareDefaultFeed, diversify, escapeLike, slugify, SUBCATEGORY_NAMES, LIST_COLUMNS, sanitizeText, displayNameOrDefault, adminAuthorized, AI_SUBCATEGORY_SLUGS, AI_SUBCATEGORY_PARENT };
