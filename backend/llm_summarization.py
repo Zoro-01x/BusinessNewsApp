@@ -667,8 +667,8 @@ class SummaryRunBudget:
                 and self._remaining(hard_deadline) > 0)
 
     def _fallback(self, title, article, source_name=""):
+        from summarization import MockSummarizer, validate_summary_word_count
         if self.extractive is None:
-            from summarization import MockSummarizer, validate_summary_word_count
             self.extractive = MockSummarizer()
         self.llm_fallback_extractive += 1
         summary = validate_summary_word_count(self.extractive.summarize(title, article, source_name))
