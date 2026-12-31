@@ -515,6 +515,38 @@ def init_db() -> None:
             """
         )
 
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS reports (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                message TEXT NOT NULL,
+                url TEXT DEFAULT '',
+                story_id INTEGER,
+                context_json TEXT DEFAULT '{}',
+                ip_hash TEXT DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'resolved')),
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
+
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS story_public_notes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                story_id INTEGER NOT NULL,
+                display_name TEXT NOT NULL DEFAULT 'Reader',
+                body TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'visible' CHECK (status IN ('visible', 'hidden')),
+                ip_hash TEXT DEFAULT '',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (story_id) REFERENCES stories(id)
+            )
+            """
+        )
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_public_notes_story ON story_public_notes(story_id, created_at DESC)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_reports_status_created ON reports(status, created_at DESC)")
+
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_stories_category ON stories(category_id)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_stories_industry ON stories(industry_id)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_stories_published ON stories(published_at DESC)")

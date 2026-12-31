@@ -320,20 +320,137 @@ def ensure_story_content(story_id: int) -> str:
     return ""
 
 
-class _OgImageParser(HTMLParser):
-    """Small HTML parser that extracts the first og:image meta value."""
+def _jsonld_image_value(value) -> str:
+    if isinstance(value, str) and value.strip():
+        return value.strip()
+    if isinstance(value, list):
+        for item in value:
+            found = _jsonld_image_value(item)
+            if found:
+                return found
+    if isinstance(value, dict):
+        for key in ("url", "contentUrl", "@id"):
+            url = value.get(key)
+            if isinstance(url, str) and url.strip():
+                return url.strip()
+    return ""
+
+
+def _jsonld_image_from_node(node) -> str:
+    if isinstance(node, dict):
+        found = _jsonld_image_value(node.get("image"))
+        if found:
+            return found
+        graph = node.get("@graph")
+        if isinstance(graph, list):
+            for item in graph:
+                found = _jsonld_image_from_node(item)
+                if found:
+                    return found
+        for value in node.values():
+            if isinstance(value, (dict, list)):
+                found = _jsonld_image_from_node(value)
+                if found:
+                    return found
+    elif isinstance(node, list):
+        for item in node:
+            found = _jsonld_image_from_node(item)
+            if found:
+                return found
+    return ""
+
+
+def _extract_jsonld_image(text: str) -> str:
+    try:
+        data = json.loads(text)
+    except Exception:
+        return ""
+    return _jsonld_image_from_node(data)
+
+
+_LEAD_IMAGE_SKIP_TOKENS = (
+    "logo", "icon", "sprite", "avatar", "placeholder", "pixel", "blank", "1x1", "tracking",
+)
+
+
+class _PageImageParser(HTMLParser):
+    """Extract og:image, twitter:image, JSON-LD image and a clean lead image.
+
+    Priority is applied by the caller; the parser only records the first
+    plausible candidate of each kind. Lead images are restricted to the
+    first <img> inside <article>/<main> that is not obviously chrome
+    (logos/icons/trackers or tiny dimensioned images are skipped).
+    """
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
-        self.image_url = ""
+        self.og_image = ""
+        self.twitter_image = ""
+        self.jsonld_image = ""
+        self.lead_image = ""
+        self._in_ld_json = False
+        self._ld_chunks: List[str] = []
+        self._content_depth = 0
+
+    @property
+    def image_url(self) -> str:
+        return self.og_image
 
     def handle_starttag(self, tag: str, attrs: List[tuple]) -> None:
-        if self.image_url or tag.lower() != "meta":
-            return
+        tag_name = tag.lower()
         attributes = {key.lower(): value or "" for key, value in attrs}
-        key = attributes.get("property") or attributes.get("name")
-        if key and key.lower() == "og:image" and attributes.get("content"):
-            self.image_url = attributes["content"].strip()
+        if tag_name == "meta":
+            key = (attributes.get("property") or attributes.get("name") or "").strip().lower()
+            content = attributes.get("content", "").strip()
+            if not content:
+                return
+            if key in ("og:image", "og:image:url", "og:image:secure_url") and not self.og_image:
+                self.og_image = content
+            elif key == "twitter:image" and not self.twitter_image:
+                self.twitter_image = content
+            return
+        if tag_name == "script":
+            if "ld+json" in attributes.get("type", "").lower():
+                self._in_ld_json = True
+                self._ld_chunks = []
+            return
+        if tag_name in ("article", "main"):
+            self._content_depth += 1
+            return
+        if tag_name == "img" and self._content_depth > 0 and not self.lead_image:
+            src = (attributes.get("src") or attributes.get("data-src") or "").strip()
+            if not src or src.startswith("data:"):
+                return
+            lowered = src.lower()
+            if any(token in lowered for token in _LEAD_IMAGE_SKIP_TOKENS):
+                return
+            try:
+                width = int(attributes.get("width") or 0)
+                height = int(attributes.get("height") or 0)
+            except ValueError:
+                width = height = 0
+            if (width and width < 300) or (height and height < 200):
+                return
+            self.lead_image = src
+
+    def handle_endtag(self, tag: str) -> None:
+        tag_name = tag.lower()
+        if tag_name == "script" and self._in_ld_json:
+            self._in_ld_json = False
+            text = "".join(self._ld_chunks)
+            self._ld_chunks = []
+            if not self.jsonld_image and text.strip():
+                self.jsonld_image = _extract_jsonld_image(text)
+        elif tag_name in ("article", "main") and self._content_depth > 0:
+            self._content_depth -= 1
+
+    def handle_data(self, data: str) -> None:
+        if self._in_ld_json:
+            self._ld_chunks.append(data)
+
+
+# Backwards-compatible alias (older callers/tests referenced _OgImageParser).
+_OgImageParser = _PageImageParser
 
 
 
@@ -377,8 +494,8 @@ def fetch_og_image(url: str) -> Optional[str]:
             allow_redirects=True,
         )
         response.raise_for_status()
-        parser = _OgImageParser()
-        parser.feed(response.text)
+        parser = _PageImageParser()
+        parser.feed((response.text or "")[:512000])
         if not parser.image_url:
             return None
         absolute_url = urljoin(response.url or url, parser.image_url)
@@ -423,16 +540,53 @@ def _upgrade_image_https(url) -> str:
     return "https://" + value[7:] if value.casefold().startswith("http://") else value
 
 
+def fetch_page_image(url: str) -> tuple[str, str]:
+    """Fetch article HTML once and return (image_url, source) by priority:
+    og:image -> twitter:image -> JSON-LD image -> clean lead <img>."""
+    if not url:
+        return "", ""
+    try:
+        response = requests.get(
+            url,
+            headers=ARTICLE_HEADERS,
+            timeout=ARTICLE_REQUEST_TIMEOUT,
+            allow_redirects=True,
+        )
+        response.raise_for_status()
+        parser = _PageImageParser()
+        parser.feed((response.text or "")[:512000])
+        base = response.url or url
+        for candidate, source in (
+            (parser.og_image, "og:image"),
+            (parser.twitter_image, "twitter:image"),
+            (parser.jsonld_image, "json-ld"),
+            (parser.lead_image, "lead-image"),
+        ):
+            if candidate:
+                absolute_url = urljoin(base, candidate)
+                if absolute_url.startswith(("http://", "https://")):
+                    return cap_image_width(absolute_url), source
+    except Exception:
+        return "", ""
+    return "", ""
+
+
 def resolve_story_image(entry, article_url: str, fetch_fallback: bool = True) -> tuple[str, str, str]:
-    """Resolve an image and return (image_url, image_source, image_fetched_at)."""
+    """Resolve an image and return (image_url, image_source, image_fetched_at).
+
+    Fallback order: RSS/media enclosure -> og:image -> twitter:image ->
+    JSON-LD image -> clean lead <img>. Every stored URL is normalized to
+    https:// (and width-capped) regardless of source.
+    """
     rss_image = extract_image_url(entry)
     if rss_image:
         resolved = urljoin(article_url, rss_image)
         return cap_image_width(_upgrade_image_https(resolved)), "rss", _datetime_to_storage(datetime.now())
 
-    og_image = fetch_og_image(article_url) if fetch_fallback else None
-    if og_image:
-        return _upgrade_image_https(og_image), "og:image", _datetime_to_storage(datetime.now())
+    if fetch_fallback:
+        page_image, source = fetch_page_image(article_url)
+        if page_image:
+            return _upgrade_image_https(page_image), source, _datetime_to_storage(datetime.now())
 
     return "", "none", ""
 

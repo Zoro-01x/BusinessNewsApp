@@ -169,8 +169,12 @@ export function deriveTeaser(summary, maxChars) {
   const limit = Number.isInteger(maxChars) && maxChars > 20 ? maxChars : 140;
   const text = String(summary || "").replace(/\s+/g, " ").trim();
   if (!text) return "";
-  const sentenceMatch = text.match(/^[^.!?]+[.!?]?/);
-  let sentence = (sentenceMatch ? sentenceMatch[0] : text).trim();
+  let sentenceEnd = -1;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if ((ch === "." || ch === "!" || ch === "?") && !/\d/.test(text[i + 1] || "")) { sentenceEnd = i; break; }
+  }
+  let sentence = (sentenceEnd >= 0 ? text.slice(0, sentenceEnd + 1) : text).trim();
   if (sentence.length <= limit) return sentence;
   const head = sentence.slice(0, limit);
   const clause = head.split(/[,;:]/)[0].trim();

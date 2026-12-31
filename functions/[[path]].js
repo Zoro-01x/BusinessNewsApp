@@ -3,7 +3,8 @@ import { CANONICAL_ORIGIN, FALLBACK_TEMPLATE, parseStoryPath, renderSitemap, ren
 import { stripSummaryJunk } from "./_lib/summary-clean.js";
 
 const DIRECT_PATH = path => path === "/stories" || path === "/categories" ||
-  path === "/sources" || path === "/industries" || /^\/stories\/\d+(?:\/connections)?$/.test(path);
+  path === "/sources" || path === "/industries" || path === "/reports" || path === "/owner/notes" ||
+  /^\/stories\/\d+(?:\/(?:connections|notes))?$/.test(path) || /^\/reports\/\d+$/.test(path) || /^\/notes\/\d+$/.test(path);
 
 const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",

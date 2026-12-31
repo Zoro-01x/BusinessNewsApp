@@ -706,6 +706,6 @@ async def get_story_connections(story_id: int):
             continue
         hydrated = _hydrate_story(related)
         result.append(hydrated)
-        if len(result) >= 3:
+        if len(result) >= 5:
             break
     return result

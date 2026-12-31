@@ -6,6 +6,7 @@ import hmac
 import json
 import logging
 import os
+import re
 import sys
 import time
 
@@ -19,7 +20,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from config import FRONTEND_DIR, get_section
 from database import init_app_db
 from poller import start_poller_thread
-from routers import analysis, ingestion, moderation, stories, system
+from routers import analysis, ingestion, moderation, reports, stories, system
 from routers.stories import story_sort_datetime  # re-exported for callers/tests
 
 
@@ -124,11 +125,21 @@ async def require_admin_token(request: Request, call_next):
     (the public frontend only uses GETs, so readers are unaffected).
     """
     path = request.url.path
+    # Batch 2: reader reports + public notes are intentional public writes
+    # (sanitized + rate-limited in routers/reports.py). Owner reads
+    # (GET /reports, /owner/*) stay admin-gated even though they are GETs.
+    public_write = request.method == "POST" and (
+        path == "/reports" or re.fullmatch(r"/stories/\d+/notes", path)
+    )
     protected = (
         request.method not in ("GET", "HEAD", "OPTIONS")
         or path.startswith("/moderation")
         or path == "/stats"
+        or path.startswith("/owner")
+        or (path == "/reports" and request.method == "GET")
     )
+    if public_write:
+        protected = False
     if not protected:
         return await call_next(request)
     expected = os.environ.get("ADMIN_TOKEN", "")
@@ -254,6 +265,7 @@ if FRONTEND_DIR.exists():
 
 app.include_router(system.router)
 app.include_router(stories.router)
+app.include_router(reports.router)
 app.include_router(analysis.router)
 app.include_router(ingestion.router)
 app.include_router(moderation.router)
