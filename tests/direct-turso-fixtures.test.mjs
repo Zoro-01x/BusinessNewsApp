@@ -16,15 +16,20 @@ test("business relevance keeps clear economy stories and blocks lifestyle leakag
   assert.equal(__test.relevant({headline:"Geothermal reshaping grid investment",rss_category_slug:"business-economy"}),true);
   assert.equal(__test.relevant({headline:"How to plan a holiday",rss_category_slug:"business-economy"}),false);
 });
-test("feed ranking puts business before world and diversification caps repeated entities",()=>{
+test("default feed ranking puts recency before category priority",()=>{
   const rows=[
     {id:1,headline:"World markets report",rss_category_slug:"world-international",published_at:"2026-12-31 10:00:00"},
     {id:2,headline:"Indian company expands",rss_category_slug:"business-economy",published_at:"2026-12-30 10:00:00"},
     {id:3,headline:"Indian company reports profits",rss_category_slug:"business-economy",published_at:"2026-12-29 10:00:00"},
     {id:4,headline:"Banking technology update",rss_category_slug:"technology",published_at:"2026-12-28 10:00:00"}
   ];
-  const ranked=[...rows].sort((a,b)=>__test.priority(a)-__test.priority(b));
-  assert.equal(ranked[0].id,2);
+  const ranked=[...rows].sort(__test.compareDefaultFeed);
+  assert.deepEqual(ranked.map(r=>r.id),[1,2,3,4], "newer world story outranks older business stories");
+  const tied=[
+    {id:5,headline:"World markets update",rss_category_slug:"world-international",published_at:"2026-12-31 10:00:00"},
+    {id:6,headline:"Company earnings update",rss_category_slug:"business-economy",published_at:"2026-12-31 10:00:00"}
+  ].sort(__test.compareDefaultFeed);
+  assert.deepEqual(tied.map(r=>r.id),[6,5], "category priority only breaks exact timestamp ties");
   const selected=__test.diversify(ranked,4);
   assert.ok(selected.length>=2);
 });
@@ -129,7 +134,7 @@ function mockOrdered(rows, sql) {
   const out = [...rows];
   if (sql.includes("WHEN rss_subcategory_slug='startups'")) {
     const pr = r => r.rss_subcategory_slug === "startups" ? 2 : ({"business-economy":0,"markets-finance":1,"technology":2,"india-national":3,"world-international":4}[r.rss_category_slug] ?? 5);
-    out.sort((a, b) => pr(a) - pr(b) || byDateDesc(a, b));
+    out.sort((a, b) => String(b.published_at || b.created_at).localeCompare(String(a.published_at || a.created_at)) || pr(a) - pr(b) || b.id - a.id);
   } else if (mockScenario.qWords.length) {
     const score = r => mockScenario.qWords.reduce((n, w) =>
       n + (String(r.headline || "").toLowerCase().includes(w) ? 12 : 0)
@@ -257,6 +262,26 @@ test("mocked Turso pagination: pages are disjoint and full, total=40", async () 
     }
     const ids = [p0, p1, p2].flatMap(p => p.rows.map(r => r.id));
     assert.equal(new Set(ids).size, 30, "pages disjoint, irrelevant rows consumed from processed prefix");
+  });
+});
+
+test("mocked Turso default feed: newer stories outrank older business stories", async () => {
+  mockRows = [
+    makeMockRow(1, { headline: "Global investors lift markets as trade hopes improve", rss_category_slug: "world-international", published_at: "2026-12-31 12:00:00", created_at: "2026-12-31 12:00:00" }),
+    makeMockRow(2, { headline: "Chipmaker unveils faster processors for data centres", rss_category_slug: "technology", published_at: "2026-12-31 11:00:00", created_at: "2026-12-31 11:00:00" }),
+    makeMockRow(3, { headline: "Sensex closes higher as banking shares gain", rss_category_slug: "markets-finance", published_at: "2026-12-31 10:00:00", created_at: "2026-12-31 10:00:00" }),
+    makeMockRow(4, { headline: "Retailer expands stores after revenue growth", rss_category_slug: "business-economy", published_at: "2026-12-30 12:00:00", created_at: "2026-12-30 12:00:00" }),
+    makeMockRow(5, { headline: "Manufacturer raises earnings outlook for the year", rss_category_slug: "business-economy", published_at: "2026-12-29 12:00:00", created_at: "2026-12-29 12:00:00" })
+  ];
+  mockScenario = { qWords: [], cats: null };
+  mockCalls = [];
+  await withMockTurso(async () => {
+    const res = await handleDirect(new Request("https://wordds.pages.dev/stories?limit=5&snapshot_max_id=5"), testEnv);
+    assert.equal(res.status, 200);
+    const rows = await res.json();
+    assert.deepEqual(rows.map(r => r.id), [1, 2, 3, 4, 5]);
+    const ranked = mockCalls.find(c => c.sql.includes("LIMIT ? OFFSET ?"));
+    assert.ok(ranked.sql.includes("ORDER BY COALESCE(NULLIF(published_at,''),created_at) DESC,CASE WHEN"), ranked.sql.slice(-300));
   });
 });
 
