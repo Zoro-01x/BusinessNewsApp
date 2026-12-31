@@ -419,6 +419,17 @@ class LlmSummaryTests(unittest.TestCase):
         self.assertEqual(meta["provider"], "extractive")
         self.assertEqual(budget.metrics()["llm_attempted"], 0)
 
+    def test_fallback_below_gate_returns_empty(self):
+        budget, calls = self.budget([], {})
+        article = (
+            "The company reported stronger quarterly revenue on Tuesday as demand improved across regions. "
+            "Executives said disciplined cost control helped protect margins during the period. "
+            "Analysts noted hiring plans remain cautious while firms await clearer signals on rates."
+        )
+        summary, meta = budget.summarize("Title", article)
+        self.assertEqual(meta["provider"], "extractive")
+        self.assertEqual(summary, "")
+
     def test_article_fetch_failure_is_silent_and_uses_rss_fallback(self):
         fetch = Mock(side_effect=RuntimeError("network unavailable"))
         budget, calls = self.budget(

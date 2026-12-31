@@ -7,6 +7,7 @@ from fastapi import APIRouter, HTTPException
 from database import db_connection
 from ingestion import ensure_story_content
 from summarization import get_configured_summarizer, upsert_story_summary, validate_summary_word_count
+from text_cleaning import summary_gate_reason
 
 router = APIRouter()
 
@@ -128,7 +129,17 @@ def _set_moderation_status(story_id: int, status: str) -> dict:
 
 @router.post("/moderation/{story_id}/approve")
 async def approve_story(story_id: int):
-    """Approve a story for publication."""
+    """Approve a story for publication. Fails closed (409) when the stored
+    summary violates the 45-68 word QA gate; regenerate it first."""
+    with db_connection() as conn:
+        row = conn.execute(
+            "SELECT summary_60 FROM stories WHERE id = ?", (story_id,)
+        ).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Story not found")
+    reason = summary_gate_reason(row["summary_60"] or "")
+    if reason:
+        raise HTTPException(status_code=409, detail=f"summary gate failed: {reason}")
     return _set_moderation_status(story_id, "approved")
 
 

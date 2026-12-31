@@ -57,7 +57,7 @@ class MatchmakerTests(unittest.TestCase):
             "INSERT INTO stories (id, headline, summary_60, published_at, moderation_status) VALUES (2, ?, ?, ?, ?)",
             (
                 "Manufacturers delay equipment purchases as supplier costs rise",
-                "Small manufacturers report delayed equipment purchases as financing costs rise after lenders tighten credit.",
+                "Small manufacturers report delayed equipment purchases as financing costs rise after lenders tighten credit. Industry groups said the squeeze is forcing firms to postpone hiring, renegotiate supplier terms and draw down cash reserves while they wait for borrowing costs to stabilize over coming quarters ahead amid weak demand.",
                 "2026-12-30",
                 "pending",
             ),
@@ -114,6 +114,26 @@ class MatchmakerTests(unittest.TestCase):
         self.assertEqual(connection["relationship_type"], "possible")
         self.assertTrue(connection["evidence_from_story"])
         self.assertTrue(connection["evidence_to_story"])
+
+    def test_publish_blocked_when_summary_fails_gate(self):
+        self.conn.execute(
+            "INSERT INTO stories (id, headline, summary_60, published_at, moderation_status) VALUES (3, ?, ?, ?, 'pending')",
+            (
+                "Central bank raises benchmark rate again",
+                "The central bank raised rates by 25 basis points today.",
+                "2026-12-30",
+            ),
+        )
+        self.conn.commit()
+        result = match_story(
+            self.conn, 3, publish_after_matchmaker=True,
+            model_call=lambda _prompt: self._response("hook"),
+        )
+        self.assertEqual(result["status"], "summary_gate_failed")
+        story = self.conn.execute(
+            "SELECT moderation_status FROM stories WHERE id = 3"
+        ).fetchone()
+        self.assertEqual(story["moderation_status"], "pending")
 
     def test_rejects_absolute_will_claim(self):
         result = match_story(

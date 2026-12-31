@@ -2,6 +2,9 @@ name: Phase 3 gate audit (read-only)
 
 on:
   workflow_dispatch:
+  schedule:
+    # Weekly guardrail: posts an issue only when recent-health breaches.
+    - cron: "23 6 * * 1"
 
 permissions:
   contents: read
@@ -31,9 +34,13 @@ jobs:
           import json, os, urllib.request
           from datetime import datetime, timezone
           report = open("phase3_gate_audit.json", encoding="utf-8").read()
+          health = (json.loads(report).get("recent_health") or {})
+          if os.environ.get("GITHUB_EVENT_NAME") == "schedule" and not health.get("breached"):
+              print("weekly health check clean; skipping issue")
+              raise SystemExit(0)
           stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
           payload = json.dumps({
-              "title": "Phase 3 gate audit " + stamp + " (" + os.environ["GITHUB_SHA"][:7] + ")",
+              "title": ("[health breach] " if health.get("breached") else "") + "Phase 3 gate audit " + stamp + " (" + os.environ["GITHUB_SHA"][:7] + ")",
               "body": "Read-only audit of stored approved summaries against the Phase 3 gate "
                       "(run #" + os.environ["GITHUB_RUN_ID"] + "):\n\n```json\n" + report + "\n```",
           }).encode()
