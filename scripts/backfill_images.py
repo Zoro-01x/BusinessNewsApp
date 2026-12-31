@@ -25,6 +25,12 @@ HEADERS = {"User-Agent": BROWSER_UA}
 JUNK_IMG_MARKERS = ("sprite", "logo", "avatar", "icon", "pixel", "tracking", "placeholder")
 
 
+def upgrade_image_https(url: str) -> str:
+    if url and url.lower().startswith("http://"):
+        return "https://" + url[7:]
+    return url
+
+
 def is_good_image(url: str) -> bool:
     if not url or not url.startswith(("http://", "https://")):
         return False
@@ -92,7 +98,7 @@ def main():
     for sid, url in rows:
         img = feed_map.get(url)
         if img:
-            cur.execute("UPDATE stories SET image_url = ? WHERE id = ?", (img, sid))
+            cur.execute("UPDATE stories SET image_url = ? WHERE id = ?", (upgrade_image_https(img), sid))
             updated += 1
         else:
             remaining.append((sid, url))
@@ -111,7 +117,7 @@ def main():
                 img = fut.result()
                 done += 1
                 if img:
-                    cur.execute("UPDATE stories SET image_url = ? WHERE id = ?", (img, sid))
+                    cur.execute("UPDATE stories SET image_url = ? WHERE id = ?", (upgrade_image_https(img), sid))
                     og_updated += 1
                 else:
                     failures += 1

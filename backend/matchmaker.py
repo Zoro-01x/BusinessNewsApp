@@ -16,6 +16,7 @@ import requests
 
 from business_relevance import is_business_relevant
 from config import get_section
+from text_cleaning import summary_gate_reason
 
 _logger = logging.getLogger("businessnewsapp.matchmaker")
 
@@ -365,7 +366,7 @@ def _validate_payload(payload, current_id, current_evidence, candidate_map, note
 def match_story(conn, story_id, publish_after_matchmaker=False, model_call=None):
     """Index one finished story and save only evidence-validated connections."""
     story = conn.execute(
-        "SELECT id, headline, summary_60, published_at, rss_category_slug FROM stories WHERE id = ?",
+        "SELECT id, headline, summary_60, published_at, rss_category_slug, moderation_status FROM stories WHERE id = ?",
         (int(story_id),),
     ).fetchone()
     if not story:
@@ -392,6 +393,15 @@ def match_story(conn, story_id, publish_after_matchmaker=False, model_call=None)
         conn.commit()
     if not str(story["summary_60"] or "").strip():
         return {"status": "summary_missing", "connections": 0}
+    if (
+        publish_after_matchmaker
+        and str(story["moderation_status"] or "") == "pending"
+        and summary_gate_reason(story["summary_60"])
+    ):
+        # Fail closed: never publish a story whose stored summary violates
+        # the 45-68 word QA gate, whatever writer produced it. The pending
+        # retry pipeline clears the summary so it is regenerated.
+        return {"status": "summary_gate_failed", "connections": 0}
 
     candidates = conn.execute(
         """SELECT s.id, s.headline, s.summary_60, s.rss_category_slug, n.force_changed,

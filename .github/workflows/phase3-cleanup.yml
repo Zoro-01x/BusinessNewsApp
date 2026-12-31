@@ -1,0 +1,78 @@
+name: Phase 3 cleanup (dry-run)
+
+on:
+  workflow_dispatch:
+    inputs:
+      resummarize_limit:
+        description: "Stories to re-summarize in the dry-run sample (writes nothing)"
+        required: true
+        default: "25"
+        type: string
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  dry-run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      # Dry-run only: the script writes nothing unless --apply is passed,
+      # and this workflow never passes it. Applying fixes is a separate,
+      # explicitly approved step.
+      - name: Dry-run bounded Phase 3 cleanup (no writes)
+        env:
+          BUSINESSNEWS_DB: turso
+          TURSO_URL: ${{ secrets.TURSO_URL }}
+          TURSO_TOKEN: ${{ secrets.TURSO_TOKEN }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_AI_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          set -o pipefail
+          python scripts/cleanup_phase3_gate.py --resummarize-limit "${{ inputs.resummarize_limit || '25' }}" --out phase3_cleanup_report.json 2>&1 | tee phase3_cleanup.log
+      - name: Post dry-run report as an issue
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 - <<'PYEOF'
+          import json, os, urllib.request
+          from datetime import datetime, timezone
+          if os.path.exists("phase3_cleanup_report.json"):
+              report = open("phase3_cleanup_report.json", encoding="utf-8").read()
+              failed = False
+          else:
+              tail = open("phase3_cleanup.log", encoding="utf-8", errors="replace").read()[-6000:]
+              report = "Dry-run FAILED before writing a report. Log tail:\n\n```\n" + tail + "\n```"
+              failed = True
+          stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+          payload = json.dumps({
+              "title": ("Phase 3 cleanup dry-run FAILED " if failed else "Phase 3 cleanup dry-run ") + stamp + " (" + os.environ["GITHUB_SHA"][:7] + ")",
+              "body": "Dry-run only — no production rows were modified (run #" + os.environ["GITHUB_RUN_ID"] + "):\n\n```json\n" + report + "\n```",
+          }).encode()
+          req = urllib.request.Request(
+              "https://api.github.com/repos/" + os.environ["GITHUB_REPOSITORY"] + "/issues",
+              data=payload,
+              headers={"Authorization": "Bearer " + os.environ["GH_TOKEN"], "Accept": "application/vnd.github+json"},
+              method="POST",
+          )
+          with urllib.request.urlopen(req) as resp:
+              created = json.load(resp)
+          print("cleanup dry-run issue created:", created.get("html_url"))
+          PYEOF
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase3-cleanup-dry-run
+          path: |
+            phase3_cleanup_report.json
+            phase3_cleanup.log
+          if-no-files-found: warn

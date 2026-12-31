@@ -10,7 +10,7 @@ from database import db_connection
 from ingestion import _known_normalized_hashes, clean_rss_article_text, ensure_story_content, fetch_rss_feed, ingest_feed, load_reference_data  # compatibility import; no preload calls
 from rss_taxonomy import TAXONOMY_VERSION, classify_rss
 from business_relevance import business_relevance_reason
-from matchmaker import match_story
+from matchmaker import MatchmakerQuotaExhausted, match_story
 from summarization import clean_summary_text, get_configured_summarizer, upsert_story_summary, validate_summary_word_count
 from llm_summarization import SummaryRunBudget
 
@@ -274,7 +274,14 @@ def _retry_pending_story_pipeline(summary_budget, run_deadline, limit: int = 3) 
                 metrics["pending_retry_completed"] += 1
             else:
                 metrics["pending_retry_failed"] += 1
-                if retry_count >= 1:
+                if status == "summary_gate_failed":
+                    with db_connection() as conn:
+                        conn.execute(
+                            "UPDATE stories SET summary_60 = '' WHERE id = ? AND moderation_status = 'pending'",
+                            (story_id,),
+                        )
+                        conn.commit()
+                elif retry_count >= 1:
                     with db_connection() as conn:
                         conn.execute(
                             "UPDATE stories SET moderation_status = 'rejected' WHERE id = ? AND moderation_status = 'pending'",
@@ -287,6 +294,22 @@ def _retry_pending_story_pipeline(summary_budget, run_deadline, limit: int = 3) 
                 "story_id": story_id, "status": status,
                 "retry_count": retry_count + 1,
                 "connections": int(result.get("connections", 0)),
+            }, sort_keys=True, separators=(",", ":")))
+        except MatchmakerQuotaExhausted:
+            # Quota exhaustion is transient: defer without counting toward
+            # the two-strike rejection, or a quota window would permanently
+            # reject healthy pending stories minutes after ingestion.
+            with db_connection() as conn:
+                conn.execute(
+                    "UPDATE story_index_notes SET updated_at = CURRENT_TIMESTAMP WHERE story_id = ?",
+                    (story_id,),
+                )
+                conn.commit()
+            metrics["pending_retry_failed"] += 1
+            print("PENDING_STORY_RETRY " + json.dumps({
+                "story_id": story_id,
+                "status": "quota_deferred",
+                "retry_count": retry_count + 1,
             }, sort_keys=True, separators=(",", ":")))
         except Exception as exc:
             with db_connection() as conn:

@@ -419,6 +419,32 @@ class LlmSummaryTests(unittest.TestCase):
         self.assertEqual(meta["provider"], "extractive")
         self.assertEqual(budget.metrics()["llm_attempted"], 0)
 
+    def test_fallback_reused_extractive_instance_stays_gated(self):
+        # Regression: the validate import must not live inside the
+        # `extractive is None` branch, or the second fallback on the same
+        # budget crashes with UnboundLocalError in production.
+        budget, calls = self.budget(
+            [RuntimeError("down")] * 6,
+            {"GROQ_API_KEY": "g", "CLOUDFLARE_API_TOKEN": "m", "CLOUDFLARE_ACCOUNT_ID": "account", "OPENROUTER_API_KEY": "o"},
+        )
+        first, meta1 = budget.summarize("Title", VALID_60)
+        second, meta2 = budget.summarize("Title", VALID_60)
+        self.assertEqual(meta1["provider"], "extractive")
+        self.assertEqual(meta2["provider"], "extractive")
+        self.assertTrue(first)
+        self.assertTrue(second)
+
+    def test_fallback_below_gate_returns_empty(self):
+        budget, calls = self.budget([], {})
+        article = (
+            "The company reported stronger quarterly revenue on Tuesday as demand improved across regions. "
+            "Executives said disciplined cost control helped protect margins during the period. "
+            "Analysts noted hiring plans remain cautious while firms await clearer signals on rates."
+        )
+        summary, meta = budget.summarize("Title", article)
+        self.assertEqual(meta["provider"], "extractive")
+        self.assertEqual(summary, "")
+
     def test_article_fetch_failure_is_silent_and_uses_rss_fallback(self):
         fetch = Mock(side_effect=RuntimeError("network unavailable"))
         budget, calls = self.budget(

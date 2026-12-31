@@ -97,6 +97,24 @@ class PendingStoryRetryTests(unittest.TestCase):
         self.assertEqual(match.call_count, 1)
         self.assertTrue(self.conn.execute("SELECT summary_60 FROM stories WHERE id = 1").fetchone()[0])
 
+    def test_matchmaker_quota_defers_without_rejecting(self):
+        from matchmaker import MatchmakerQuotaExhausted
+
+        def store_summary(conn, story_id, summary, model):
+            conn.execute("UPDATE stories SET summary_60 = ? WHERE id = ?", (summary, story_id))
+
+        with patch.object(poller, "db_connection", self.db_context):
+            with patch.object(poller, "ensure_story_content", return_value="Supplier costs rose, forcing operators to reconsider margins, contracts and inventory decisions across the business."):
+                with patch.object(poller, "upsert_story_summary", side_effect=store_summary):
+                    with patch.object(poller, "match_story", side_effect=MatchmakerQuotaExhausted("quota")):
+                        result = poller._retry_pending_story_pipeline(
+                            FakeSummaryBudget(), time.perf_counter() + 60, limit=3
+                        )
+        self.assertEqual(result["pending_retry_rejected"], 0)
+        self.assertEqual(result["pending_retry_failed"], 1)
+        status = self.conn.execute("SELECT moderation_status FROM stories WHERE id = 1").fetchone()[0]
+        self.assertEqual(status, "pending")
+
     def test_non_business_pending_story_is_rejected_without_model_call(self):
         self.conn.execute("UPDATE stories SET headline = 'Netflix new series premiere this week', rss_category_slug = 'entertainment' WHERE id = 1")
         self.conn.commit()
