@@ -270,15 +270,15 @@
       ],
       "cachedUrls": [
         "/assets/styles.css?v=25",
-        "/assets/app.js?v=25",
         "/app",
-        "/assets/lib/summary-clean.mjs",
+        "/assets/app.js?v=25",
         "/assets/lib/projects-store.mjs",
         "/assets/lib/search.mjs",
+        "/assets/lib/summary-clean.mjs",
         "/assets/lib/measurement.js",
+        "/assets/manifest.webmanifest",
         "/assets/lib/image-url.mjs",
         "/assets/icon.svg",
-        "/assets/manifest.webmanifest",
         "/stories/26432/connections",
         "/stories/26435",
         "/stories?limit=500&offset=100&snapshot_max_id=26436",
@@ -298,11 +298,11 @@
       "cachedUrls": [
         "/assets/app.js?v=25",
         "/assets/styles.css?v=25",
-        "/assets/lib/search.mjs",
+        "/assets/lib/projects-store.mjs",
         "/app",
         "/assets/lib/summary-clean.mjs",
+        "/assets/lib/search.mjs",
         "/assets/lib/measurement.js",
-        "/assets/lib/projects-store.mjs",
         "/assets/lib/image-url.mjs",
         "/assets/icon.svg",
         "/assets/manifest.webmanifest",
@@ -323,28 +323,117 @@
         "wordds-shell-v25"
       ],
       "cachedUrls": [
-        "/assets/styles.css?v=25",
+        "/assets/app.js?v=25",
         "/app",
+        "/assets/styles.css?v=25",
         "/assets/lib/projects-store.mjs",
         "/assets/lib/search.mjs",
-        "/assets/app.js?v=25",
         "/assets/lib/summary-clean.mjs",
-        "/assets/lib/measurement.js",
         "/assets/lib/image-url.mjs",
         "/assets/manifest.webmanifest",
+        "/assets/lib/measurement.js",
         "/assets/icon.svg",
         "/stories/26432/connections",
         "/stories/26435",
         "/stories?limit=500&offset=100&snapshot_max_id=26436",
-        "/stories?limit=500&offset=600&snapshot_max_id=26436",
-        "/stories?limit=500&offset=1100&snapshot_max_id=26436",
-        "/stories?limit=500&offset=1487&snapshot_max_id=26436"
+        "/stories?limit=500&offset=600&snapshot_max_id=26436"
       ]
     }
   ],
-  "consoleErrors": [],
-  "httpErrors": [],
-  "failedApiResponses": [],
+  "consoleErrors": [
+    {
+      "viewport": "390x844",
+      "message": "Failed to load resource: the server responded with a status of 503 ()",
+      "location": {
+        "url": "https://wordds.pages.dev/stories?limit=500&offset=1487&snapshot_max_id=26436",
+        "line": 0,
+        "column": 0,
+        "lineNumber": 0,
+        "columnNumber": 0
+      }
+    },
+    {
+      "viewport": "390x844",
+      "message": "Failed to load resource: the server responded with a status of 503 ()",
+      "location": {
+        "url": "https://wordds.pages.dev/stories?limit=500&offset=1487&snapshot_max_id=26436",
+        "line": 0,
+        "column": 0,
+        "lineNumber": 0,
+        "columnNumber": 0
+      }
+    },
+    {
+      "viewport": "1200x800",
+      "message": "Failed to load resource: the server responded with a status of 503 ()",
+      "location": {
+        "url": "https://wordds.pages.dev/stories?limit=500&offset=600&snapshot_max_id=26436",
+        "line": 0,
+        "column": 0,
+        "lineNumber": 0,
+        "columnNumber": 0
+      }
+    },
+    {
+      "viewport": "1200x800",
+      "message": "Failed to load resource: the server responded with a status of 503 ()",
+      "location": {
+        "url": "https://wordds.pages.dev/stories?limit=500&offset=600&snapshot_max_id=26436",
+        "line": 0,
+        "column": 0,
+        "lineNumber": 0,
+        "columnNumber": 0
+      }
+    }
+  ],
+  "httpErrors": [
+    {
+      "viewport": "390x844",
+      "status": 503,
+      "url": "https://wordds.pages.dev/stories?limit=500&offset=1487&snapshot_max_id=26436",
+      "resourceType": "fetch"
+    },
+    {
+      "viewport": "390x844",
+      "status": 503,
+      "url": "https://wordds.pages.dev/stories?limit=500&offset=1487&snapshot_max_id=26436",
+      "resourceType": "fetch"
+    },
+    {
+      "viewport": "1200x800",
+      "status": 503,
+      "url": "https://wordds.pages.dev/stories?limit=500&offset=600&snapshot_max_id=26436",
+      "resourceType": "fetch"
+    },
+    {
+      "viewport": "1200x800",
+      "status": 503,
+      "url": "https://wordds.pages.dev/stories?limit=500&offset=600&snapshot_max_id=26436",
+      "resourceType": "fetch"
+    }
+  ],
+  "failedApiResponses": [
+    {
+      "viewport": "390x844",
+      "url": "https://wordds.pages.dev/stories?limit=500&offset=1487&snapshot_max_id=26436",
+      "status": 503
+    },
+    {
+      "viewport": "390x844",
+      "url": "https://wordds.pages.dev/stories?limit=500&offset=1487&snapshot_max_id=26436",
+      "status": 503
+    },
+    {
+      "viewport": "1200x800",
+      "url": "https://wordds.pages.dev/stories?limit=500&offset=600&snapshot_max_id=26436",
+      "status": 503
+    },
+    {
+      "viewport": "1200x800",
+      "url": "https://wordds.pages.dev/stories?limit=500&offset=600&snapshot_max_id=26436",
+      "status": 503
+    }
+  ],
   "brokenImages": [],
   "failedRequests": [],
   "imageHttpFailures": [],
@@ -1091,9 +1180,9 @@
         "hitClass": "",
         "navIntercepted": false
       },
-      "localStorageBefore": "{\"version\":1,\"projects\":[{\"id\":\"afbe5b76-1149-464c-b87f-130e393fcea4\",\"title\":\"QA-DELETE\",\"created\":\"2026-12-31T07:17:26.286Z\"},{\"id\":\"e5ffaf61-f4c7-4b96-a293-0b488789d3cd\",\"title\":\"QA-DELETE-ADD\",\"created\":\"2026-12-31T07:17:27.253Z\"}],\"projectStories\":[{\"projectId\":\"e5ffaf61-f4c7-4b96-a293-0b488789d3cd\",\"storyId\":\"26432\",\"added\":\"2026-12-31T07:17:27.254Z\"}],\"notes\":[{\"id\":\"976aa43d-fd53-489b-b15a-75fa8dcb92f4\",\"projectId\":\"afbe5b76-1149-464c-b87f-130e393fcea4\",\"storyId\":null,\"text\":\"Visual QA note\",\"created\":\"2026-12-31T07:17:27.403Z\"}],\"migrationVersion\":1}",
+      "localStorageBefore": "{\"version\":1,\"projects\":[{\"id\":\"66fa3c6a-bfe7-4be0-9e41-a0fbcc6b44c6\",\"title\":\"QA-DELETE\",\"created\":\"2026-12-31T07:27:11.013Z\"},{\"id\":\"825d39d7-70eb-49a3-8329-c57959dce7b5\",\"title\":\"QA-DELETE-ADD\",\"created\":\"2026-12-31T07:27:11.980Z\"}],\"projectStories\":[{\"projectId\":\"825d39d7-70eb-49a3-8329-c57959dce7b5\",\"storyId\":\"26432\",\"added\":\"2026-12-31T07:27:11.980Z\"}],\"notes\":[{\"id\":\"6901a729-ea78-4ce1-800c-2ca994ad73c3\",\"projectId\":\"66fa3c6a-bfe7-4be0-9e41-a0fbcc6b44c6\",\"storyId\":null,\"text\":\"Visual QA note\",\"created\":\"2026-12-31T07:27:12.130Z\"}],\"migrationVersion\":1}",
       "sheetCountAfterTap": 0,
-      "localStorageAfterTap": "{\"version\":1,\"projects\":[{\"id\":\"afbe5b76-1149-464c-b87f-130e393fcea4\",\"title\":\"QA-DELETE\",\"created\":\"2026-12-31T07:17:26.286Z\"},{\"id\":\"e5ffaf61-f4c7-4b96-a293-0b488789d3cd\",\"title\":\"QA-DELETE-ADD\",\"created\":\"2026-12-31T07:17:27.253Z\"}],\"projectStories\":[{\"projectId\":\"e5ffaf61-f4c7-4b96-a293-0b488789d3cd\",\"storyId\":\"26432\",\"added\":\"2026-12-31T07:17:27.254Z\"},{\"projectId\":\"afbe5b76-1149-464c-b87f-130e393fcea4\",\"storyId\":\"26435\",\"added\":\"2026-12-31T07:17:27.504Z\"}],\"notes\":[{\"id\":\"976aa43d-fd53-489b-b15a-75fa8dcb92f4\",\"projectId\":\"afbe5b76-1149-464c-b87f-130e393fcea4\",\"storyId\":null,\"text\":\"Visual QA note\",\"created\":\"2026-12-31T07:17:27.403Z\"}],\"migrationVersion\":1}",
+      "localStorageAfterTap": "{\"version\":1,\"projects\":[{\"id\":\"66fa3c6a-bfe7-4be0-9e41-a0fbcc6b44c6\",\"title\":\"QA-DELETE\",\"created\":\"2026-12-31T07:27:11.013Z\"},{\"id\":\"825d39d7-70eb-49a3-8329-c57959dce7b5\",\"title\":\"QA-DELETE-ADD\",\"created\":\"2026-12-31T07:27:11.980Z\"}],\"projectStories\":[{\"projectId\":\"825d39d7-70eb-49a3-8329-c57959dce7b5\",\"storyId\":\"26432\",\"added\":\"2026-12-31T07:27:11.980Z\"},{\"projectId\":\"66fa3c6a-bfe7-4be0-9e41-a0fbcc6b44c6\",\"storyId\":\"26435\",\"added\":\"2026-12-31T07:27:12.230Z\"}],\"notes\":[{\"id\":\"6901a729-ea78-4ce1-800c-2ca994ad73c3\",\"projectId\":\"66fa3c6a-bfe7-4be0-9e41-a0fbcc6b44c6\",\"storyId\":null,\"text\":\"Visual QA note\",\"created\":\"2026-12-31T07:27:12.130Z\"}],\"migrationVersion\":1}",
       "projectStoryIdsAfterTap": [
         "26435"
       ],
@@ -1105,7 +1194,7 @@
             "text": "Cupid crash rattles TFCI, PC Jeweller, V2 Retail and Baazar Style as stocks tumble up to 37% in 2 days. What's the Halwasiya link?\n\nEconomic Times · 1 hr ago"
           }
         ],
-        "store": "{\"version\":1,\"projects\":[{\"id\":\"afbe5b76-1149-464c-b87f-130e393fcea4\",\"title\":\"QA-DELETE\",\"created\":\"2026-12-31T07:17:26.286Z\"},{\"id\":\"e5ffaf61-f4c7-4b96-a293-0b488789d3cd\",\"title\":\"QA-DELETE-ADD\",\"created\":\"2026-12-31T07:17:27.253Z\"}],\"projectStories\":[{\"projectId\":\"e5ffaf61-f4c7-4b96-a293-0b488789d3cd\",\"storyId\":\"26432\",\"added\":\"2026-12-31T07:17:27.254Z\"},{\"projectId\":\"afbe5b76-1149-464c-b87f-130e393fcea4\",\"storyId\":\"26435\",\"added\":\"2026-12-31T07:17:27.504Z\"}],\"notes\":[{\"id\":\"976aa43d-fd53-489b-b15a-75fa8dcb92f4\",\"projectId\":\"afbe5b76-1149-464c-b87f-130e393fcea4\",\"storyId\":null,\"text\":\"Visual QA note\",\"created\":\"2026-12-31T07:17:27.403Z\"}],\"migrationVersion\":1}"
+        "store": "{\"version\":1,\"projects\":[{\"id\":\"66fa3c6a-bfe7-4be0-9e41-a0fbcc6b44c6\",\"title\":\"QA-DELETE\",\"created\":\"2026-12-31T07:27:11.013Z\"},{\"id\":\"825d39d7-70eb-49a3-8329-c57959dce7b5\",\"title\":\"QA-DELETE-ADD\",\"created\":\"2026-12-31T07:27:11.980Z\"}],\"projectStories\":[{\"projectId\":\"825d39d7-70eb-49a3-8329-c57959dce7b5\",\"storyId\":\"26432\",\"added\":\"2026-12-31T07:27:11.980Z\"},{\"projectId\":\"66fa3c6a-bfe7-4be0-9e41-a0fbcc6b44c6\",\"storyId\":\"26435\",\"added\":\"2026-12-31T07:27:12.230Z\"}],\"notes\":[{\"id\":\"6901a729-ea78-4ce1-800c-2ca994ad73c3\",\"projectId\":\"66fa3c6a-bfe7-4be0-9e41-a0fbcc6b44c6\",\"storyId\":null,\"text\":\"Visual QA note\",\"created\":\"2026-12-31T07:27:12.130Z\"}],\"migrationVersion\":1}"
       }
     },
     {
@@ -1122,9 +1211,9 @@
         "hitClass": "",
         "navIntercepted": false
       },
-      "localStorageBefore": "{\"version\":1,\"projects\":[{\"id\":\"892db5bd-292a-4a6b-9a92-2a2b1d330bd1\",\"title\":\"QA-DELETE\",\"created\":\"2026-12-31T07:18:29.817Z\"},{\"id\":\"246d3c82-0938-45e3-b40e-7b3192260b03\",\"title\":\"QA-DELETE-ADD\",\"created\":\"2026-12-31T07:18:30.785Z\"}],\"projectStories\":[{\"projectId\":\"246d3c82-0938-45e3-b40e-7b3192260b03\",\"storyId\":\"26432\",\"added\":\"2026-12-31T07:18:30.785Z\"}],\"notes\":[{\"id\":\"ca4fee2e-a3c1-485f-9649-95abda64c5cb\",\"projectId\":\"892db5bd-292a-4a6b-9a92-2a2b1d330bd1\",\"storyId\":null,\"text\":\"Visual QA note\",\"created\":\"2026-12-31T07:18:30.934Z\"}],\"migrationVersion\":1}",
+      "localStorageBefore": "{\"version\":1,\"projects\":[{\"id\":\"4f362f8e-d7c8-41a0-8252-01afb07af3e1\",\"title\":\"QA-DELETE\",\"created\":\"2026-12-31T07:28:12.928Z\"},{\"id\":\"965e8389-c990-4ece-8ba8-ecd021932271\",\"title\":\"QA-DELETE-ADD\",\"created\":\"2026-12-31T07:28:13.894Z\"}],\"projectStories\":[{\"projectId\":\"965e8389-c990-4ece-8ba8-ecd021932271\",\"storyId\":\"26432\",\"added\":\"2026-12-31T07:28:13.894Z\"}],\"notes\":[{\"id\":\"27e939a6-ee23-4ae8-bfa9-afd9c03f044e\",\"projectId\":\"4f362f8e-d7c8-41a0-8252-01afb07af3e1\",\"storyId\":null,\"text\":\"Visual QA note\",\"created\":\"2026-12-31T07:28:14.044Z\"}],\"migrationVersion\":1}",
       "sheetCountAfterTap": 0,
-      "localStorageAfterTap": "{\"version\":1,\"projects\":[{\"id\":\"892db5bd-292a-4a6b-9a92-2a2b1d330bd1\",\"title\":\"QA-DELETE\",\"created\":\"2026-12-31T07:18:29.817Z\"},{\"id\":\"246d3c82-0938-45e3-b40e-7b3192260b03\",\"title\":\"QA-DELETE-ADD\",\"created\":\"2026-12-31T07:18:30.785Z\"}],\"projectStories\":[{\"projectId\":\"246d3c82-0938-45e3-b40e-7b3192260b03\",\"storyId\":\"26432\",\"added\":\"2026-12-31T07:18:30.785Z\"},{\"projectId\":\"892db5bd-292a-4a6b-9a92-2a2b1d330bd1\",\"storyId\":\"26435\",\"added\":\"2026-12-31T07:18:31.017Z\"}],\"notes\":[{\"id\":\"ca4fee2e-a3c1-485f-9649-95abda64c5cb\",\"projectId\":\"892db5bd-292a-4a6b-9a92-2a2b1d330bd1\",\"storyId\":null,\"text\":\"Visual QA note\",\"created\":\"2026-12-31T07:18:30.934Z\"}],\"migrationVersion\":1}",
+      "localStorageAfterTap": "{\"version\":1,\"projects\":[{\"id\":\"4f362f8e-d7c8-41a0-8252-01afb07af3e1\",\"title\":\"QA-DELETE\",\"created\":\"2026-12-31T07:28:12.928Z\"},{\"id\":\"965e8389-c990-4ece-8ba8-ecd021932271\",\"title\":\"QA-DELETE-ADD\",\"created\":\"2026-12-31T07:28:13.894Z\"}],\"projectStories\":[{\"projectId\":\"965e8389-c990-4ece-8ba8-ecd021932271\",\"storyId\":\"26432\",\"added\":\"2026-12-31T07:28:13.894Z\"},{\"projectId\":\"4f362f8e-d7c8-41a0-8252-01afb07af3e1\",\"storyId\":\"26435\",\"added\":\"2026-12-31T07:28:14.127Z\"}],\"notes\":[{\"id\":\"27e939a6-ee23-4ae8-bfa9-afd9c03f044e\",\"projectId\":\"4f362f8e-d7c8-41a0-8252-01afb07af3e1\",\"storyId\":null,\"text\":\"Visual QA note\",\"created\":\"2026-12-31T07:28:14.044Z\"}],\"migrationVersion\":1}",
       "projectStoryIdsAfterTap": [
         "26435"
       ],
@@ -1136,7 +1225,7 @@
             "text": "Cupid crash rattles TFCI, PC Jeweller, V2 Retail and Baazar Style as stocks tumble up to 37% in 2 days. What's the Halwasiya link?\n\nEconomic Times · 1 hr ago"
           }
         ],
-        "store": "{\"version\":1,\"projects\":[{\"id\":\"892db5bd-292a-4a6b-9a92-2a2b1d330bd1\",\"title\":\"QA-DELETE\",\"created\":\"2026-12-31T07:18:29.817Z\"},{\"id\":\"246d3c82-0938-45e3-b40e-7b3192260b03\",\"title\":\"QA-DELETE-ADD\",\"created\":\"2026-12-31T07:18:30.785Z\"}],\"projectStories\":[{\"projectId\":\"246d3c82-0938-45e3-b40e-7b3192260b03\",\"storyId\":\"26432\",\"added\":\"2026-12-31T07:18:30.785Z\"},{\"projectId\":\"892db5bd-292a-4a6b-9a92-2a2b1d330bd1\",\"storyId\":\"26435\",\"added\":\"2026-12-31T07:18:31.017Z\"}],\"notes\":[{\"id\":\"ca4fee2e-a3c1-485f-9649-95abda64c5cb\",\"projectId\":\"892db5bd-292a-4a6b-9a92-2a2b1d330bd1\",\"storyId\":null,\"text\":\"Visual QA note\",\"created\":\"2026-12-31T07:18:30.934Z\"}],\"migrationVersion\":1}"
+        "store": "{\"version\":1,\"projects\":[{\"id\":\"4f362f8e-d7c8-41a0-8252-01afb07af3e1\",\"title\":\"QA-DELETE\",\"created\":\"2026-12-31T07:28:12.928Z\"},{\"id\":\"965e8389-c990-4ece-8ba8-ecd021932271\",\"title\":\"QA-DELETE-ADD\",\"created\":\"2026-12-31T07:28:13.894Z\"}],\"projectStories\":[{\"projectId\":\"965e8389-c990-4ece-8ba8-ecd021932271\",\"storyId\":\"26432\",\"added\":\"2026-12-31T07:28:13.894Z\"},{\"projectId\":\"4f362f8e-d7c8-41a0-8252-01afb07af3e1\",\"storyId\":\"26435\",\"added\":\"2026-12-31T07:28:14.127Z\"}],\"notes\":[{\"id\":\"27e939a6-ee23-4ae8-bfa9-afd9c03f044e\",\"projectId\":\"4f362f8e-d7c8-41a0-8252-01afb07af3e1\",\"storyId\":null,\"text\":\"Visual QA note\",\"created\":\"2026-12-31T07:28:14.044Z\"}],\"migrationVersion\":1}"
       }
     },
     {
@@ -1153,9 +1242,9 @@
         "hitClass": "",
         "navIntercepted": false
       },
-      "localStorageBefore": "{\"version\":1,\"projects\":[{\"id\":\"c82f1ec0-7b49-400a-94f8-2196dfb12684\",\"title\":\"QA-DELETE\",\"created\":\"2026-12-31T07:19:36.798Z\"},{\"id\":\"4dfa3910-b501-4106-9c95-957a3d92e637\",\"title\":\"QA-DELETE-ADD\",\"created\":\"2026-12-31T07:19:37.781Z\"}],\"projectStories\":[{\"projectId\":\"4dfa3910-b501-4106-9c95-957a3d92e637\",\"storyId\":\"26432\",\"added\":\"2026-12-31T07:19:37.781Z\"}],\"notes\":[{\"id\":\"98b694c3-b2c8-4aae-b79a-6be73bf45033\",\"projectId\":\"c82f1ec0-7b49-400a-94f8-2196dfb12684\",\"storyId\":null,\"text\":\"Visual QA note\",\"created\":\"2026-12-31T07:19:37.932Z\"}],\"migrationVersion\":1}",
+      "localStorageBefore": "{\"version\":1,\"projects\":[{\"id\":\"20c3786c-c416-4a16-b24f-8f0c76ad4548\",\"title\":\"QA-DELETE\",\"created\":\"2026-12-31T07:29:14.842Z\"},{\"id\":\"ed3d08e4-f333-4cb4-b07b-7bf45989b6f7\",\"title\":\"QA-DELETE-ADD\",\"created\":\"2026-12-31T07:29:15.825Z\"}],\"projectStories\":[{\"projectId\":\"ed3d08e4-f333-4cb4-b07b-7bf45989b6f7\",\"storyId\":\"26432\",\"added\":\"2026-12-31T07:29:15.825Z\"}],\"notes\":[{\"id\":\"77544c39-41e5-43d1-a7a0-c500f14c5e57\",\"projectId\":\"20c3786c-c416-4a16-b24f-8f0c76ad4548\",\"storyId\":null,\"text\":\"Visual QA note\",\"created\":\"2026-12-31T07:29:15.975Z\"}],\"migrationVersion\":1}",
       "sheetCountAfterTap": 0,
-      "localStorageAfterTap": "{\"version\":1,\"projects\":[{\"id\":\"c82f1ec0-7b49-400a-94f8-2196dfb12684\",\"title\":\"QA-DELETE\",\"created\":\"2026-12-31T07:19:36.798Z\"},{\"id\":\"4dfa3910-b501-4106-9c95-957a3d92e637\",\"title\":\"QA-DELETE-ADD\",\"created\":\"2026-12-31T07:19:37.781Z\"}],\"projectStories\":[{\"projectId\":\"4dfa3910-b501-4106-9c95-957a3d92e637\",\"storyId\":\"26432\",\"added\":\"2026-12-31T07:19:37.781Z\"},{\"projectId\":\"c82f1ec0-7b49-400a-94f8-2196dfb12684\",\"storyId\":\"26435\",\"added\":\"2026-12-31T07:19:38.032Z\"}],\"notes\":[{\"id\":\"98b694c3-b2c8-4aae-b79a-6be73bf45033\",\"projectId\":\"c82f1ec0-7b49-400a-94f8-2196dfb12684\",\"storyId\":null,\"text\":\"Visual QA note\",\"created\":\"2026-12-31T07:19:37.932Z\"}],\"migrationVersion\":1}",
+      "localStorageAfterTap": "{\"version\":1,\"projects\":[{\"id\":\"20c3786c-c416-4a16-b24f-8f0c76ad4548\",\"title\":\"QA-DELETE\",\"created\":\"2026-12-31T07:29:14.842Z\"},{\"id\":\"ed3d08e4-f333-4cb4-b07b-7bf45989b6f7\",\"title\":\"QA-DELETE-ADD\",\"created\":\"2026-12-31T07:29:15.825Z\"}],\"projectStories\":[{\"projectId\":\"ed3d08e4-f333-4cb4-b07b-7bf45989b6f7\",\"storyId\":\"26432\",\"added\":\"2026-12-31T07:29:15.825Z\"},{\"projectId\":\"20c3786c-c416-4a16-b24f-8f0c76ad4548\",\"storyId\":\"26435\",\"added\":\"2026-12-31T07:29:16.074Z\"}],\"notes\":[{\"id\":\"77544c39-41e5-43d1-a7a0-c500f14c5e57\",\"projectId\":\"20c3786c-c416-4a16-b24f-8f0c76ad4548\",\"storyId\":null,\"text\":\"Visual QA note\",\"created\":\"2026-12-31T07:29:15.975Z\"}],\"migrationVersion\":1}",
       "projectStoryIdsAfterTap": [
         "26435"
       ],
@@ -1167,7 +1256,7 @@
             "text": "Cupid crash rattles TFCI, PC Jeweller, V2 Retail and Baazar Style as stocks tumble up to 37% in 2 days. What's the Halwasiya link?\n\nEconomic Times · 1 hr ago"
           }
         ],
-        "store": "{\"version\":1,\"projects\":[{\"id\":\"c82f1ec0-7b49-400a-94f8-2196dfb12684\",\"title\":\"QA-DELETE\",\"created\":\"2026-12-31T07:19:36.798Z\"},{\"id\":\"4dfa3910-b501-4106-9c95-957a3d92e637\",\"title\":\"QA-DELETE-ADD\",\"created\":\"2026-12-31T07:19:37.781Z\"}],\"projectStories\":[{\"projectId\":\"4dfa3910-b501-4106-9c95-957a3d92e637\",\"storyId\":\"26432\",\"added\":\"2026-12-31T07:19:37.781Z\"},{\"projectId\":\"c82f1ec0-7b49-400a-94f8-2196dfb12684\",\"storyId\":\"26435\",\"added\":\"2026-12-31T07:19:38.032Z\"}],\"notes\":[{\"id\":\"98b694c3-b2c8-4aae-b79a-6be73bf45033\",\"projectId\":\"c82f1ec0-7b49-400a-94f8-2196dfb12684\",\"storyId\":null,\"text\":\"Visual QA note\",\"created\":\"2026-12-31T07:19:37.932Z\"}],\"migrationVersion\":1}"
+        "store": "{\"version\":1,\"projects\":[{\"id\":\"20c3786c-c416-4a16-b24f-8f0c76ad4548\",\"title\":\"QA-DELETE\",\"created\":\"2026-12-31T07:29:14.842Z\"},{\"id\":\"ed3d08e4-f333-4cb4-b07b-7bf45989b6f7\",\"title\":\"QA-DELETE-ADD\",\"created\":\"2026-12-31T07:29:15.825Z\"}],\"projectStories\":[{\"projectId\":\"ed3d08e4-f333-4cb4-b07b-7bf45989b6f7\",\"storyId\":\"26432\",\"added\":\"2026-12-31T07:29:15.825Z\"},{\"projectId\":\"20c3786c-c416-4a16-b24f-8f0c76ad4548\",\"storyId\":\"26435\",\"added\":\"2026-12-31T07:29:16.074Z\"}],\"notes\":[{\"id\":\"77544c39-41e5-43d1-a7a0-c500f14c5e57\",\"projectId\":\"20c3786c-c416-4a16-b24f-8f0c76ad4548\",\"storyId\":null,\"text\":\"Visual QA note\",\"created\":\"2026-12-31T07:29:15.975Z\"}],\"migrationVersion\":1}"
       }
     }
   ],
@@ -1227,5 +1316,10 @@
     "topNavVisible": true,
     "bottomNavDisplay": "none"
   },
-  "failures": []
+  "failures": [
+    "Browser console errors at 390x844",
+    "API request failure at 390x844",
+    "Browser console errors at 1200x800",
+    "API request failure at 1200x800"
+  ]
 }
