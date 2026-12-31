@@ -90,6 +90,8 @@ function makeMockRow(i, overrides = {}) {
 let mockRows = [];
 let mockCalls = [];
 let mockScenario = { qWords: [], cats: null };
+let mockConnections = [];
+const CONN_COLS = ["connection_id","why_it_matters_hook","shared_force","relationship_type","hedge_level","id","headline","summary_60","source_url","source_name","published_at","created_at","image_url","rss_category_slug","author","tags","impact_tags"];
 const MOCK_COLS = ["id","headline","summary_60","source_url","source_name","author","published_at","category_id","industry_id","tags","impact_tags","image_url","is_breaking","moderation_status","created_at","rss_category_slug","rss_subcategory_slug","category_name","category_slug","industry_name","industry_slug"];
 
 function toCell(v) {
@@ -159,6 +161,13 @@ async function mockTursoFetch(url, init) {
   if (sql.includes("FROM ranked")) {
     const [lim, off] = args.slice(-2);
     return pipeline(MOCK_COLS, mockOrdered(mockFiltered(args), sql).slice(off, off + lim));
+  }
+  if (sql.includes("SELECT id FROM stories WHERE id=?")) {
+    const row = mockRows.find(r => r.id === args[0] && r.moderation_status === "approved");
+    return pipeline(["id"], row ? [{ id: row.id }] : []);
+  }
+  if (sql.includes("FROM story_connections")) {
+    return pipeline(CONN_COLS, mockConnections);
   }
   if (sql.includes("WHERE s.id=?")) {
     const row = mockRows.find(r => r.id === args[0]);
@@ -266,4 +275,21 @@ test("list column list is explicit and excludes the article body", () => {
   assert.ok(!__test.LIST_COLUMNS.split(",").includes("s.content"));
   assert.ok(__test.LIST_COLUMNS.includes("s.summary_60"));
   assert.equal(__test.escapeLike("50%_off"), "50\\%\\_off");
+});
+
+test("connections endpoint sends long-lived cache headers and filters irrelevant rows", async () => {
+  mockRows = [makeMockRow(1), makeMockRow(2), makeMockRow(3, { headline: "How to plan a holiday trip with family guides" })];
+  mockConnections = [2, 3].map((id, i) => ({ ...makeMockRow(id, id === 3 ? { headline: "How to plan a holiday trip with family guides" } : {}), connection_id: i + 1, why_it_matters_hook: "Causal hook " + id, shared_force: "shared force", relationship_type: "possible", hedge_level: "possible" }));
+  mockScenario = { qWords: [], cats: null };
+  await withMockTurso(async () => {
+    const res = await handleDirect(new Request("https://wordds.pages.dev/stories/1/connections"), testEnv);
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get("cache-control") || "", /s-maxage=600/);
+    assert.match(res.headers.get("cache-control") || "", /stale-while-revalidate=86400/);
+    const rows = await res.json();
+    assert.equal(rows.length, 1, "irrelevant connection filtered out");
+    assert.equal(rows[0].id, 2);
+    const missing = await handleDirect(new Request("https://wordds.pages.dev/stories/999/connections"), testEnv);
+    assert.equal(missing.status, 404);
+  });
 });

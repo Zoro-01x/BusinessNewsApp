@@ -1591,7 +1591,7 @@ ok("final Wordds shell exposes only Feed, Projects and Search navigation", () =>
 ok("styles.css is the sole light-only visual source and uses the approved palette", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
-  assert.match(html, /styles\.css\?v=27/);
+  assert.match(html, /styles\.css\?v=28/);
   assert.doesNotMatch(html, /redesign\.css/);
   for (const token of ["--white:#FFFFFF","--black:#000000","--ink:#374151","--muted:#6B7280","--surface:#F3F4F6","--border:#E5E7EB","--dot:#1E40AF"]) assert.ok(css.includes(token), token);
   assert.match(css, /font-family:Nunito/);
@@ -1652,11 +1652,11 @@ ok("search is debounced server-side q with no full-corpus client download", () =
 ok("service worker cache version matches the final app and stylesheet assets", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(sw, /wordds-shell-v27/);
-  assert.match(sw, /styles\.css\?v=27/);
-  assert.match(sw, /app\.js\?v=27/);
+  assert.match(sw, /wordds-shell-v28/);
+  assert.match(sw, /styles\.css\?v=28/);
+  assert.match(sw, /app\.js\?v=28/);
   assert.doesNotMatch(sw, /redesign\.css/);
-  assert.match(html, /app\.js\?v=27/);
+  assert.match(html, /app\.js\?v=28/);
   assert.match(html, /serviceWorker\.register\("\/sw\.js"\)/);
   assert.match(sw, /SHELL_ASSETS=\["\/app"/);
 });
@@ -1778,6 +1778,21 @@ ok("app.js implements the deep-audit interaction fixes", () => {
   assert.match(app, /normSource/);
 });
 
+ok("detail view falls back to same-category stories and hooks are unclamped", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+  assert.match(app, /continue-row/);
+  assert.match(app, /More in /);
+  assert.match(app, /exclude_ids=/);
+  assert.doesNotMatch(css, /\.relevant-hook\{[^}]*line-clamp/);
+});
+
+ok("connections endpoint sends long-lived public cache headers (Pages)", () => {
+  const dt = fs.readFileSync(new URL("../../functions/_lib/direct-turso.js", import.meta.url), "utf8");
+  assert.match(dt, /s-maxage=600/);
+  assert.match(dt, /stale-while-revalidate=86400/);
+});
+
 ok("styles.css no longer clips long detail headlines and the note composer stays on-screen", () => {
   const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
   assert.doesNotMatch(css, /\.detail-top\{[^}]*max-height/);
@@ -1786,7 +1801,7 @@ ok("styles.css no longer clips long detail headlines and the note composer stays
 
 ok("service worker precaches only imported modules, resiliently", () => {
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(sw, /wordds-shell-v27/);
+  assert.match(sw, /wordds-shell-v28/);
   assert.match(sw, /allSettled/);
   for (const asset of ["summary-clean.mjs", "measurement.js", "image-url.mjs"]) assert.ok(sw.includes(asset), asset);
   for (const dead of ["entity.mjs", "graph.mjs", "date.mjs"]) assert.doesNotMatch(sw, new RegExp(dead));
