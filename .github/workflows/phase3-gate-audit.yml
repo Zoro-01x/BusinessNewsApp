@@ -1,0 +1,32 @@
+name: Phase 3 gate audit (read-only)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - arena/62f5a46e-businessnewsapp
+    paths:
+      - ".github/workflows/phase3-gate-audit.yml"
+      - "scripts/phase3_gate_audit.py"
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Audit stored summaries against the Phase 3 gate (read-only)
+        env:
+          BUSINESSNEWS_DB: turso
+          TURSO_URL: ${{ secrets.TURSO_URL }}
+          TURSO_TOKEN: ${{ secrets.TURSO_TOKEN }}
+        run: python scripts/phase3_gate_audit.py --out phase3_gate_audit.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phase3-gate-audit
+          path: phase3_gate_audit.json
+          if-no-files-found: error
