@@ -19,6 +19,10 @@ from config import get_section
 
 _logger = logging.getLogger("businessnewsapp.matchmaker")
 
+
+class MatchmakerQuotaExhausted(RuntimeError):
+    """Workers AI daily free neuron allocation exhausted (HTTP 429, code 4006)."""
+
 DEFAULT_MODEL = "@cf/zai-org/glm-4.7-flash"
 MAX_CANDIDATES = 50
 REQUEST_TIMEOUT_SECONDS = 20
@@ -156,7 +160,27 @@ def _cloudflare_generate(prompt):
         },
         timeout=REQUEST_TIMEOUT_SECONDS,
     )
-    response.raise_for_status()
+    if response.status_code == 429:
+        detail = ""
+        try:
+            errors = (response.json() or {}).get("errors") or []
+            detail = "; ".join(
+                str(e.get("code", "")) + " " + str(e.get("message", ""))
+                for e in errors if isinstance(e, dict)
+            )
+        except Exception:
+            detail = ""
+        if "4006" in detail or "neuron" in detail.casefold() or "free allocation" in detail.casefold():
+            raise MatchmakerQuotaExhausted(f"Workers AI quota exhausted (429): {detail[:300]}")
+    try:
+        response.raise_for_status()
+    except requests.HTTPError as exc:
+        snippet = ""
+        try:
+            snippet = response.text[:300]
+        except Exception:
+            snippet = ""
+        raise RuntimeError(f"Workers AI HTTP {response.status_code}: {snippet}") from exc
     payload = response.json()
     if isinstance(payload, dict) and payload.get("success") is False:
         raise RuntimeError("Workers AI returned success=false")
@@ -402,7 +426,7 @@ def backfill_matchmaker(limit=50, model_call=None):
     safe_limit = max(0, min(50, int(limit)))
     if safe_limit == 0:
         return {
-            "selected": 0, "completed": 0, "failed": 0, "connections": 0,
+            "selected": 0, "completed": 0, "failed": 0, "connections": 0, "quota_exhausted": False,
             "story_ids": [], "story_results": [],
             "coverage": {"one_plus": 0, "one_plus_pct": 0.0, "three_plus": 0, "three_plus_pct": 0.0},
             "connection_sample": [],
@@ -439,6 +463,7 @@ def backfill_matchmaker(limit=50, model_call=None):
     headlines = {int(row["id"]): str(row["headline"] or "") for row in eligible_rows}
 
     completed = failed = connections = 0
+    quota_exhausted = False
     story_results = []
     for current_id in story_ids:
         result = None
@@ -454,6 +479,13 @@ def backfill_matchmaker(limit=50, model_call=None):
                     connection_count = int(count_row[0] or 0)
                 error = None
                 break
+            except MatchmakerQuotaExhausted as exc:
+                quota_exhausted = True
+                _logger.warning(
+                    "MATCHMAKER_QUOTA_EXHAUSTED story_id=%s error=%s",
+                    current_id, str(exc)[:300],
+                )
+                break
             except requests.exceptions.Timeout as exc:
                 error = exc
                 if attempt == 0:
@@ -467,6 +499,15 @@ def backfill_matchmaker(limit=50, model_call=None):
                 error = exc
                 break
 
+        if quota_exhausted:
+            story_results.append({
+                "story_id": current_id,
+                "headline": headlines.get(current_id, ""),
+                "status": "quota_exhausted",
+                "connection_count": 0,
+            })
+            break
+
         if error is not None:
             failed += 1
             story_results.append({
@@ -477,8 +518,8 @@ def backfill_matchmaker(limit=50, model_call=None):
                 "error_type": type(error).__name__,
             })
             _logger.warning(
-                "MATCHMAKER_FAILED story_id=%s error_type=%s",
-                current_id, type(error).__name__,
+                "MATCHMAKER_FAILED story_id=%s error_type=%s error=%s",
+                current_id, type(error).__name__, str(error)[:300],
             )
             continue
 
@@ -529,6 +570,7 @@ def backfill_matchmaker(limit=50, model_call=None):
         "completed": completed,
         "failed": failed,
         "connections": connections,
+        "quota_exhausted": quota_exhausted,
         "story_ids": sample_ids,
         "story_results": story_results,
         "coverage": {

@@ -12,7 +12,7 @@ import requests
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend"))
 
-from matchmaker import _cloudflare_generate, backfill_matchmaker, ensure_matchmaker_schema, match_story
+from matchmaker import MatchmakerQuotaExhausted, _cloudflare_generate, backfill_matchmaker, ensure_matchmaker_schema, match_story
 
 
 class MatchmakerTests(unittest.TestCase):
@@ -276,6 +276,69 @@ class MatchmakerTests(unittest.TestCase):
         # never-attempted story, then the pending retry.
         self.assertEqual(first["story_ids"], [1, 2])
         self.assertEqual(second["story_ids"], [3, 6])
+        conn.close()
+
+
+    def test_cloudflare_quota_429_raises_quota_exhausted(self):
+        response = Mock(status_code=429)
+        response.json.return_value = {
+            "success": False,
+            "errors": [{"code": 4006, "message": "you have used up your daily free allocation of 10,000 neurons"}],
+        }
+        with patch.dict(os.environ, {
+            "CLOUDFLARE_API_TOKEN": "test-token",
+            "CLOUDFLARE_ACCOUNT_ID": "test-account",
+        }):
+            with patch("matchmaker.requests.post", return_value=response):
+                with self.assertRaises(MatchmakerQuotaExhausted):
+                    _cloudflare_generate("test prompt")
+
+    def test_backfill_stops_batch_on_quota_exhausted(self):
+        conn = sqlite3.connect(":memory:")
+        conn.row_factory = sqlite3.Row
+        conn.execute(
+            """CREATE TABLE stories (
+                id INTEGER PRIMARY KEY,
+                headline TEXT,
+                summary_60 TEXT,
+                published_at TEXT,
+                created_at TEXT,
+                moderation_status TEXT DEFAULT 'approved',
+                rss_category_slug TEXT DEFAULT 'business-economy'
+            )"""
+        )
+        ensure_matchmaker_schema(conn)
+        for story_id in (1, 2, 3):
+            conn.execute(
+                "INSERT INTO stories (id, headline, summary_60, published_at, created_at) VALUES (?, ?, ?, ?, ?)",
+                (story_id, f"Company {story_id} reports rising business costs",
+                 "A sufficiently long summary about financing costs and business decisions.",
+                 f"2026-01-0{story_id}", f"2026-01-0{story_id}"),
+            )
+        conn.commit()
+
+        @contextmanager
+        def fake_db():
+            yield conn
+
+        with patch("database.db_connection", fake_db):
+            with patch(
+                "matchmaker.match_story",
+                side_effect=[
+                    {"status": "complete", "connections": 1},
+                    MatchmakerQuotaExhausted("Workers AI quota exhausted (429)"),
+                ],
+            ) as match:
+                result = backfill_matchmaker(50)
+
+        self.assertEqual(match.call_count, 2)
+        self.assertTrue(result["quota_exhausted"])
+        self.assertEqual(result["failed"], 0)
+        self.assertEqual(result["completed"], 1)
+        self.assertEqual(
+            [item["status"] for item in result["story_results"]],
+            ["complete", "quota_exhausted"],
+        )
         conn.close()
 
 

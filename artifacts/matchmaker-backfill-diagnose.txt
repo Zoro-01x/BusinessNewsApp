@@ -1,6 +1,0 @@
-token_present: True token_len: 53
-account_present: True account_prefix: c80ca8...
-MODELS_STATUS: 200
-MODELS_BODY: {"success":true,"result":[{"id":"fd81c856-07a9-4965-9241-a124f369826c","source":1,"name":"@cf/thinkingmachines/inkling-2-small","description":"Inkling 2 Small is a multimodal Mixture-of-Experts model from Thinking Machines Lab with 594B total and 18B active parameters and up to 1M tokens of context. It accepts text and image inputs and generates text, with built-in reasoning and tool calling.","task":{"id":"c329a1f9-323d-4e91-b2aa-582dd4188d34","name":"Text Generation","description":"Family of generative text models, such as large language models (LLM), that can be adapted for a variety of natural language tasks."},"created_at":"2026-11-09 23:34:25.355","tags":[],"properties":[{"property_id":"require_workers_paid","value":"true"},{"property_id":"context_window","value":"1048576"},{"property_id":"function_calling","value":"true"},{"property_id":"reasoning","value":"true"},{"property_id":"
-RUN_STATUS: 429 model: @cf/zai-org/glm-4.7-flash
-RUN_BODY: {"errors":[{"message":"AiError: AiError: you have used up your daily free allocation of 10,000 neurons, please upgrade to Cloudflare's Workers Paid plan if you would like to continue usage. (6157b577-b982-4964-9d45-2fcff1ea9e2a)","code":4006}],"success":false,"result":{},"messages":[]}
