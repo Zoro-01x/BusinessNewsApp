@@ -8,12 +8,6 @@ on:
         required: true
         default: "25"
         type: string
-  push:
-    branches:
-      - arena/62f5a46e-businessnewsapp
-    paths:
-      - ".github/workflows/phase3-cleanup.yml"
-      - "scripts/cleanup_phase3_gate.py"
 
 permissions:
   contents: read
