@@ -398,7 +398,7 @@ def match_story(conn, story_id, publish_after_matchmaker=False, model_call=None)
 
 
 def backfill_matchmaker(limit=50, model_call=None):
-    """Index the latest bounded story sample and report coverage/evidence for audit."""
+    """Index the next bounded batch of unindexed stories (oldest first) and report coverage/evidence for audit."""
     safe_limit = max(0, min(50, int(limit)))
     if safe_limit == 0:
         return {
@@ -411,13 +411,23 @@ def backfill_matchmaker(limit=50, model_call=None):
 
     with db_connection() as conn:
         ensure_matchmaker_schema(conn)
+        # Walk the archive oldest-first: only stories without a complete
+        # index note are eligible, never-attempted stories before pending
+        # retries. Repeated runs therefore advance through older stories
+        # instead of revisiting the newest 50 (which are already complete).
         rows = conn.execute(
-            """SELECT s.id, s.headline, s.rss_category_slug FROM stories s
+            """SELECT s.id, s.headline, s.rss_category_slug
+               FROM stories s
+               LEFT JOIN story_index_notes n ON n.story_id = s.id
                WHERE s.moderation_status = 'approved'
                  AND TRIM(COALESCE(s.summary_60, '')) <> ''
-               ORDER BY COALESCE(NULLIF(s.published_at, ''), s.created_at) DESC, s.id DESC
+                 AND (n.story_id IS NULL OR n.status <> 'complete')
+               ORDER BY
+                 CASE WHEN n.story_id IS NULL THEN 0 ELSE 1 END,
+                 COALESCE(NULLIF(s.published_at, ''), s.created_at) ASC,
+                 s.id ASC
                LIMIT ?""",
-            (min(500, safe_limit * 5),),
+            (min(2000, max(500, safe_limit * 20)),),
         ).fetchall()
         eligible_rows = [
         row for row in rows

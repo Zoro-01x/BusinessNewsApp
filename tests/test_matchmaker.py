@@ -218,5 +218,66 @@ class MatchmakerTests(unittest.TestCase):
         conn.close()
 
 
+    def test_backfill_walks_oldest_unindexed_stories_first(self):
+        conn = sqlite3.connect(":memory:")
+        conn.row_factory = sqlite3.Row
+        conn.execute(
+            """CREATE TABLE stories (
+                id INTEGER PRIMARY KEY,
+                headline TEXT,
+                summary_60 TEXT,
+                published_at TEXT,
+                created_at TEXT,
+                moderation_status TEXT DEFAULT 'approved',
+                rss_category_slug TEXT DEFAULT 'business-economy'
+            )"""
+        )
+        ensure_matchmaker_schema(conn)
+        summary = "A sufficiently long summary about financing costs and business decisions."
+
+        def add(story_id, published, note_status=None, summary_text=summary):
+            conn.execute(
+                "INSERT INTO stories (id, headline, summary_60, published_at, created_at) VALUES (?, ?, ?, ?, ?)",
+                (story_id, f"Company {story_id} reports rising business costs", summary_text, published, published),
+            )
+            if note_status:
+                conn.execute(
+                    "INSERT INTO story_index_notes (story_id, status) VALUES (?, ?)",
+                    (story_id, note_status),
+                )
+
+        add(1, "2026-01-01")
+        add(2, "2026-01-02")
+        add(3, "2026-12-30")
+        add(4, "2026-01-03", note_status="complete")
+        add(5, "2025-12-31", summary_text="")
+        add(6, "2026-01-04", note_status="pending")
+        conn.commit()
+
+        @contextmanager
+        def fake_db():
+            yield conn
+
+        def fake_match(conn_arg, story_id, model_call=None):
+            conn_arg.execute(
+                "INSERT OR REPLACE INTO story_index_notes (story_id, status) VALUES (?, 'complete')",
+                (story_id,),
+            )
+            conn_arg.commit()
+            return {"status": "complete", "connections": 0}
+
+        with patch("database.db_connection", fake_db):
+            with patch("matchmaker.match_story", side_effect=fake_match):
+                first = backfill_matchmaker(2)
+                second = backfill_matchmaker(2)
+
+        # Batch 1: oldest never-attempted stories (complete and
+        # summary-less stories are skipped). Batch 2: the remaining
+        # never-attempted story, then the pending retry.
+        self.assertEqual(first["story_ids"], [1, 2])
+        self.assertEqual(second["story_ids"], [3, 6])
+        conn.close()
+
+
 if __name__ == "__main__":
     unittest.main()
