@@ -9,6 +9,9 @@ on:
       - ".github/workflows/phase3-gate-audit.yml"
       - "scripts/phase3_gate_audit.py"
 
+permissions:
+  contents: read
+
 jobs:
   audit:
     runs-on: ubuntu-latest
@@ -25,6 +28,25 @@ jobs:
           TURSO_URL: ${{ secrets.TURSO_URL }}
           TURSO_TOKEN: ${{ secrets.TURSO_TOKEN }}
         run: python scripts/phase3_gate_audit.py --out phase3_gate_audit.json
+      - name: Post report as a commit comment (readable via the GitHub API)
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 - <<'PYEOF'
+          import json, os, urllib.request
+          report = open("phase3_gate_audit.json", encoding="utf-8").read()
+          body = "Phase 3 gate audit (read-only) for commit " + os.environ["GITHUB_SHA"][:7] + ":\n\n```json\n" + report + "\n```"
+          payload = json.dumps({"body": body}).encode()
+          req = urllib.request.Request(
+              "https://api.github.com/repos/" + os.environ["GITHUB_REPOSITORY"] + "/commits/" + os.environ["GITHUB_SHA"] + "/comments",
+              data=payload,
+              headers={"Authorization": "Bearer " + os.environ["GH_TOKEN"], "Accept": "application/vnd.github+json"},
+              method="POST",
+          )
+          urllib.request.urlopen(req)
+          print("commit comment posted")
+          PYEOF
       - uses: actions/upload-artifact@v4
         with:
           name: phase3-gate-audit
