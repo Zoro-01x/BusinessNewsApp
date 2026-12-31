@@ -216,6 +216,18 @@ def main():
 
         eligible, sample = select_resummarize_sample(conn, args.resummarize_limit)
         report["resummarize"]["eligible_total"] = len(eligible)
+        buckets = {"800_1199": 0, "1200_1999": 0, "2000_3999": 0, "4000_plus": 0}
+        for row in eligible:
+            length = int(row["content_len"] or 0)
+            if length < 1200:
+                buckets["800_1199"] += 1
+            elif length < 2000:
+                buckets["1200_1999"] += 1
+            elif length < 4000:
+                buckets["2000_3999"] += 1
+            else:
+                buckets["4000_plus"] += 1
+        report["resummarize"]["eligible_content_len_buckets"] = buckets
         budget = SummaryRunBudget()
         report["resummarize"].update(resummarize_sample(conn, sample, budget, args.apply))
 
