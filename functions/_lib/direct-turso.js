@@ -153,4 +153,21 @@ export async function handleDirect(request,env){
  return json({detail:"Not found"},404);
 }
 
+// Phase 4 SSR helpers: one approved story for /story/{id} unfurls, and the
+// sitemap row set. Both reuse the same Turso pipeline access as the JSON API.
+export async function getStoryForSsr(env, id) {
+  const rows = await query(env, "SELECT id,headline,summary_60,image_url,source_name,published_at,created_at,rss_category_slug,author FROM stories WHERE id=? AND moderation_status='approved'", [Number(id)]);
+  if (!rows.length) return null;
+  const story = hydrate(rows[0]);
+  if (!story.summary_60 && rows[0].summary_60) {
+    // hydrate() blanks <25-word summaries for the feed; SSR still shows the
+    // stored text (cleaned) as the page body/meta description.
+    story.summary_60 = cleanSummary(rows[0].summary_60, rows[0].author, rows[0].headline);
+  }
+  return story;
+}
+export async function listSitemapRows(env) {
+  return query(env, "SELECT id, COALESCE(NULLIF(published_at,''),created_at) AS d FROM stories WHERE moderation_status='approved' AND summary_60 IS NOT NULL AND (LENGTH(trim(summary_60))-LENGTH(replace(trim(summary_60),' ',''))+1)>=25 ORDER BY COALESCE(NULLIF(published_at,''),created_at) DESC, id DESC LIMIT 50000");
+}
+
 export const __test = { cleanSummary, hydrate, relevant, priority, diversify, escapeLike, slugify, SUBCATEGORY_NAMES, LIST_COLUMNS };

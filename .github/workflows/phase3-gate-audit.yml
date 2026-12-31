@@ -1,0 +1,54 @@
+name: Phase 3 gate audit (read-only)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Audit stored summaries against the Phase 3 gate (read-only)
+        env:
+          BUSINESSNEWS_DB: turso
+          TURSO_URL: ${{ secrets.TURSO_URL }}
+          TURSO_TOKEN: ${{ secrets.TURSO_TOKEN }}
+        run: python scripts/phase3_gate_audit.py --out phase3_gate_audit.json
+      - name: Post report as an issue (readable via the GitHub API)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 - <<'PYEOF'
+          import json, os, urllib.request
+          from datetime import datetime, timezone
+          report = open("phase3_gate_audit.json", encoding="utf-8").read()
+          stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+          payload = json.dumps({
+              "title": "Phase 3 gate audit " + stamp + " (" + os.environ["GITHUB_SHA"][:7] + ")",
+              "body": "Read-only audit of stored approved summaries against the Phase 3 gate "
+                      "(run #" + os.environ["GITHUB_RUN_ID"] + "):\n\n```json\n" + report + "\n```",
+          }).encode()
+          req = urllib.request.Request(
+              "https://api.github.com/repos/" + os.environ["GITHUB_REPOSITORY"] + "/issues",
+              data=payload,
+              headers={"Authorization": "Bearer " + os.environ["GH_TOKEN"], "Accept": "application/vnd.github+json"},
+              method="POST",
+          )
+          with urllib.request.urlopen(req) as resp:
+              created = json.load(resp)
+          print("audit issue created:", created.get("html_url"))
+          PYEOF
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phase3-gate-audit
+          path: phase3_gate_audit.json
+          if-no-files-found: error
