@@ -375,7 +375,9 @@ try {
 
     // Mobile filter-sheet screenshot; desktop exposes the category rail in the feed shell.
     if (viewport.mobile) {
-      await page.locator("[data-action=filter]").click();
+      // Header button only: the focus bar carries a second [data-action=filter],
+      // which strict-mode locator resolution rejects (master run 52984300422).
+      await page.locator("#feedHeaderActions [data-action=filter]").click();
       await page.locator(".sheet").waitFor({ state: "visible" });
       const filterPath = "artifacts/wordds-visual-qa/filter-" + viewport.name + ".png";
       await page.screenshot({ path: filterPath }); results.screenshots.push(filterPath);
