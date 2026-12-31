@@ -184,3 +184,21 @@
 .mode-toggle label{display:inline-flex;gap:6px;align-items:center;font-size:14px}
 .rail-suboption{padding-left:26px;font-size:12.5px}
 .rail-mode select{border:0;background:var(--surface);border-radius:10px;padding:9px 12px;color:var(--ink);font-size:13px}
+
+/* --- Pre-launch fix: safe-area header, pill theme switch, water flood, compact pills, meta wrap --- */
+.site-header{height:auto;min-height:72px;padding-top:env(safe-area-inset-top,0px)}
+.theme-toggle{width:54px;height:30px;border-radius:999px;border:1px solid var(--border);background:var(--surface);padding:0;position:relative;flex:none}
+.theme-toggle.squashing{animation:none}
+.theme-toggle .teardrop{position:absolute;top:50%;left:3px;width:22px;height:22px;border-radius:50%;background:var(--black);border:0;transform:translateY(-50%);transition:transform .38s cubic-bezier(.5,0,.3,1.35)}
+:root[data-theme="dark"] .theme-toggle .teardrop{transform:translate(24px,-50%)}
+.theme-toggle.squashing .teardrop{animation:knob-squash .95s cubic-bezier(.5,0,.3,1)}
+.theme-toggle.squashing.go-dark .teardrop{transform-origin:left center}
+.theme-toggle.squashing.go-light .teardrop{transform-origin:right center}
+@keyframes knob-squash{0%{scale:1 1}22%{scale:1.4 .64}48%{scale:.7 1.24}72%{scale:1.08 .94}100%{scale:1 1}}
+.theme-flood-rise{position:absolute;left:0;right:0;bottom:-2px;height:2px;border-radius:50% 50% 0 0/22px 22px 0 0;animation:theme-rise 1s cubic-bezier(.55,.06,.35,1) forwards}
+@keyframes theme-rise{to{height:calc(100% + 4px)}}
+@media (prefers-reduced-motion: reduce){.theme-flood-rise{animation:none;display:none}}
+.filter-pills{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.filter-pills::-webkit-scrollbar{display:none}
+.filter-pill{flex:none;white-space:nowrap}
+.story-meta{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:break-word;min-width:0}

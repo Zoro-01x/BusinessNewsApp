@@ -1,0 +1,36 @@
+name: Subcategory backfill (zero-LLM)
+
+# One-off deterministic backfill of stories.subcategory_slugs for stories
+# approved before Batch 3 AI classification. Dry-run by default; tick
+# "apply" to write. Idempotent (guarded UPDATE), safe to re-run.
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "Write updates (leave off for dry-run)"
+        type: boolean
+        default: false
+      limit:
+        description: "Cap planned updates (optional)"
+        type: string
+        default: ""
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run subcategory backfill against Turso
+        env:
+          TURSO_URL: ${{ secrets.TURSO_URL }}
+          TURSO_TOKEN: ${{ secrets.TURSO_TOKEN }}
+        run: |
+          args=(--turso)
+          if [ "${{ inputs.apply }}" = "true" ]; then args+=(--apply); fi
+          if [ -n "${{ inputs.limit }}" ]; then args+=(--limit "${{ inputs.limit }}"); fi
+          python scripts/backfill_subcategories.py "${args[@]}"
