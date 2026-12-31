@@ -143,7 +143,7 @@ jobs:
         run: node frontend/tests/visual-qa.mjs
 
       - name: Upload visual QA evidence
-        if: always()
+        if: ${{ always() && (github.event_name == 'push' || github.event_name == 'workflow_run') }}
         uses: actions/upload-artifact@v4
         with:
           name: wordds-visual-qa-${{ github.event_name }}-${{ github.run_id }}
