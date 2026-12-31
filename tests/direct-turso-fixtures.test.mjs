@@ -117,8 +117,9 @@ function mockFiltered(args) {
   let rows = mockRows.filter(r => r.moderation_status === "approved" && r.id <= args[0] && String(r.summary_60 || "").trim());
   if (mockScenario.cats) rows = rows.filter(r => mockScenario.cats.includes(r.rss_category_slug));
   if (mockScenario.qWords.length) {
+    const wordHit = (f, w) => new RegExp("\\b" + w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\w*").test(String(f || "").toLowerCase());
     rows = rows.filter(r => mockScenario.qWords.every(w =>
-      [r.headline, r.summary_60, r.source_name].some(f => String(f || "").toLowerCase().includes(w))));
+      [r.headline, r.summary_60, r.source_name].some(f => wordHit(f, w))));
   }
   return rows;
 }
@@ -131,10 +132,10 @@ function mockOrdered(rows, sql) {
     const pr = r => r.rss_subcategory_slug === "startups" ? 2 : ({"business-economy":0,"markets-finance":1,"technology":2,"india-national":3,"world-international":4}[r.rss_category_slug] ?? 5);
     out.sort((a, b) => pr(a) - pr(b) || byDateDesc(a, b));
   } else if (mockScenario.qWords.length) {
+    const hit = (f, w) => new RegExp("\\b" + w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\w*").test(String(f || "").toLowerCase());
     const score = r => mockScenario.qWords.reduce((n, w) =>
-      n + (String(r.headline || "").toLowerCase().includes(w) ? 12 : 0)
-        + (String(r.summary_60 || "").toLowerCase().includes(w) ? 11 : 0)
-        + (String(r.source_name || "").toLowerCase().includes(w) ? 11 : 0), 0);
+      n + ((hit(r.headline, w) || hit(r.summary_60, w) || hit(r.source_name, w)) ? 10 : 0)
+        + (hit(r.headline, w) ? 2 : 0) + (hit(r.summary_60, w) ? 1 : 0) + (hit(r.source_name, w) ? 1 : 0), 0);
     out.sort((a, b) => score(b) - score(a) || byDateDesc(a, b));
   } else {
     out.sort(byDateDesc);
@@ -242,7 +243,7 @@ test("mocked Turso pagination: pages are disjoint and full, total=40", async () 
   mockCalls = [];
   await withMockTurso(async () => {
     const page = async (offset) => {
-      const res = await handleDirect(new Request(`https://wordds.pages.dev/stories?limit=10&offset=${offset}&snapshot_max_id=40`), testEnv);
+      const res = await handleDirect(new Request(`https://wordds.pages.dev/stories?limit=10&offset=${offset}&snapshot_max_id=40&with_total=1`), testEnv);
       assert.equal(res.status, 200);
       return { rows: await res.json(), headers: res.headers };
     };
@@ -268,7 +269,7 @@ test("mocked Turso pagination: deep offset accumulates multiple SQL chunks", asy
   mockScenario = { qWords: [], cats: null };
   mockCalls = [];
   await withMockTurso(async () => {
-    const res = await handleDirect(new Request("https://wordds.pages.dev/stories?limit=40&offset=3000&snapshot_max_id=3400"), testEnv);
+    const res = await handleDirect(new Request("https://wordds.pages.dev/stories?limit=40&offset=3000&snapshot_max_id=3400&with_total=1"), testEnv);
     assert.equal(res.status, 200);
     const rows = await res.json();
     assert.equal(rows.length, 40, "deep page is full after chunk accumulation");
@@ -280,7 +281,7 @@ test("mocked Turso pagination: deep offset accumulates multiple SQL chunks", asy
   });
 });
 
-test("mocked Turso q: LIKE substring filtering in SQL before LIMIT finds late matches", async () => {
+test("mocked Turso q: whole-word filtering in SQL before LIMIT finds late matches", async () => {
   mockRows = Array.from({ length: 40 }, (_, i) => {
     const id = i + 1;
     return (id >= 31 && id <= 38)
@@ -290,13 +291,43 @@ test("mocked Turso q: LIKE substring filtering in SQL before LIMIT finds late ma
   mockScenario = { qWords: ["modi"], cats: null };
   mockCalls = [];
   await withMockTurso(async () => {
-    const res = await handleDirect(new Request("https://wordds.pages.dev/stories?q=Modi&limit=5&snapshot_max_id=40"), testEnv);
+    const res = await handleDirect(new Request("https://wordds.pages.dev/stories?q=Modi&limit=5&snapshot_max_id=40&with_total=1"), testEnv);
     assert.equal(res.status, 200);
     const rows = await res.json();
     assert.equal(rows.length, 5, "q=Modi&limit=5 no longer returns []");
     assert.ok(rows.every(r => String(r.headline).toLowerCase().includes("modi")));
     assert.equal(res.headers.get("X-Total-Count"), "8");
-    assert.ok(mockCalls.some(c => c.sql.includes("lower(s.headline) LIKE")), "q is filtered in SQL");
+    assert.ok(mockCalls.some(c => c.sql.includes("coalesce(s.headline") && c.args.some(a => a === "% modi%")), "q uses padded whole-word SQL patterns");
+  });
+});
+
+test("mocked Turso q=RBI: whole-word matches rank headline-first, substrings excluded", async () => {
+  mockRows = [
+    makeMockRow(1, { headline: "YouTube creator tube empire keeps growing fast", summary_60: "The tube empire grew again as audiences shifted to streaming platforms worldwide this week overall with creators signing bigger deals and advertisers chasing younger viewers across every major market today" }),
+    makeMockRow(2, { headline: "Orbiter docks with station crew module", summary_60: "The orbiter matched with the station as crews prepared for a busy schedule of experiments aboard and flight controllers tracked every system during the long approach sequence today overall" }),
+    makeMockRow(3, { headline: "RBI holds repo rate steady as inflation cools", summary_60: "The RBI kept the repo rate unchanged while inflation eased toward the target band over coming months as policymakers weighed growth momentum currency stability and food prices" }),
+    makeMockRow(4, { headline: "Markets cheer rate pause decision today", summary_60: "Traders welcomed the decision as the RBI stayed its hand amid cooling inflation and steady growth momentum across banking stocks while bond yields slipped further today overall" }),
+  ];
+  mockScenario = { qWords: ["rbi"], cats: null };
+  mockCalls = [];
+  await withMockTurso(async () => {
+    const res = await handleDirect(new Request("https://wordds.pages.dev/stories?q=RBI&limit=10&snapshot_max_id=4"), testEnv);
+    assert.equal(res.status, 200);
+    const rows = await res.json();
+    assert.deepEqual(rows.map(r => r.id), [3, 4], "headline whole-word RBI first, summary whole-word second, tube/orbiter substrings excluded");
+    assert.ok(mockCalls.some(c => c.sql.includes("coalesce(s.headline") && c.args.includes("% rbi%")), "handler sends padded whole-word patterns");
+  });
+});
+
+test("mocked Turso /stories: X-Total-Count is opt-in (no COUNT query by default)", async () => {
+  mockRows = Array.from({ length: 5 }, (_, i) => makeMockRow(i + 1));
+  mockScenario = { qWords: [], cats: null };
+  mockCalls = [];
+  await withMockTurso(async () => {
+    const res = await handleDirect(new Request("https://wordds.pages.dev/stories?limit=5&snapshot_max_id=5"), testEnv);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("X-Total-Count"), null, "no total header unless ?with_total=1");
+    assert.ok(!mockCalls.some(c => c.sql.includes("COUNT(*) AS total_count")), "no full-CTE COUNT query on the hot path");
   });
 });
 

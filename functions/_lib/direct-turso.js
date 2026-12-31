@@ -181,19 +181,25 @@ export async function handleDirect(request,env){
   const excludes=csv(q.get("exclude_ids")).map(Number).filter(Number.isFinite);if(excludes.length){where.push("s.id NOT IN ("+excludes.map(()=>"?").join(",")+")");args.push(...excludes)}
   if(q.has("impact")){where.push("s.id IN (SELECT sit.story_id FROM story_impact_tags sit JOIN impact_dimensions d ON d.id=sit.dimension_id WHERE d.slug=?)");args.push(q.get("impact"))}
   const from=q.get("date_from"),to=q.get("date_to");if(from){where.push("COALESCE(NULLIF(s.published_at,''),s.created_at)>=?");args.push(new Date(from+"T00:00:00+05:30").toISOString().slice(0,19).replace("T"," "))}if(to){where.push("COALESCE(NULLIF(s.published_at,''),s.created_at)<?");args.push(new Date(new Date(to+"T00:00:00+05:30").getTime()+86400000).toISOString().slice(0,19).replace("T"," "))}
-  // Server `q` semantics: LIKE substring, AND across words, each word in
-  // headline/summary/source. Filtering in SQL before LIMIT means matches
-  // beyond the first candidate window are found (the in-app search remains
-  // whole-word over the client corpus).
+  // Server `q` semantics: whole-word (word-start) match, AND across words,
+  // each word in headline/summary/source — identical to the FastAPI
+  // word_match_pattern semantics. Text is space-padded (common punctuation
+  // normalised to spaces) and each word prefix-matched, so "rbi" hits
+  // "RBI,"/"RBI's" but never substrings like "tube"/"orbiter". Filtering in
+  // SQL before LIMIT means matches beyond the first candidate window are found.
   const words=q.has("q")?q.get("q").trim().toLowerCase().split(/\s+/).filter(Boolean).slice(0,8):[];
-  for(const w of words){const pattern="%"+escapeLike(w)+"%";where.push("(lower(s.headline) LIKE ? ESCAPE '\\' OR lower(s.summary_60) LIKE ? ESCAPE '\\' OR lower(s.source_name) LIKE ? ESCAPE '\\')");args.push(pattern,pattern,pattern)}
+  const padded=col=>"' '||replace(replace(replace(lower(coalesce("+col+",'')),'’',' '),'-',' '),'.',' ')||' '";
+  const wordLike=(col,w)=>padded(col)+" LIKE ? ESCAPE '\\'";
+  for(const w of words){const pattern="% "+escapeLike(w)+"%";where.push("("+["s.headline","s.summary_60","s.source_name"].map(c=>wordLike(c,w)).join(" OR ")+")");args.push(pattern,pattern,pattern)}
   const base="WITH ranked AS (SELECT "+LIST_COLUMNS+",MIN(c.name) category_name,MIN(c.slug) category_slug,MIN(i.name) industry_name,MIN(i.slug) industry_slug,ROW_NUMBER() OVER(PARTITION BY s.source_name,CASE WHEN trim(s.headline)='' THEN s.id ELSE lower(trim(s.headline)) END ORDER BY COALESCE(NULLIF(s.published_at,''),s.created_at) DESC,s.id DESC) dup FROM stories s LEFT JOIN story_categories sc ON sc.story_id=s.id LEFT JOIN categories c ON c.id=sc.category_id LEFT JOIN story_industries si ON si.story_id=s.id LEFT JOIN industries i ON i.id=si.industry_id WHERE "+where.join(" AND ")+" GROUP BY s.id) SELECT "+LIST_OUTPUT_COLUMNS+" FROM ranked WHERE dup=1";
-  const totalCount=Number((await query(env,"SELECT COUNT(*) AS total_count FROM ("+base+")",args))[0]?.total_count||0);
+  // The full-CTE COUNT(*) is the most expensive query in this handler; only
+  // run it when explicitly requested (?with_total=1). The SPA never reads it.
+  const totalCount=q.get("with_total")==="1"?Number((await query(env,"SELECT COUNT(*) AS total_count FROM ("+base+")",args))[0]?.total_count||0):null;
   const defaultFeed=!cats.length&&!subsRaw.length&&!inds.length&&!src.length&&!from&&!to&&!q.has("ids")&&!excludes.length&&!q.has("impact")&&!words.length&&(q.get("sort")||"newest")==="newest";
   let orderSql,orderArgs=[];
   if(words.length){
    const scoreParts=[],scoreArgs=[];
-   for(const w of words){const pattern="%"+escapeLike(w)+"%";for(const [col,weight] of [["headline",12],["summary_60",11],["source_name",11]]){scoreParts.push("(CASE WHEN lower("+col+") LIKE ? ESCAPE '\\' THEN "+weight+" ELSE 0 END)");scoreArgs.push(pattern)}}
+   for(const w of words){const pattern="% "+escapeLike(w)+"%";const wm=["headline","summary_60","source_name"].map(c=>wordLike(c,w));scoreParts.push("(CASE WHEN "+wm.join(" OR ")+" THEN 10 ELSE 0 END)");scoreArgs.push(pattern,pattern,pattern);[2,1,1].forEach((weight,i)=>{scoreParts.push("(CASE WHEN "+wm[i]+" THEN "+weight+" ELSE 0 END)");scoreArgs.push(pattern)})}
    orderSql=" ORDER BY ("+scoreParts.join(" + ")+") DESC,COALESCE(NULLIF(published_at,''),created_at) DESC,id DESC";orderArgs=scoreArgs;
   }else if(defaultFeed){
    orderSql=" ORDER BY CASE WHEN rss_subcategory_slug='startups' THEN 2 WHEN rss_category_slug='business-economy' THEN 0 WHEN rss_category_slug='markets-finance' THEN 1 WHEN rss_category_slug='technology' THEN 2 WHEN rss_category_slug='india-national' THEN 3 WHEN rss_category_slug='world-international' THEN 4 ELSE 5 END,COALESCE(NULLIF(published_at,''),created_at) DESC,id DESC";
@@ -226,7 +232,7 @@ export async function handleDirect(request,env){
   // Slim list payloads: the explicit column list above never selects the
   // article body (`content` stays detail-only), so before/after are equal.
   const payloadBytes=new TextEncoder().encode(JSON.stringify(rows)).length;
-  return json(rows,200,{"X-Feed-Snapshot-Max-Id":String(max),"X-Feed-Payload-Bytes-Before":String(payloadBytes),"X-Feed-Payload-Bytes-After":String(payloadBytes),"X-Total-Count":String(totalCount),"X-Feed-Offset":String(offset),"X-Feed-Limit":String(limit),"X-Feed-Processed-Count":String(selected.length)});
+  return json(rows,200,{"X-Feed-Snapshot-Max-Id":String(max),"X-Feed-Payload-Bytes-Before":String(payloadBytes),"X-Feed-Payload-Bytes-After":String(payloadBytes),...(totalCount===null?{}:{"X-Total-Count":String(totalCount)}),"X-Feed-Offset":String(offset),"X-Feed-Limit":String(limit),"X-Feed-Processed-Count":String(selected.length)});
  }
  const m=p.match(/^\/stories\/(\d+)(?:\/(connections))?$/);if(m){await ensureBatch3Columns(env);
   const id=Number(m[1]);

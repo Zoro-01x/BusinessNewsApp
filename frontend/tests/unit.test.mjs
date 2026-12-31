@@ -1585,14 +1585,14 @@ ok("final Wordds shell exposes only Feed, Projects and Search navigation", () =>
   assert.match(html, /data-action="projects"/);
   assert.match(html, /data-action="search"/);
   assert.match(html, /data-action="settings"/);
-  assert.match(html, /data-action="filter"/);
+  assert.doesNotMatch(html, /data-action="filter"/); // pre-launch: Filter lives on the focus bar (app.js)
   assert.doesNotMatch(html, /Home|Markets|Briefing|Profile|Saved|Menu/);
 });
 
 ok("styles.css is the sole visual source, light palette tokens intact with scoped dark theme (Batch 1)", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
-  assert.match(html, /styles\.css\?v=32/);
+  assert.match(html, /styles\.css\?v=33/);
   assert.match(css, /:root\[data-theme="dark"\]\{[^}]*--white:#15171c/);
   assert.doesNotMatch(html, /redesign\.css/);
   for (const token of ["--white:#FFFFFF","--black:#000000","--ink:#374151","--muted:#6B7280","--surface:#F3F4F6","--border:#E5E7EB","--dot:#1E40AF"]) assert.ok(css.includes(token), token);
@@ -1654,11 +1654,11 @@ ok("search is debounced server-side q with no full-corpus client download", () =
 ok("service worker cache version matches the final app and stylesheet assets", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(sw, /wordds-shell-v32/);
-  assert.match(sw, /styles\.css\?v=32/);
-  assert.match(sw, /app\.js\?v=32/);
+  assert.match(sw, /wordds-shell-v33/);
+  assert.match(sw, /styles\.css\?v=33/);
+  assert.match(sw, /app\.js\?v=33/);
   assert.doesNotMatch(sw, /redesign\.css/);
-  assert.match(html, /app\.js\?v=32/);
+  assert.match(html, /app\.js\?v=33/);
   assert.match(html, /serviceWorker\.register\("\/sw\.js"\)/);
   assert.match(sw, /SHELL_ASSETS=\["\/app"/);
 });
@@ -1803,7 +1803,7 @@ ok("styles.css no longer clips long detail headlines and the note composer stays
 
 ok("service worker precaches only imported modules, resiliently", () => {
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(sw, /wordds-shell-v32/);
+  assert.match(sw, /wordds-shell-v33/);
   assert.match(sw, /allSettled/);
   for (const asset of ["summary-clean.mjs", "measurement.js", "image-url.mjs", "feed-prefs.mjs", "reader-store.mjs"]) assert.ok(sw.includes(asset), asset);
   for (const dead of ["entity.mjs", "graph.mjs", "date.mjs"]) assert.doesNotMatch(sw, new RegExp(dead));
@@ -2025,4 +2025,46 @@ ok("Batch 3 prefs: comboActive and suggestLabel understand subcategories", () =>
   assert.equal(comboActive([], "", ["cricket"]), true);
   assert.equal(comboActive([], "", []), false);
   assert.equal(suggestLabel([], "", null, ["cricket"]), "Cricket");
+});
+
+ok("Pre-launch boot: restored saved/pref feed is fetched on first load, not unfiltered home", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(app, /const bootKey=feedKey\(\);/);
+  assert.match(app, /state\.feedCache\[bootKey\]=Array\.isArray\(brows\)\?brows:\[\]/);
+  assert.match(app, /feedPath\(bootKey\)/);
+});
+ok("Pre-launch feedPath: subcategory segment slice keeps the first slug character", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(app, /subcategories="\+seg\.slice\(4\)/);
+  assert.doesNotMatch(app, /subcategories="\+seg\.slice\(5\)/);
+});
+ok("Pre-launch notes: clicked submitter decides visibility and public posts send visibility", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(app, /e\.submitter&&e\.submitter\.value==="public"/);
+  assert.match(app, /body:\{visibility:"public",body:text,/);
+});
+ok("Pre-launch shell: single Filter control (focus bar), no duplicate For-you pill", () => {
+  const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  assert.doesNotMatch(html, /mobile-filter/);
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  assert.doesNotMatch(app, /data-action="focus-foryou"/);
+  assert.match(app, /focus-filter-btn/);
+});
+ok("Pre-launch theme: pill switch knob, bottom-up flood, safe-area header, meta wraps", () => {
+  const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+  assert.match(css, /padding-top:env\(safe-area-inset-top/);
+  assert.match(css, /\.theme-toggle\{width:54px;height:30px;border-radius:999px/);
+  assert.match(css, /@keyframes knob-squash/);
+  assert.match(css, /@keyframes theme-rise\{to\{height:calc\(100% \+ 4px\)\}\}/);
+  assert.match(css, /\.story-meta\{white-space:normal;overflow:visible;text-overflow:clip;/);
+  assert.match(css, /\.filter-pills\{flex-wrap:nowrap;overflow-x:auto;/);
+});
+ok("Pre-launch filter sheet: category checkbox changes refresh the Show-N count", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(app, /\[data-filter-category\]"\)\)\{updateFilterStatusFromSheet\(\);updateFilterCount\(\);/);
+});
+ok("Pre-launch pills: active saved pref renders one compact indicator", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(app, /state\.activePrefId&&!state\.activeCategory/);
+  assert.match(app, /For you \\u00b7 /);
 });

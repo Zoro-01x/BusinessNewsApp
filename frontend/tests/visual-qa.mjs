@@ -375,9 +375,9 @@ try {
 
     // Mobile filter-sheet screenshot; desktop exposes the category rail in the feed shell.
     if (viewport.mobile) {
-      // Header button only: the focus bar carries a second [data-action=filter],
-      // which strict-mode locator resolution rejects (master run 52984300422).
-      await page.locator("#feedHeaderActions [data-action=filter]").click();
+      // Pre-launch: the duplicate header Filter button was removed; the
+      // single remaining Filter control lives on the focus bar.
+      await page.locator(".focus-bar [data-action=filter]").click();
       await page.locator(".sheet").waitFor({ state: "visible" });
       const filterPath = "artifacts/wordds-visual-qa/filter-" + viewport.name + ".png";
       await page.screenshot({ path: filterPath }); results.screenshots.push(filterPath);
@@ -565,7 +565,7 @@ try {
     results.brokenImages.push(...broken.map((src) => ({ viewport: viewport.name, src })));
     const sw = await page.evaluate(async () => {
       const reg = await navigator.serviceWorker.getRegistration("/");
-      const cacheNames = await caches.keys(); const cache = await caches.open("wordds-shell-v32"); const cachedUrls = (await cache.keys()).map(req => { const u = new URL(req.url); return u.pathname + u.search; }); return { registered: !!reg, active: !!reg?.active, scope: reg?.scope || null, cacheNames, cachedUrls };
+      const cacheNames = await caches.keys(); const cache = await caches.open("wordds-shell-v33"); const cachedUrls = (await cache.keys()).map(req => { const u = new URL(req.url); return u.pathname + u.search; }); return { registered: !!reg, active: !!reg?.active, scope: reg?.scope || null, cacheNames, cachedUrls };
     });
     results.serviceWorkers.push({ viewport: viewport.name, ...sw });
     if (!viewport.mobile) {
@@ -583,8 +583,8 @@ try {
     }));
     results.hardReloads = results.hardReloads || [];
     results.hardReloads.push({ viewport: viewport.name, ...reloadProof });
-    if (!reloadProof.appHeader || !reloadProof.storyCount || !reloadProof.active || reloadProof.cacheNames.length !== 1 || reloadProof.cacheNames[0] !== "wordds-shell-v32") failures.push("Hard reload did not retain the v32 production UI/cache at " + viewport.name);
-    if (!sw.registered || !sw.active || sw.cacheNames.length !== 1 || sw.cacheNames[0] !== "wordds-shell-v32" || !sw.cachedUrls.includes("/assets/styles.css?v=32") || !sw.cachedUrls.includes("/assets/app.js?v=32") || sw.cachedUrls.some((x) => /redesign\.css|styles\.css\?v=(?:18|20|23|24|25|26|27|28|29|30|31)|app\.js\?v=(?:14|20|23|24|25|26|27|28|29|30|31)/.test(x))) failures.push("Service worker cache version/legacy asset proof failed at " + viewport.name);
+    if (!reloadProof.appHeader || !reloadProof.storyCount || !reloadProof.active || reloadProof.cacheNames.length !== 1 || reloadProof.cacheNames[0] !== "wordds-shell-v33") failures.push("Hard reload did not retain the v32 production UI/cache at " + viewport.name);
+    if (!sw.registered || !sw.active || sw.cacheNames.length !== 1 || sw.cacheNames[0] !== "wordds-shell-v33" || !sw.cachedUrls.includes("/assets/styles.css?v=32") || !sw.cachedUrls.includes("/assets/app.js?v=32") || sw.cachedUrls.some((x) => /redesign\.css|styles\.css\?v=(?:18|20|23|24|25|26|27|28|29|30|31)|app\.js\?v=(?:14|20|23|24|25|26|27|28|29|30|31)/.test(x))) failures.push("Service worker cache version/legacy asset proof failed at " + viewport.name);
     if (results.consoleErrors.some((x) => x.viewport === viewport.name)) failures.push("Browser console errors at " + viewport.name);
     if (results.failedRequests.some((x) => x.viewport === viewport.name)) failures.push("Network request failure at " + viewport.name);
     if (results.failedApiResponses.some((x) => x.viewport === viewport.name)) failures.push("API request failure at " + viewport.name);

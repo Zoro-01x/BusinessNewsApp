@@ -89,6 +89,11 @@ async function fetchShellTemplate(context) {
 // initial HTML (crawlers/unfurlers), SPA shell hydrates over it.
 async function storySsrResponse(context, storyId) {
   let story = null;
+  const isHead = context.request.method === "HEAD";
+  const headResponse = found => withSecurityHeaders(new Response(null, {
+    status: found ? 200 : 404,
+    headers: { "Cache-Control": found ? "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400" : "public, max-age=60, s-maxage=60" }
+  }), { csp: true });
   try {
     story = await getStoryForSsr(context.env, Number(storyId));
   } catch (error) {
@@ -96,12 +101,14 @@ async function storySsrResponse(context, storyId) {
       id: String(storyId),
       message: String(error?.message || error).replace(/Bearer\s+\S+/ig, "Bearer [redacted]")
     });
+    if (isHead) return headResponse(true);
     const template = await fetchShellTemplate(context);
     return withSecurityHeaders(new Response(template, {
       status: 200,
       headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" }
     }), { csp: true });
   }
+  if (isHead) return headResponse(Boolean(story));
   const template = await fetchShellTemplate(context);
   const html = renderStoryShell(template, story, CANONICAL_ORIGIN);
   return withSecurityHeaders(new Response(html, {
@@ -169,11 +176,15 @@ export async function onRequest(context) {
   }
   // Canonical story URLs (/story/{id}) are server-rendered before the
   // unknown-path 404 below; /stories/{id} stays the JSON API.
-  const ssrStoryId = request.method === "GET" ? parseStoryPath(path) : null;
+  const ssrStoryId = (request.method === "GET" || request.method === "HEAD") ? parseStoryPath(path) : null;
   if (ssrStoryId !== null) return storySsrResponse(context, ssrStoryId);
   // Unknown non-API paths are a real 404: only the known static shell/asset
   // paths fall through to Pages static serving, so broken links are visible
   // instead of being masked by the SPA shell.
+  // Owner inbox deep link: land on the SPA route instead of a JSON 404.
+  if (path === "/inbox" && request.method === "GET") {
+    return withSecurityHeaders(Response.redirect(new URL("/app#/inbox", url.origin), 302));
+  }
   if (!isStaticPath(path)) return jsonNotFound("Not found");
 
   const response = await context.next();
