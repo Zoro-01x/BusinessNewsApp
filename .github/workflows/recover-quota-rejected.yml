@@ -1,0 +1,65 @@
+name: Recover quota-rejected stories (temporary apply)
+
+# Temporary one-shot: applies the recovery from
+# scripts/recover_quota_rejected.py (today's quota-rejected stories back
+# to pending). Dry-run logic lives in the script; this workflow passes
+# --apply exactly once for the approved recovery, then is removed.
+
+on:
+  push:
+    branches:
+      - arena/62f5a46e-businessnewsapp
+    paths:
+      - ".github/workflows/recover-quota-rejected.yml"
+      - "scripts/recover_quota_rejected.py"
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  recover:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Recover quota-rejected stories to pending
+        env:
+          BUSINESSNEWS_DB: turso
+          TURSO_URL: ${{ secrets.TURSO_URL }}
+          TURSO_TOKEN: ${{ secrets.TURSO_TOKEN }}
+        run: |
+          set -o pipefail
+          python scripts/recover_quota_rejected.py --apply --out recover_quota_rejected_report.json 2>&1 | tee recover.log
+      - name: Post recovery report as an issue
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 - <<'PYEOF'
+          import json, os, urllib.request
+          from datetime import datetime, timezone
+          if os.path.exists("recover_quota_rejected_report.json"):
+              report = open("recover_quota_rejected_report.json", encoding="utf-8").read()
+              failed = False
+          else:
+              tail = open("recover.log", encoding="utf-8", errors="replace").read()[-6000:]
+              report = "Recovery FAILED. Log tail:\n\n```\n" + tail + "\n```"
+              failed = True
+          stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+          payload = json.dumps({
+              "title": ("Quota-rejected recovery FAILED " if failed else "Quota-rejected stories recovered ") + stamp,
+              "body": report,
+          }).encode()
+          req = urllib.request.Request(
+              "https://api.github.com/repos/" + os.environ["GITHUB_REPOSITORY"] + "/issues",
+              data=payload,
+              headers={"Authorization": "Bearer " + os.environ["GH_TOKEN"], "Accept": "application/vnd.github+json"},
+              method="POST",
+          )
+          with urllib.request.urlopen(req) as resp:
+              print("issue:", json.load(resp).get("html_url"))
+          PYEOF
