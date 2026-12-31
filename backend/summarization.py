@@ -8,7 +8,7 @@ Supports:
 import re
 from difflib import SequenceMatcher
 
-from text_cleaning import strip_headline_echo, strip_publisher_navigation
+from text_cleaning import strip_headline_echo, strip_publisher_navigation, summary_gate_reason
 import subprocess
 from typing import Any, Dict, List, Optional
 
@@ -314,8 +314,6 @@ def validate_summary_word_count(summary: str, max_words: int = SUMMARY_MAX_WORDS
     the count. An unfinished tail is discarded; no punctuation is invented.
     """
     summary = clean_summary_text(summary)
-    if len(summary.split()) < 25:
-        return ""
     cap = min(int(max_words), SUMMARY_MAX_WORDS)
     words = summary.split()
     last_complete = 0
@@ -323,7 +321,10 @@ def validate_summary_word_count(summary: str, max_words: int = SUMMARY_MAX_WORDS
         ending = word.rstrip("\"'”’)]}")
         if ending.endswith((".", "!", "?")):
             last_complete = index
-    return " ".join(words[:last_complete]) if last_complete else ""
+    truncated = " ".join(words[:last_complete]) if last_complete else ""
+    if not truncated or summary_gate_reason(truncated):
+        return ""
+    return truncated
 
 
 if __name__ == "__main__":

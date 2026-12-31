@@ -417,16 +417,22 @@ def extract_image_url(entry) -> str:
     return ""
 
 
+def _upgrade_image_https(url) -> str:
+    """Upgrade http:// image URLs to https:// at ingestion (CSP-safe storage)."""
+    value = str(url or "")
+    return "https://" + value[7:] if value.casefold().startswith("http://") else value
+
+
 def resolve_story_image(entry, article_url: str, fetch_fallback: bool = True) -> tuple[str, str, str]:
     """Resolve an image and return (image_url, image_source, image_fetched_at)."""
     rss_image = extract_image_url(entry)
     if rss_image:
         resolved = urljoin(article_url, rss_image)
-        return cap_image_width(resolved), "rss", _datetime_to_storage(datetime.now())
+        return cap_image_width(_upgrade_image_https(resolved)), "rss", _datetime_to_storage(datetime.now())
 
     og_image = fetch_og_image(article_url) if fetch_fallback else None
     if og_image:
-        return og_image, "og:image", _datetime_to_storage(datetime.now())
+        return _upgrade_image_https(og_image), "og:image", _datetime_to_storage(datetime.now())
 
     return "", "none", ""
 

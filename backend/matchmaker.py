@@ -79,6 +79,10 @@ A connection is allowed only when:
    uncertain downstream effect; do not promote uncertainty into fact.
 4. The why-it-matters hook is accurate and not clickbait. Never turn may/might/could into will.
 5. If either story lacks evidence, return no connection for that pair.
+6. One connection per underlying event: never link to two stories reporting the same
+   event, announcement, or development, and never repeat the same hook. A connection
+   needs a concrete causal/business path (supply chain, margin, policy, competitor,
+   or sector impact); a loose keyword match or single shared entity is not enough.
 
 Return JSON only, with exactly this shape:
 {
@@ -225,6 +229,50 @@ def _index_note_payload(note):
     }
 
 
+_EVENT_STOPWORDS = frozenset({
+    "the", "and", "for", "with", "from", "that", "this", "have", "has", "were",
+    "was", "are", "will", "would", "could", "into", "over", "under", "after",
+    "before", "between", "across", "against", "among", "through", "during",
+    "about", "amid", "says", "said", "say", "also", "more", "than", "then",
+    "them", "they", "been", "being", "their", "there", "these", "those",
+    "when", "while", "what", "which", "upon",
+})
+
+
+def _event_tokens(text):
+    return {
+        token for token in re.findall(r"[a-z0-9]+", str(text or "").casefold())
+        if len(token) >= 4 and token not in _EVENT_STOPWORDS
+    }
+
+
+def _jaccard(left, right):
+    if not left or not right:
+        return 0.0
+    return len(left & right) / len(left | right)
+
+
+def _same_event(headline_a, evidence_a, headline_b, evidence_b):
+    """True when two candidates report the same underlying event.
+
+    Headline token overlap catches near-identical headlines; evidence
+    (headline+summary) overlap with at least two distinctive shared tokens
+    catches paraphrased same-event coverage without clustering merely
+    same-company/different-event stories.
+    """
+    if _jaccard(_event_tokens(headline_a), _event_tokens(headline_b)) >= 0.5:
+        return True
+    tokens_a, tokens_b = _event_tokens(evidence_a), _event_tokens(evidence_b)
+    if not tokens_a or not tokens_b:
+        return False
+    distinctive = {t for t in (tokens_a & tokens_b) if len(t) >= 5 or t.isdigit()}
+    similarity = _jaccard(tokens_a, tokens_b)
+    return (
+        (similarity >= 0.35 and len(distinctive) >= 2)
+        or (similarity >= 0.25 and len(distinctive) >= 3)
+    )
+
+
 def _validate_payload(payload, current_id, current_evidence, candidate_map, note_date):
     note = payload.get("index_note")
     connections = payload.get("connections")
@@ -245,6 +293,8 @@ def _validate_payload(payload, current_id, current_evidence, candidate_map, note
 
     accepted = []
     seen = set()
+    accepted_events = []
+    accepted_hooks = []
     for item in connections:
         if not isinstance(item, dict):
             continue
@@ -279,6 +329,15 @@ def _validate_payload(payload, current_id, current_evidence, candidate_map, note
             continue
         if not _quote_supported(evidence_to, candidate_map[target_id]["evidence"]):
             continue
+        candidate = candidate_map[target_id]
+        hook_tokens = _event_tokens(hook)
+        if any(_jaccard(hook_tokens, accepted_hook) >= 0.75 for accepted_hook in accepted_hooks):
+            continue
+        if any(
+            _same_event(candidate.get("headline", ""), candidate.get("evidence", ""), other_headline, other_evidence)
+            for other_headline, other_evidence in accepted_events
+        ):
+            continue
         accepted.append({
             "to_story_id": target_id,
             "why_it_matters_hook": hook,
@@ -290,6 +349,8 @@ def _validate_payload(payload, current_id, current_evidence, candidate_map, note
             "hedge_level": hedge_level,
         })
         seen.add(target_id)
+        accepted_events.append((candidate.get("headline", ""), candidate.get("evidence", "")))
+        accepted_hooks.append(hook_tokens)
 
     return {
         "force_changed": force,
@@ -351,7 +412,7 @@ def match_story(conn, story_id, publish_after_matchmaker=False, model_call=None)
             row["headline"], {"category_slug": row["rss_category_slug"] or ""}
         ):
             continue
-        candidate_map[candidate_id] = {"evidence": candidate_evidence}
+        candidate_map[candidate_id] = {"evidence": candidate_evidence, "headline": str(row["headline"] or "")}
         candidate_payload.append({
             "story_id": candidate_id,
             "headline": str(row["headline"] or ""),
