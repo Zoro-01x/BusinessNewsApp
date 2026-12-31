@@ -201,7 +201,7 @@ try {
     await qaPage.locator(".detail-title").waitFor({ state: "visible", timeout: 30000 }).catch(() => {});
     await qaPage.locator(".section-title").filter({ hasText: "Relevant news" }).waitFor({ state: "visible", timeout: 30000 }).catch(() => {});
     await qaPage.locator('[data-connections-state="loading"]').waitFor({ state: "detached", timeout: 30000 }).catch(() => {});
-    const ui = { titleVisible: await qaPage.locator(".detail-title").isVisible().catch(() => false), relatedHeadingVisible: await qaPage.locator(".section-title").filter({ hasText: "Relevant news" }).isVisible().catch(() => false), relatedRows: await qaPage.locator(".relevant-row").count() };
+    const ui = { titleVisible: await qaPage.locator(".detail-title").isVisible().catch(() => false), relatedHeadingVisible: await qaPage.locator(".section-title").filter({ hasText: "Relevant news" }).isVisible().catch(() => false), relatedRows: await qaPage.locator(".relevant-row:not(.continue-row)").count() };
     results.story26246 = { ...proof, ui, screenshot: "artifacts/wordds-visual-qa/story-26246-mobile.png" };
     await qaPage.screenshot({ path: results.story26246.screenshot, fullPage: true });
     results.screenshots.push(results.story26246.screenshot);
@@ -244,12 +244,12 @@ try {
         await dp.locator('.story-row[data-story="' + storyId + '"]').click();
         await dp.locator(".detail-summary").waitFor({ state: "visible" });
         await dp.locator('[data-connections-state="loading"]').waitFor({ state: "detached", timeout: 30000 }).catch(() => {});
-        const relatedCount = await dp.locator(".relevant-row").count();
+        const relatedCount = await dp.locator(".relevant-row:not(.continue-row)").count();
         if (relatedCount > 0) {
           const heading = dp.locator(".section-title").filter({ hasText: "Relevant news" });
           await heading.scrollIntoViewIfNeeded();
-          await dp.locator(".relevant-row").first().scrollIntoViewIfNeeded();
-          const hook = await dp.locator(".relevant-row .relevant-hook").first().innerText().catch(() => "");
+          await dp.locator(".relevant-row:not(.continue-row)").first().scrollIntoViewIfNeeded();
+          const hook = await dp.locator(".relevant-row:not(.continue-row) .relevant-hook").first().innerText().catch(() => "");
           if (!hook.trim()) failures.push("Matchmaker related row has no why-it-matters hook for story " + storyId + " at " + viewport.name);
           const relatedPath = "artifacts/wordds-visual-qa/detail-related-" + viewport.name + ".png";
           await dp.screenshot({ path: relatedPath });
@@ -287,7 +287,7 @@ try {
       await auditPage.locator('[data-connections-state="loading"]').waitFor({ state: "detached", timeout: 30000 }).catch(() => {});
       const state = await auditPage.evaluate(() => ({
         heading: [...document.querySelectorAll(".section-title")].some(el => el.textContent.trim() === "Relevant news"),
-        rows: document.querySelectorAll(".relevant-row").length
+        rows: document.querySelectorAll(".relevant-row:not(.continue-row)").length
       }));
       relevantSamples.push({ storyId: id, relevantCount: state.rows, headingVisible: state.heading });
       if (state.rows === 0 && state.heading) failures.push("Relevant news heading visible with zero rows for story " + id);
@@ -351,7 +351,9 @@ try {
     const partialTerm = searchTerm?.slice(0, 2);
     if (!searchTerm) throw new Error("Could not derive a whole-word search term from the first real story");
     const visibleTabs = await page.locator(".category-tabs [role=tab]").allTextContents();
-    if (visibleTabs.length > 12 || visibleTabs[0] !== "For you") failures.push("Category tab count/order invalid at " + viewport.name);
+    const catsResp = await page.request.get(apiBase + "/categories");
+    const namedTabCount = catsResp.ok() ? (await catsResp.json()).filter(c => c.slug !== "uncategorized").length : 0;
+    if (!namedTabCount || visibleTabs.length !== namedTabCount + 1 || visibleTabs[0] !== "For you") failures.push("Category tab count/order invalid at " + viewport.name);
     results.categoryTabAudit = results.categoryTabAudit || [];
     results.categoryTabAudit.push({ viewport: viewport.name, count: visibleTabs.length, labels: visibleTabs });
 
@@ -371,6 +373,7 @@ try {
       if (!filterHit.visible || !filterHit.hitTarget || filterHit.navIntercepted) failures.push("Filter sheet apply button is obscured at " + viewport.name + ": " + JSON.stringify(filterHit));
       await apply.click();
       await page.locator(".sheet").waitFor({ state: "hidden" });
+      await page.locator(".story-row").first().waitFor({ state: "visible", timeout: 30000 });
       const filteredCount = await page.locator(".story-row").count();
       results.filterAudit = results.filterAudit || [];
       results.filterAudit.push({ viewport: viewport.name, selectedCategory: await page.locator(".category-tabs [role=tab]").nth(1).innerText().catch(() => "Business & Economy"), filteredCount, applied: true });
@@ -545,7 +548,7 @@ try {
     results.brokenImages.push(...broken.map((src) => ({ viewport: viewport.name, src })));
     const sw = await page.evaluate(async () => {
       const reg = await navigator.serviceWorker.getRegistration("/");
-      const cacheNames = await caches.keys(); const cache = await caches.open("wordds-shell-v26"); const cachedUrls = (await cache.keys()).map(req => { const u = new URL(req.url); return u.pathname + u.search; }); return { registered: !!reg, active: !!reg?.active, scope: reg?.scope || null, cacheNames, cachedUrls };
+      const cacheNames = await caches.keys(); const cache = await caches.open("wordds-shell-v28"); const cachedUrls = (await cache.keys()).map(req => { const u = new URL(req.url); return u.pathname + u.search; }); return { registered: !!reg, active: !!reg?.active, scope: reg?.scope || null, cacheNames, cachedUrls };
     });
     results.serviceWorkers.push({ viewport: viewport.name, ...sw });
     if (!viewport.mobile) {
@@ -563,8 +566,8 @@ try {
     }));
     results.hardReloads = results.hardReloads || [];
     results.hardReloads.push({ viewport: viewport.name, ...reloadProof });
-    if (!reloadProof.appHeader || !reloadProof.storyCount || !reloadProof.active || reloadProof.cacheNames.length !== 1 || reloadProof.cacheNames[0] !== "wordds-shell-v26") failures.push("Hard reload did not retain the v24 production UI/cache at " + viewport.name);
-    if (!sw.registered || !sw.active || sw.cacheNames.length !== 1 || sw.cacheNames[0] !== "wordds-shell-v26" || !sw.cachedUrls.includes("/assets/styles.css?v=26") || !sw.cachedUrls.includes("/assets/app.js?v=26") || sw.cachedUrls.some((x) => /redesign\.css|styles\.css\?v=(?:18|20|23|24|25)|app\.js\?v=(?:14|20|23|24|25)/.test(x))) failures.push("Service worker cache version/legacy asset proof failed at " + viewport.name);
+    if (!reloadProof.appHeader || !reloadProof.storyCount || !reloadProof.active || reloadProof.cacheNames.length !== 1 || reloadProof.cacheNames[0] !== "wordds-shell-v28") failures.push("Hard reload did not retain the v28 production UI/cache at " + viewport.name);
+    if (!sw.registered || !sw.active || sw.cacheNames.length !== 1 || sw.cacheNames[0] !== "wordds-shell-v28" || !sw.cachedUrls.includes("/assets/styles.css?v=28") || !sw.cachedUrls.includes("/assets/app.js?v=28") || sw.cachedUrls.some((x) => /redesign\.css|styles\.css\?v=(?:18|20|23|24|25|26|27)|app\.js\?v=(?:14|20|23|24|25|26|27)/.test(x))) failures.push("Service worker cache version/legacy asset proof failed at " + viewport.name);
     if (results.consoleErrors.some((x) => x.viewport === viewport.name)) failures.push("Browser console errors at " + viewport.name);
     if (results.failedRequests.some((x) => x.viewport === viewport.name)) failures.push("Network request failure at " + viewport.name);
     if (results.failedApiResponses.some((x) => x.viewport === viewport.name)) failures.push("API request failure at " + viewport.name);

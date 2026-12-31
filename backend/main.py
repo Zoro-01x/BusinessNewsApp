@@ -152,7 +152,9 @@ async def cache_get_responses(request: Request, call_next):
     if path.startswith("/financial-events") or path == "/health":
         response.headers["Cache-Control"] = "no-store"
         return response
-    if path in ("/categories", "/industries", "/sources"):
+    if path.endswith("/connections"):
+        cache_control = "public, max-age=300, s-maxage=600, stale-while-revalidate=86400"
+    elif path in ("/categories", "/industries", "/sources"):
         cache_control = "public, max-age=300, s-maxage=300, stale-while-revalidate=120"
     elif path == "/stories" or path.startswith("/stories/"):
         cache_control = "public, max-age=10, s-maxage=10, stale-while-revalidate=30"

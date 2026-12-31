@@ -66,6 +66,17 @@ class CacheHeadersTests(unittest.TestCase):
         self.assertIn("<urlset", sitemap.text)
         self.assertIn("/app", sitemap.text)
 
+    def test_story_connections_long_cache_control(self):
+        listing = self.client.get("/stories?limit=1")
+        self.assertEqual(listing.status_code, 200)
+        rows = listing.json()
+        self.assertTrue(rows)
+        resp = self.client.get(f"/stories/{rows[0]['id']}/connections")
+        self.assertEqual(resp.status_code, 200)
+        cache_control = resp.headers.get("cache-control", "")
+        self.assertIn("s-maxage=600", cache_control)
+        self.assertIn("stale-while-revalidate=86400", cache_control)
+
     def test_financial_events_no_store(self):
         resp = self.client.get("/financial-events?limit=2")
         self.assertEqual(resp.status_code, 200)
