@@ -1592,7 +1592,7 @@ ok("final Wordds shell exposes only Feed, Projects and Search navigation", () =>
 ok("styles.css is the sole visual source, light palette tokens intact with scoped dark theme (Batch 1)", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
-  assert.match(html, /styles\.css\?v=45/);
+  assert.match(html, /styles\.css\?v=46/);
   assert.match(css, /:root\[data-theme="dark"\]\{[^}]*--white:#15171c/);
   assert.doesNotMatch(html, /redesign\.css/);
   for (const token of ["--white:#FFFFFF","--black:#000000","--ink:#374151","--muted:#6B7280","--surface:#F3F4F6","--border:#E5E7EB","--dot:#1E40AF"]) assert.ok(css.includes(token), token);
@@ -1654,9 +1654,9 @@ ok("search is debounced server-side q with no full-corpus client download", () =
 ok("service worker cache version matches the final app and stylesheet assets", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(sw, /wordds-shell-v45/);
+  assert.match(sw, /wordds-shell-v46/);
   assert.doesNotMatch(sw, /addEventListener\("fetch"/);
-  assert.match(html, /app\.js\?v=45/);
+  assert.match(html, /app\.js\?v=46/);
   assert.doesNotMatch(html, /serviceWorker\.register/);
 });
 
@@ -1800,7 +1800,7 @@ ok("styles.css no longer clips long detail headlines and the note composer stays
 
 ok("service worker is pass-through kill switch: no fetch handler, clears caches", async () => {
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(sw, /wordds-shell-v45/);
+  assert.match(sw, /wordds-shell-v46/);
   assert.doesNotMatch(sw, /addEventListener\("fetch"/);
   assert.doesNotMatch(sw, /respondWith/);
   // Execute the real SW with mocks: install skips waiting, activate
@@ -1821,38 +1821,64 @@ ok("service worker is pass-through kill switch: no fetch handler, clears caches"
   assert.equal(claimed, true);
 });
 
-ok("no SW registration; watchdog before module and fires at 8s even if module never loads", async () => {
+ok("no SW registration; watchdog interval before module, fires at 8s, ignores resource errors", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
   assert.doesNotMatch(html, /serviceWorker\.register/);
   assert.doesNotMatch(app, /serviceWorker\.register/);
   assert.ok(html.indexOf("__worddsBootFail") < html.indexOf('type="module"'), "watchdog must precede module");
-  // Execute the real inline watchdog with mocks; capture its 8s timer.
+  // Execute the real inline watchdog with mocks; drive its 1s interval.
   const block = html.match(/<script>\n\/\* Boot watchdog[\s\S]*?<\/script>/)[0].replace(/<\/?script>/g, "");
-  let timerFn = null, timerMs = null, unregistered = 0, cachesCleared = 0;
-  const appEl = { innerHTML: "skeleton" };
-  const window = { addEventListener: () => {}, caches: null };
-  const document = { getElementById: id => id === "app" ? appEl : { addEventListener: () => {} } };
-  const navigator = { serviceWorker: { getRegistrations: () => Promise.resolve([{ unregister: () => { unregistered++; return Promise.resolve(true); } }]) } };
-  const caches = { keys: () => Promise.resolve(["wordds-shell-v44"]), delete: () => { cachesCleared++; return Promise.resolve(true); } };
-  window.caches = caches;
-  const fakeSetTimeout = (fn, ms) => { if (ms === 8000) { timerFn = fn; timerMs = ms; } return 1; };
-  new Function("window", "document", "navigator", "caches", "setTimeout", "location", block)(
-    window, document, navigator, caches, fakeSetTimeout, { pathname: "/app", replace: () => {} });
-  assert.equal(timerMs, 8000);
-  await new Promise(r => setImmediate(r));
-  assert.equal(unregistered, 1, "boot unregisters leftovers non-blocking");
-  assert.equal(cachesCleared, 1, "boot clears caches non-blocking");
-  timerFn(); // module never booted
-  assert.match(appEl.innerHTML, /Could not load stories/);
-  assert.match(appEl.innerHTML, /Try again/);
+  const runWatchdog = () => {
+    let intervalFn = null, intervalMs = null, cleared = 0, unregistered = 0, cachesCleared = 0, now = 100000;
+    const handlers = {};
+    const appEl = { innerHTML: "skeleton" };
+    const window = { addEventListener: (n, fn) => { handlers[n] = fn; }, caches: null };
+    const document = { getElementById: id => id === "app" ? appEl : { addEventListener: () => {} } };
+    const syncThen = v => ({ then: fn => { const r = fn(v); return { then: f2 => syncThen(f2(r)), catch: () => {} }; }, catch: () => {} });
+    const navigator = { serviceWorker: { getRegistrations: () => syncThen([{ unregister: () => { unregistered++; return syncThen(true); } }]) } };
+    const caches = { keys: () => syncThen(["wordds-shell-v45"]), delete: () => { cachesCleared++; return syncThen(true); } };
+    window.caches = caches;
+    const fakeSetInterval = (fn, ms) => { intervalFn = fn; intervalMs = ms; return 7; };
+    const fakeClearInterval = () => { cleared++; };
+    const FakeDate = { now: () => now };
+    new Function("window", "document", "navigator", "caches", "setTimeout", "setInterval", "clearInterval", "Date", "location", block)(
+      window, document, navigator, caches, () => 1, fakeSetInterval, fakeClearInterval, FakeDate, { pathname: "/app", replace: () => {} });
+    return { window, appEl, handlers, tick: ms => { now += ms; intervalFn(); },
+      get intervalMs() { return intervalMs; }, get cleared() { return cleared; },
+      get unregistered() { return unregistered; }, get cachesCleared() { return cachesCleared; } };
+  };
+  { const w = runWatchdog();
+    assert.equal(w.intervalMs, 1000, "watchdog checks every 1s");
+    assert.equal(w.unregistered, 1, "boot unregisters leftovers non-blocking");
+    assert.equal(w.cachesCleared, 1, "boot clears caches non-blocking");
+    // Resource-load errors (img/script/link) must not fail the boot.
+    w.handlers.error({ target: { tagName: "IMG" } });
+    w.handlers.error({ target: { tagName: "SCRIPT" } });
+    w.handlers.error({});
+    assert.equal(w.appEl.innerHTML, "skeleton");
+    w.tick(7000); assert.equal(w.appEl.innerHTML, "skeleton", "no fail before 8s");
+    w.tick(1000); // 8s, module never booted
+    assert.match(w.appEl.innerHTML, /Could not load stories/);
+    assert.match(w.appEl.innerHTML, /Try again/);
+    assert.ok(w.cleared >= 1, "interval cleared after fail"); }
+  { const w = runWatchdog();
+    // Real script error fails fast.
+    w.handlers.error({ target: w.window, error: new Error("boom"), message: "boom" });
+    assert.match(w.appEl.innerHTML, /Could not load stories/); }
+  { const w = runWatchdog();
+    w.window.__worddsBooted = true;
+    w.tick(60000);
+    assert.equal(w.appEl.innerHTML, "skeleton", "booted app is never failed");
+    assert.ok(w.cleared >= 1, "interval stops once booted"); }
 });
 
-ok("boot watchdog: error+retry within 8s, guarded storage init", () => {
+ok("boot watchdog: interval error+retry within 8s, guarded storage init", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
   assert.match(html, /__worddsBootFail/);
-  assert.match(html, /\},8000\);/);
+  assert.match(html, /setInterval\(function\(\)\{[\s\S]*?>=8000[\s\S]*?\},1000\);/);
+  assert.match(html, /e\.target!==window/);
   assert.match(html, /unregister/);
   assert.match(html, /addEventListener\("unhandledrejection"/);
   assert.match(app, /window\.__worddsBooted=true/);
@@ -2189,7 +2215,7 @@ ok("landing page explains wordds and the 60-word promise with a feed CTA", () =>
   assert.match(about, /href="\/app"/);
   assert.match(about, /Open the wordds feed/);
   assert.match(about, /rel="canonical" href="https:\/\/wordds\.pages\.dev\/about"/);
-  assert.match(about, /styles\.css\?v=45/);
+  assert.match(about, /styles\.css\?v=46/);
 });
 
 ok("landing page is honest about paused AI summaries and publisher excerpts", () => {
@@ -2274,8 +2300,8 @@ ok("Perf: immutable versioned assets, preload, skeleton, timeout, cached feed", 
   assert.match(headers, /\/assets\/app\.js\n {2}Cache-Control: public, max-age=31536000, immutable/);
   assert.match(headers, /\/sw\.js\n {2}Cache-Control: no-cache/);
   assert.match(headers, /\/app\n {2}Cache-Control: public, max-age=0, must-revalidate/);
-  assert.match(html, /rel="preload" as="style" href="\/assets\/styles\.css\?v=45"/);
-  assert.match(html, /rel="modulepreload" href="\/assets\/app\.js\?v=45"/);
+  assert.match(html, /rel="preload" as="style" href="\/assets\/styles\.css\?v=46"/);
+  assert.match(html, /rel="modulepreload" href="\/assets\/app\.js\?v=46"/);
   assert.match(html, /display=swap" rel="stylesheet" media="print" onload=/);
   assert.match(html, /class="skeleton-list"/);
   assert.doesNotMatch(html, /Loading stories…/);
@@ -2374,3 +2400,119 @@ ok("Load hang regression: deadlines cover body, SW ceiling never falls back to h
     new URL("../sw.js", import.meta.url).pathname], { encoding: "utf8", timeout: 15000 });
   assert.match(out, /load-hang regression ok/);
 });
+
+ok("Regression v46: renderFeed executes with categories present (selectedCats hang)", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  // v45: renderFeed's rail used bare `selectedCats` (only a local in
+  // openFilter / param of subGroupsHtml). With categories non-empty it
+  // threw ReferenceError, async render() swallowed it into a rejected
+  // promise, __worddsBooted was still set, and the feed hung on skeletons.
+  // Execute the real render/boot-path functions, not name-presence checks.
+  const extract = n => {
+    const m = app.match(new RegExp("(?:async )?function " + n + "\\([\\s\\S]*?\\n(?=(?:async )?function |const [A-Z_]+=|let )"));
+    assert.ok(m, "extract " + n);
+    return m[0];
+  };
+  const makeEnv = (stateOver = {}, envOver = {}) => {
+    const state = { view: "feed", stories: [{ id: 1, headline: "H1", summary_60: "s", source_name: "Src", category_name: "Tech", image_url: null }],
+      categories: [{ slug: "tech", name: "Technology" }, { slug: "markets", name: "Markets" }], sources: [{ name: "Src" }],
+      activeCategory: null, feedCache: {}, feedLoading: null, feedError: null, categoryTicks: new Set(["tech"]),
+      subcategoryTicks: new Set(["ai"]), filterMode: "any", source: "", range: "", focusTopic: "", storyCache: {},
+      snapshotAt: null, feedExhausted: {}, feedMoreLoading: false, railCollapsed: false, visibleCount: 20,
+      pendingNewCount: 0, feedView: "compact", prefsFp: { prefs: [], onboardingDismissed: true }, activePrefId: null,
+      reader: { saved: [], savedView: false }, savedView: false, store: { projects: [] }, returnView: "feed", ...stateOver };
+    const env = { state, app: { innerHTML: '<div class="skeleton-list"></div>' },
+      window: { __worddsBooted: false, matchMedia: () => ({ matches: false }) },
+      document: { documentElement: { dataset: {} }, querySelectorAll: () => [], querySelector: () => null, contains: () => false },
+      esc: x => String(x ?? ""), $: () => ({ hidden: false, dataset: {}, querySelector: () => ({ hidden: false }) }),
+      AI_SUBCATEGORIES: { tech: [{ slug: "ai", name: "AI" }] }, subcategoryName: s => s,
+      normSource: s => String(s || "").trim().toLowerCase(), readPrefs: () => ({ prefs: [], onboardingDismissed: true }),
+      comboActive: () => false, isSaved: () => false, title: s => s.headline || "Untitled", summary: () => "sum",
+      meta: () => "Src", deriveTeaser: () => "teaser", sizedImage: x => x, imageSrcSet: x => x,
+      scrollActiveCategoryTab: () => {}, startFeedMeasurement: () => {}, toast: () => {},
+      localStorage: { getItem: () => null, setItem: () => {} }, location: { pathname: "/app", hash: "", search: "" },
+      history: { replaceState: () => {} }, parseStoryPath: () => null, parseHashRoute: () => null,
+      storyUrl: id => "/story/" + id, migrateLegacy: () => ({ store: { projects: [] }, counts: {} }),
+      resolveTheme: () => "light", findPreference: () => null, applyPreference: p => p, dedupeSources: x => x,
+      startAutoRefresh: () => {}, openOnboardingIntro: () => {}, openSheet: () => {},
+      sheetRoot: { querySelector: () => null, querySelectorAll: () => [], innerHTML: "" }, MAX_SAVED_PREFS: 3,
+      api: async p => p.startsWith("/stories") ? state.stories : p === "/categories" ? state.categories : [{ name: "Src" }],
+      ...envOver };
+    const fns = ["feedKey", "feedPath", "currentFeedRows", "skeletonRows", "markBootedIfPainted", "readLastFeed",
+      "saveLastFeed", "loadFeed", "boot", "feedCategories", "tabs", "storyRow", "filtered", "bookmarkSvg",
+      "saveButtonHtml", "setSavedView", "savedPillHtml", "catName", "isSavedCombo", "newPillHtml",
+      "filterPillsHtml", "activeFilterCount", "focusBarHtml", "feedFooterHtml", "observeFeedEnd", "renderFeed",
+      "render", "filterStatusText", "subSlugsFor", "pruneSubcategoryTicks", "subGroupsHtml", "openFilter",
+      "updateFilterStatusFromSheet", "updateFilterCount"];
+    const names = Object.keys(env);
+    const api = new Function(...names, fns.map(extract).join("\n") + ";return {renderFeed,boot,loadFeed,openFilter};")(...names.map(n => env[n]));
+    return { env, api };
+  };
+  // Ticked category checked, unticked not, subcategories expand, booted after paint.
+  { const { env, api } = makeEnv({ feedCache: { "ticks:tech|sub:ai": [{ id: 1, headline: "H1", summary_60: "s", source_name: "Src", image_url: null }] } }); api.renderFeed();
+    assert.match(env.app.innerHTML, /data-rail-category="tech" checked/);
+    assert.doesNotMatch(env.app.innerHTML, /data-rail-category="markets" checked/);
+    assert.match(env.app.innerHTML, /data-rail-subcategory="ai" checked/);
+    assert.match(env.app.innerHTML, /H1/);
+    assert.equal(env.window.__worddsBooted, true); }
+  // Active category (chip tap) also checks its rail box.
+  { const { env, api } = makeEnv({ categoryTicks: new Set(), subcategoryTicks: new Set(), activeCategory: "markets" });
+    api.renderFeed(); assert.match(env.app.innerHTML, /data-rail-category="markets" checked/); }
+  // Loading skeleton must NOT mark booted (watchdog stays armed).
+  { const { env, api } = makeEnv({ feedLoading: "ticks:tech", subcategoryTicks: new Set() }); api.renderFeed();
+    assert.match(env.app.innerHTML, /skeleton-list/); assert.equal(env.window.__worddsBooted, false); }
+  // Error and empty states execute without throwing.
+  { const { env, api } = makeEnv({ stories: [], categoryTicks: new Set(), subcategoryTicks: new Set(), feedError: "home" });
+    api.renderFeed(); assert.match(env.app.innerHTML, /Could not load stories/); }
+  { const { api } = makeEnv(); api.openFilter(); }
+  // Boot paths are async: run them in a child so failures really fail.
+  const script = `
+    const fs = require("fs");
+    const app = fs.readFileSync(process.argv[1], "utf8");
+    const extract = n => app.match(new RegExp("(?:async )?function " + n + "\\\\([\\\\s\\\\S]*?\\\\n(?=(?:async )?function |const [A-Z_]+=|let )"))[0];
+    const fns = ["feedKey","feedPath","currentFeedRows","skeletonRows","markBootedIfPainted","readLastFeed","saveLastFeed","boot","feedCategories","tabs","storyRow","filtered","bookmarkSvg","saveButtonHtml","setSavedView","savedPillHtml","catName","isSavedCombo","newPillHtml","filterPillsHtml","activeFilterCount","focusBarHtml","feedFooterHtml","observeFeedEnd","renderFeed","render"];
+    function make(stateOver, envOver) {
+      const state = { view:"feed", stories:[{id:1,headline:"H1",summary_60:"s",source_name:"Src",image_url:null}],
+        categories:[{slug:"tech",name:"Technology"}], sources:[], activeCategory:null, feedCache:{}, feedLoading:null,
+        feedError:null, categoryTicks:new Set(), subcategoryTicks:new Set(), filterMode:"any", source:"", range:"",
+        focusTopic:"", storyCache:{}, snapshotAt:null, feedExhausted:{}, feedMoreLoading:false, railCollapsed:false,
+        visibleCount:20, pendingNewCount:0, feedView:"compact", prefsFp:{prefs:[],onboardingDismissed:true},
+        activePrefId:null, reader:{saved:[],savedView:false}, savedView:false, store:{projects:[]}, returnView:"feed", ...stateOver };
+      const env = { state, app:{innerHTML:'<div class="skeleton-list"></div>'},
+        window:{__worddsBooted:false,matchMedia:()=>({matches:false})},
+        document:{documentElement:{dataset:{}},querySelectorAll:()=>[],querySelector:()=>null},
+        esc:x=>String(x??""), $:()=>({hidden:false,querySelector:()=>({hidden:false})}),
+        AI_SUBCATEGORIES:{}, subcategoryName:s=>s, normSource:s=>String(s||"").toLowerCase(),
+        readPrefs:()=>({prefs:[],onboardingDismissed:true}), comboActive:()=>false, isSaved:()=>false,
+        title:s=>s.headline, summary:()=>"s", meta:()=>"m", deriveTeaser:()=>"t", sizedImage:x=>x, imageSrcSet:x=>x,
+        scrollActiveCategoryTab:()=>{}, startFeedMeasurement:()=>{}, toast:()=>{},
+        localStorage:{getItem:()=>null,setItem:()=>{}}, location:{pathname:"/app",hash:"",search:""},
+        history:{replaceState:()=>{}}, parseStoryPath:()=>null, parseHashRoute:()=>null, storyUrl:id=>"/s/"+id,
+        migrateLegacy:()=>({store:{projects:[]},counts:{}}), resolveTheme:()=>"light", findPreference:()=>null,
+        applyPreference:p=>p, dedupeSources:x=>x, startAutoRefresh:()=>{}, openOnboardingIntro:()=>{},
+        api:async p=>p.startsWith("/stories")?state.stories:p==="/categories"?state.categories:[], ...envOver };
+      const names = Object.keys(env);
+      const api = new Function(...names, fns.map(extract).join("\\n") + ";return {boot};")(...names.map(n=>env[n]));
+      return { env, api };
+    }
+    (async () => {
+      let { env, api } = make({}, {});
+      await api.boot();
+      if (!env.window.__worddsBooted || !env.app.innerHTML.includes("H1")) throw new Error("fetched boot did not paint+boot");
+      ({ env, api } = make({ stories: [] }, { api: async p => { if (p.startsWith("/stories")) throw new Error("down"); return []; } }));
+      await api.boot();
+      if (!env.app.innerHTML.includes("Could not load stories") || !env.window.__worddsBooted) throw new Error("error boot did not paint error+boot");
+      // renderFeed throws inside boot catch: must fall back to error DOM, not re-throw/hang.
+      ({ env, api } = make({}, { esc: x => { if (x === "Technology") throw new Error("render boom"); return String(x ?? ""); },
+        api: async p => { if (p.startsWith("/stories")) throw new Error("down"); if (p === "/categories") return [{slug:"tech",name:"Technology"}]; return []; } }));
+      await api.boot();
+      if (!env.app.innerHTML.includes("Could not load stories") || !env.window.__worddsBooted) throw new Error("guarded catch did not paint fallback");
+      console.log("boot regression ok");
+    })().catch(e => { console.error(e.message); process.exit(1); });
+  `;
+  const out = execFileSync(process.execPath, ["-e", script,
+    new URL("../app.js", import.meta.url).pathname], { encoding: "utf8", timeout: 15000 });
+  assert.match(out, /boot regression ok/);
+});
+
+if (failed > 0) process.exitCode = 1;
