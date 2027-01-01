@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#FFFFFF">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#15171c">
+<title>About wordds. — Business news in about 60 words</title>
+<meta name="description" content="What wordds is, how it works right now, where its stories come from, and what a paid morning briefing pilot would look like.">
+<link rel="canonical" href="https://wordds.pages.dev/about">
+<meta property="og:type" content="website">
+<meta property="og:title" content="About wordds. — Business news in about 60 words">
+<meta property="og:description" content="What wordds is, how it works right now, and where its stories come from.">
+<meta property="og:url" content="https://wordds.pages.dev/about">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="About wordds. — Business news in about 60 words">
+<meta name="twitter:description" content="What wordds is, how it works right now, and where its stories come from.">
+<link rel="icon" href="/assets/icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/styles.css?v=36">
+<script>try{var __fp=JSON.parse(localStorage.getItem("wordds.feedprefs.v1")||"{}");document.documentElement.dataset.theme=__fp.theme==="dark"||__fp.theme==="light"?__fp.theme:(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")}catch(e){}</script>
+</head>
+<body class="about-body">
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <a class="wordmark about-wordmark" href="/app" aria-label="wordds feed">wordds<span>.</span></a>
+  <div class="header-actions">
+    <button type="button" class="theme-toggle" id="aboutThemeToggle" aria-label="Toggle dark mode" title="Toggle theme"><span class="toggle-icon toggle-sun" aria-hidden="true">☀</span><span class="toggle-icon toggle-moon" aria-hidden="true">☾</span><span class="teardrop" aria-hidden="true"></span></button>
+    <a class="quiet-link header-about-link" href="/app">Open feed</a>
+  </div>
+</header>
+<main id="main" class="about-main" tabindex="-1">
+  <section class="about-hero" aria-labelledby="aboutTitle">
+    <h1 id="aboutTitle">Business news in about 60 words.</h1>
+    <p class="about-lede">wordds is a short-form business news feed for busy people. The idea is simple: scan the day&rsquo;s important stories in a couple of minutes, then open the original article only when a story earns your time.</p>
+    <p><a class="about-cta" href="/app">Open the wordds feed</a></p>
+    <p class="about-freshness" id="aboutFreshness">Last updated: see the &ldquo;Last updated&rdquo; time at the top of the feed.</p>
+  </section>
+
+  <section class="about-section" aria-labelledby="currentModeTitle">
+    <h2 id="currentModeTitle">How wordds works right now</h2>
+    <div class="about-note">
+      <p><strong>Honest status:</strong> AI-written summaries are paused. Right now each card shows a short excerpt from the publisher&rsquo;s own feed (at most 60 words) with a link to the original story. We do not call these excerpts summaries, because wordds did not write them.</p>
+      <p>When AI summaries return, they will be labelled as summaries so you can tell the difference. Until then, what you read on a card is the publisher&rsquo;s words, shortened only by cutting, never rewritten.</p>
+    </div>
+    <ul class="about-list">
+      <li>Every story names its source and links to the original article.</li>
+      <li>wordds does not republish full articles.</li>
+      <li>Excerpts can cut context. Read the original before acting on a story.</li>
+      <li>Nothing on wordds is financial advice.</li>
+    </ul>
+  </section>
+
+  <section class="about-section" aria-labelledby="freshnessTitle">
+    <h2 id="freshnessTitle">Freshness: the hourly snapshot</h2>
+    <p>The public feed is served from a snapshot that is rebuilt about once an hour from publisher RSS feeds. Each snapshot keeps the newest 300 stories (none older than 7 days), removes duplicates by link and headline, and is only published if enough feeds responded &mdash; otherwise the previous snapshot stays live.</p>
+    <p>That means a bad hour makes the feed a little stale, never empty. The feed header shows &ldquo;Last updated&rdquo; with the snapshot time in IST, so you can always see how fresh what you are reading is.</p>
+  </section>
+
+  <section class="about-section" aria-labelledby="sourcesTitle">
+    <h2 id="sourcesTitle">Sources and method</h2>
+    <p>Stories come from the public RSS feeds of established publishers, currently including Bloomberg, CNBC, The Economic Times, Moneycontrol, Mint, Forbes, MarketWatch, Business Insider, The Wall Street Journal, Financial Times, BBC Business, TechCrunch, Wired, Ars Technica and MIT Technology Review, plus topic feeds such as Nature, ScienceDaily, STAT, KFF Health News, Mongabay, JURIST and SCOTUSblog.</p>
+    <p>The feed list changes over time and any single feed can fail in a given hour, so a publisher being listed here does not guarantee it appears in every snapshot. Headlines are the publishers&rsquo; own. Category labels are assigned automatically and can occasionally misfile a story; the source name and original link on each card are the ground truth.</p>
+  </section>
+
+  <section class="about-section" aria-labelledby="pilotTitle">
+    <h2 id="pilotTitle">Coming later: a personalised morning briefing pilot</h2>
+    <p>The free feed is for everyone. The idea we want to test next is a paid pilot: one personalised morning briefing, built around the topics and companies you follow, so you start the day knowing what changed for you &mdash; not just what happened.</p>
+    <div class="about-price" aria-label="Pilot pricing placeholder">
+      <p class="about-price-amount">₹&mdash;<span>/month</span></p>
+      <p class="about-price-note"><strong>Price placeholder &mdash; not final.</strong> The pilot is not open yet, there is nothing to buy on this page, and no payment is taken. The price will be announced before anyone is asked to pay anything.</p>
+    </div>
+    <p>Why would it be worth paying for? The free feed saves you scanning many sites. A briefing that already knows your topics saves the scanning inside wordds too &mdash; a few minutes every morning, every day. If that time is not worth more than the price, the free feed stays free.</p>
+  </section>
+
+  <section class="about-section about-final" aria-labelledby="startTitle">
+    <h2 id="startTitle">Start with the free feed</h2>
+    <p>No account needed. Open the feed, scan the headlines, and follow the source links for the full story.</p>
+    <p><a class="about-cta" href="/app">Open the wordds feed</a></p>
+  </section>
+</main>
+<footer class="about-footer">
+  <p>wordds<span aria-hidden="true">.</span> &mdash; business news in about 60 words. Excerpts belong to their publishers; always check the original.</p>
+  <p><a href="/app">Feed</a> · <a href="/about" aria-current="page">About</a></p>
+</footer>
+<script>
+(function(){
+  var toggle=document.getElementById("aboutThemeToggle");
+  if(toggle){toggle.addEventListener("click",function(){
+    var next=document.documentElement.dataset.theme==="dark"?"light":"dark";
+    document.documentElement.dataset.theme=next;
+    try{var prefs=JSON.parse(localStorage.getItem("wordds.feedprefs.v1")||"{}");prefs.theme=next;localStorage.setItem("wordds.feedprefs.v1",JSON.stringify(prefs));}catch(e){}
+  });}
+  var freshness=document.getElementById("aboutFreshness");
+  if(freshness&&window.fetch){
+    fetch("/stories?limit=1",{headers:{Accept:"application/json"},cache:"no-store"}).then(function(res){
+      var at=res.headers.get("X-Snapshot-Generated-At");
+      if(!at)return;
+      var when=new Intl.DateTimeFormat("en-IN",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit",timeZone:"Asia/Kolkata"}).format(new Date(at));
+      freshness.textContent="Last updated "+when+" IST — the feed refreshes about once an hour.";
+    }).catch(function(){});
+  }
+})();
+</script>
+</body>
+</html>

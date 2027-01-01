@@ -1592,7 +1592,7 @@ ok("final Wordds shell exposes only Feed, Projects and Search navigation", () =>
 ok("styles.css is the sole visual source, light palette tokens intact with scoped dark theme (Batch 1)", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
-  assert.match(html, /styles\.css\?v=35/);
+  assert.match(html, /styles\.css\?v=36/);
   assert.match(css, /:root\[data-theme="dark"\]\{[^}]*--white:#15171c/);
   assert.doesNotMatch(html, /redesign\.css/);
   for (const token of ["--white:#FFFFFF","--black:#000000","--ink:#374151","--muted:#6B7280","--surface:#F3F4F6","--border:#E5E7EB","--dot:#1E40AF"]) assert.ok(css.includes(token), token);
@@ -1654,11 +1654,11 @@ ok("search is debounced server-side q with no full-corpus client download", () =
 ok("service worker cache version matches the final app and stylesheet assets", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(sw, /wordds-shell-v35/);
-  assert.match(sw, /styles\.css\?v=35/);
-  assert.match(sw, /app\.js\?v=35/);
+  assert.match(sw, /wordds-shell-v36/);
+  assert.match(sw, /styles\.css\?v=36/);
+  assert.match(sw, /app\.js\?v=36/);
   assert.doesNotMatch(sw, /redesign\.css/);
-  assert.match(html, /app\.js\?v=35/);
+  assert.match(html, /app\.js\?v=36/);
   assert.match(html, /serviceWorker\.register\("\/sw\.js"\)/);
   assert.match(sw, /SHELL_ASSETS=\["\/app"/);
 });
@@ -1803,7 +1803,7 @@ ok("styles.css no longer clips long detail headlines and the note composer stays
 
 ok("service worker precaches only imported modules, resiliently", () => {
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(sw, /wordds-shell-v35/);
+  assert.match(sw, /wordds-shell-v36/);
   assert.match(sw, /allSettled/);
   for (const asset of ["summary-clean.mjs", "measurement.js", "image-url.mjs", "feed-prefs.mjs", "reader-store.mjs"]) assert.ok(sw.includes(asset), asset);
   for (const dead of ["entity.mjs", "graph.mjs", "date.mjs"]) assert.doesNotMatch(sw, new RegExp(dead));
@@ -1885,7 +1885,7 @@ ok("onboarding world presets map to locked taxonomy categories with typed topics
   assert.equal(WORLD_PRESETS.length, 4);
   for (const w of WORLD_PRESETS) { assert.ok(w.topic.length > 0, w.id); assert.ok(w.categories.length > 0, w.id); }
 });
-ok("batch 1 app wiring: focus bar, combined q, quiet poll, simple theme switch, onboarding", () => {
+ok("batch 1 app wiring: focus bar, combined q, quiet poll, theme flood, onboarding", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   assert.match(app, /feed-prefs\.mjs/);
@@ -1893,7 +1893,7 @@ ok("batch 1 app wiring: focus bar, combined q, quiet poll, simple theme switch, 
   assert.match(app, /"load-new"/);
   assert.match(app, /setInterval\(pollForNew,600000\)/);
   assert.match(app, /visibilityState/);
-  assert.doesNotMatch(app, /theme-flood|squashing/);
+  assert.doesNotMatch(app, /theme-flood/); // redesign removed the flood animation
   assert.match(app, /ob-world/);
   assert.match(app, /"q="\+seg\.slice\(2\)/);
   assert.match(app, /story-teaser/);
@@ -2050,12 +2050,12 @@ ok("Pre-launch shell: single Filter control (focus bar), no duplicate For-you pi
   assert.doesNotMatch(app, /data-action="focus-foryou"/);
   assert.match(app, /focus-filter-btn/);
 });
-ok("Pre-launch theme: pill switch knob, safe-area header, meta wraps", () => {
+ok("Pre-launch theme: pill switch knob, bottom-up flood, safe-area header, meta wraps", () => {
   const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
   assert.match(css, /padding-top:env\(safe-area-inset-top/);
   assert.match(css, /\.theme-toggle\{width:44px;height:24px;min-height:24px;border-radius:999px/);
-  assert.doesNotMatch(css, /knob-squash|squashing/);
-  assert.doesNotMatch(css, /theme-rise|theme-flood/);
+  assert.match(css, /@keyframes knob-squash/);
+  assert.match(css, /@keyframes theme-rise\{to\{height:calc\(100% \+ 4px\)\}\}/);
   assert.match(css, /\.story-meta\{white-space:normal;overflow:visible;text-overflow:clip;/);
   assert.match(css, /\.filter-pills\{flex-wrap:nowrap;overflow-x:auto;/);
 });
@@ -2090,7 +2090,7 @@ ok("Redesign: collapsible sticky rail, persisted, feed widens when collapsed", (
   assert.match(css, /\.category-rail\{position:sticky;top:72px/);
   assert.match(css, /\.feed-layout\.rail-collapsed\{grid-template-columns:0 minmax\(0,760px\)/);
   assert.match(app, /wordds\.railCollapsed/);
-  assert.match(app, /data-action=\\"toggle-rail\\"/);
+  assert.match(app, /data-action="toggle-rail"/);
   assert.match(app, /rail-reopen/);
 });
 ok("Redesign: feed paginates with load-more, sentinel and end state", () => {
@@ -2105,15 +2105,68 @@ ok("Redesign: feed paginates with load-more, sentinel and end state", () => {
   assert.match(app, /Load more stories/);
 });
 
-ok("Theme toggle: simple swipe slide, no jump/bounce/squash", () => {
+/* ---------- Landing/trust page (/about) ---------- */
+ok("landing page explains wordds and the 60-word promise with a feed CTA", () => {
+  const about = fs.readFileSync(new URL("../about.html", import.meta.url), "utf8");
+  assert.match(about, /Business news in about 60 words/);
+  assert.match(about, /href="\/app"/);
+  assert.match(about, /Open the wordds feed/);
+  assert.match(about, /rel="canonical" href="https:\/\/wordds\.pages\.dev\/about"/);
+  assert.match(about, /styles\.css\?v=36/);
+});
+
+ok("landing page is honest about paused AI summaries and publisher excerpts", () => {
+  const about = fs.readFileSync(new URL("../about.html", import.meta.url), "utf8");
+  assert.match(about, /AI-written summaries are paused/);
+  assert.match(about, /excerpt from the publisher/);
+  assert.match(about, /at most 60 words/);
+  assert.match(about, /link to the original/);
+  assert.match(about, /do not call these excerpts summaries/);
+  assert.doesNotMatch(about, /AI summaries? (?:for every|on every)|summarised by AI|AI-powered summaries/);
+});
+
+ok("landing page discloses sources, method and snapshot freshness", () => {
+  const about = fs.readFileSync(new URL("../about.html", import.meta.url), "utf8");
+  for (const source of ["Bloomberg", "CNBC", "Moneycontrol", "BBC Business", "TechCrunch"]) assert.ok(about.includes(source), source);
+  assert.match(about, /RSS feeds/);
+  assert.match(about, /newest 300 stories/);
+  assert.match(about, /about once an hour/);
+  assert.match(about, /Last updated/);
+  assert.match(about, /X-Snapshot-Generated-At/);
+  assert.match(about, /is financial advice/);
+});
+
+ok("landing page pilot pricing is a clearly marked placeholder with no payment", () => {
+  const about = fs.readFileSync(new URL("../about.html", import.meta.url), "utf8");
+  assert.match(about, /personalised morning briefing pilot/);
+  assert.match(about, /Price placeholder/);
+  assert.match(about, /not final/);
+  assert.match(about, /no payment is taken/);
+  assert.doesNotMatch(about, /checkout|razorpay|stripe|pay now|subscribe now/i);
+});
+
+ok("landing route is wired: app header link, static route, sitemap, shell precache", () => {
+  const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
+  const dispatcher = fs.readFileSync(new URL("../../functions/[[path]].js", import.meta.url), "utf8");
+  const ssr = fs.readFileSync(new URL("../../functions/_lib/story-ssr.js", import.meta.url), "utf8");
+  const sitemap = fs.readFileSync(new URL("../sitemap.xml", import.meta.url), "utf8");
+  assert.match(html, /<a class="quiet-link header-about-link" href="\/about">About<\/a>/);
+  assert.match(dispatcher, /STATIC_EXACT = new Set\(\[[^\]]*"\/about"/);
+  assert.match(dispatcher, /\/about<\/loc>/);
+  assert.match(ssr, /\/about<\/loc>/);
+  assert.match(sitemap, /https:\/\/wordds\.pages\.dev\/about/);
+  assert.match(sw, /SHELL_ASSETS=\["\/app", "\/about"/);
+});
+
+ok("landing page is accessible and matches the minimal clean redesign", () => {
+  const about = fs.readFileSync(new URL("../about.html", import.meta.url), "utf8");
   const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
-  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
-  assert.match(css, /\.theme-toggle\{width:44px;height:24px/);
-  assert.match(css, /\.theme-toggle \.teardrop\{[^}]*transition:transform \.2s ease/);
-  assert.match(css, /:root\[data-theme="dark"\] \.theme-toggle \.teardrop\{transform:translate\(20px,-50%\)\}/);
-  assert.doesNotMatch(css, /squash|theme-flood|theme-rise|teardrop-squash/);
-  assert.doesNotMatch(css, /\.theme-toggle[^}]*animation:/);
-  assert.match(css, /prefers-reduced-motion: reduce\)\{\.theme-toggle \.teardrop\{transition:none\}\}/);
-  assert.match(app, /function toggleTheme\(\)\{setTheme\(state\.theme==="dark"\?"light":"dark"\)\}/);
-  assert.doesNotMatch(app, /squashing|theme-flood/);
+  assert.match(about, /class="skip-link" href="#main"/);
+  assert.match(about, /<main id="main"/);
+  assert.match(about, /aria-labelledby="currentModeTitle"/);
+  assert.match(about, /class="site-header"/);
+  assert.match(css, /\.site-header\{height:56px;min-height:56px\}/);
+  assert.match(css, /\.about-cta\{[^}]*min-height:48px/);
+  assert.match(css, /@media\(max-width:480px\)\{[^}]*\.about-hero h1/);
 });

@@ -53,7 +53,7 @@ function robotsResponse(origin) {
 }
 
 function staticSitemapResponse() {
-  const body = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${CANONICAL_ORIGIN}/app</loc></url>\n</urlset>\n`;
+  const body = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${CANONICAL_ORIGIN}/app</loc></url>\n  <url><loc>${CANONICAL_ORIGIN}/about</loc></url>\n</urlset>\n`;
   return withSecurityHeaders(new Response(body, {
     status: 200,
     headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "public, max-age=3600" }
@@ -123,7 +123,7 @@ async function storySsrResponse(context, storyId) {
   }), { csp: true });
 }
 
-const STATIC_EXACT = new Set(["/", "/app", "/sw.js", "/robots.txt", "/sitemap.xml", "/snapshot.json"]);
+const STATIC_EXACT = new Set(["/", "/app", "/about", "/sw.js", "/robots.txt", "/sitemap.xml", "/snapshot.json"]);
 const isStaticPath = path => STATIC_EXACT.has(path) || path.startsWith("/assets/");
 
 export async function onRequest(context) {
