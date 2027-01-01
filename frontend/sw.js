@@ -1,10 +1,10 @@
-/* Wordds service worker v46 — KILL SWITCH / pass-through.
+/* Wordds service worker v47 — KILL SWITCH / pass-through.
    Previous SWs intercepted navigations, API and assets; on some devices
    that left the feed on skeletons indefinitely. This worker intercepts
    NOTHING: no fetch handler, so every request goes straight to network.
    On activate it deletes every cache and takes control immediately.
    Offline support is intentionally sacrificed for reliability. */
-const SHELL = "wordds-shell-v46";
+const SHELL = "wordds-shell-v47";
 self.addEventListener("install", () => { self.skipWaiting(); });
 self.addEventListener("activate", event => event.waitUntil(
   caches.keys()
