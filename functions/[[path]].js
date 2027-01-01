@@ -1,4 +1,5 @@
-import { handleDirect, getStoryForSsr, listSitemapRows } from "./_lib/direct-turso.js";
+import { handleDirect, getStoryForSsr } from "./_lib/direct-turso.js";
+import { handleSnapshot, getSnapshotStory, snapshotSitemapRows } from "./_lib/snapshot.js";
 import { CANONICAL_ORIGIN, FALLBACK_TEMPLATE, parseStoryPath, renderSitemap, renderStoryShell } from "./_lib/story-ssr.js";
 import { stripSummaryJunk } from "./_lib/summary-clean.js";
 
@@ -61,7 +62,7 @@ function staticSitemapResponse() {
 
 async function sitemapResponse(env) {
   try {
-    const rows = await listSitemapRows(env);
+    const rows = snapshotSitemapRows();
     return withSecurityHeaders(new Response(renderSitemap(CANONICAL_ORIGIN, rows), {
       status: 200,
       headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "public, max-age=3600, s-maxage=3600" }
@@ -95,7 +96,7 @@ async function storySsrResponse(context, storyId) {
     headers: { "Cache-Control": found ? "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400" : "public, max-age=60, s-maxage=60" }
   }), { csp: true });
   try {
-    story = await getStoryForSsr(context.env, Number(storyId));
+    story = getSnapshotStory(storyId) || await getStoryForSsr(context.env, Number(storyId));
   } catch (error) {
     console.error("story_ssr_error", {
       id: String(storyId),
@@ -122,7 +123,7 @@ async function storySsrResponse(context, storyId) {
   }), { csp: true });
 }
 
-const STATIC_EXACT = new Set(["/", "/app", "/sw.js", "/robots.txt", "/sitemap.xml"]);
+const STATIC_EXACT = new Set(["/", "/app", "/sw.js", "/robots.txt", "/sitemap.xml", "/snapshot.json"]);
 const isStaticPath = path => STATIC_EXACT.has(path) || path.startsWith("/assets/");
 
 export async function onRequest(context) {
@@ -134,6 +135,11 @@ export async function onRequest(context) {
   if (path === "/sitemap.xml") return sitemapResponse(env);
 
   if (DIRECT_PATH(path)) {
+    // Public reads come from the RSS snapshot (zero database calls) so a
+    // database quota can never take the feed down. Writes, admin routes and
+    // pre-snapshot story ids fall through to the database handler below.
+    const snapshotResponse = handleSnapshot(request);
+    if (snapshotResponse) return withSecurityHeaders(snapshotResponse);
     try {
       const response = await handleDirect(request, env);
       if (response.ok && (response.headers.get("Content-Type") || "").includes("application/json")) {

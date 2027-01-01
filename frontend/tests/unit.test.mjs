@@ -1891,7 +1891,7 @@ ok("batch 1 app wiring: focus bar, combined q, quiet poll, theme flood, onboardi
   assert.match(app, /feed-prefs\.mjs/);
   assert.match(app, /focusTopicInput/);
   assert.match(app, /"load-new"/);
-  assert.match(app, /setInterval\(pollForNew,180000\)/);
+  assert.match(app, /setInterval\(pollForNew,600000\)/);
   assert.match(app, /visibilityState/);
   assert.match(app, /theme-flood/);
   assert.match(app, /ob-world/);
