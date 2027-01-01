@@ -1592,7 +1592,7 @@ ok("final Wordds shell exposes only Feed, Projects and Search navigation", () =>
 ok("styles.css is the sole visual source, light palette tokens intact with scoped dark theme (Batch 1)", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
-  assert.match(html, /styles\.css\?v=34/);
+  assert.match(html, /styles\.css\?v=35/);
   assert.match(css, /:root\[data-theme="dark"\]\{[^}]*--white:#15171c/);
   assert.doesNotMatch(html, /redesign\.css/);
   for (const token of ["--white:#FFFFFF","--black:#000000","--ink:#374151","--muted:#6B7280","--surface:#F3F4F6","--border:#E5E7EB","--dot:#1E40AF"]) assert.ok(css.includes(token), token);
@@ -1654,11 +1654,11 @@ ok("search is debounced server-side q with no full-corpus client download", () =
 ok("service worker cache version matches the final app and stylesheet assets", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(sw, /wordds-shell-v34/);
-  assert.match(sw, /styles\.css\?v=34/);
-  assert.match(sw, /app\.js\?v=34/);
+  assert.match(sw, /wordds-shell-v35/);
+  assert.match(sw, /styles\.css\?v=35/);
+  assert.match(sw, /app\.js\?v=35/);
   assert.doesNotMatch(sw, /redesign\.css/);
-  assert.match(html, /app\.js\?v=34/);
+  assert.match(html, /app\.js\?v=35/);
   assert.match(html, /serviceWorker\.register\("\/sw\.js"\)/);
   assert.match(sw, /SHELL_ASSETS=\["\/app"/);
 });
@@ -1803,7 +1803,7 @@ ok("styles.css no longer clips long detail headlines and the note composer stays
 
 ok("service worker precaches only imported modules, resiliently", () => {
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(sw, /wordds-shell-v34/);
+  assert.match(sw, /wordds-shell-v35/);
   assert.match(sw, /allSettled/);
   for (const asset of ["summary-clean.mjs", "measurement.js", "image-url.mjs", "feed-prefs.mjs", "reader-store.mjs"]) assert.ok(sw.includes(asset), asset);
   for (const dead of ["entity.mjs", "graph.mjs", "date.mjs"]) assert.doesNotMatch(sw, new RegExp(dead));
@@ -1885,7 +1885,7 @@ ok("onboarding world presets map to locked taxonomy categories with typed topics
   assert.equal(WORLD_PRESETS.length, 4);
   for (const w of WORLD_PRESETS) { assert.ok(w.topic.length > 0, w.id); assert.ok(w.categories.length > 0, w.id); }
 });
-ok("batch 1 app wiring: focus bar, combined q, quiet poll, theme flood, onboarding", () => {
+ok("batch 1 app wiring: focus bar, combined q, quiet poll, simple theme switch, onboarding", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   assert.match(app, /feed-prefs\.mjs/);
@@ -1893,7 +1893,7 @@ ok("batch 1 app wiring: focus bar, combined q, quiet poll, theme flood, onboardi
   assert.match(app, /"load-new"/);
   assert.match(app, /setInterval\(pollForNew,600000\)/);
   assert.match(app, /visibilityState/);
-  assert.match(app, /theme-flood/);
+  assert.doesNotMatch(app, /theme-flood|squashing/);
   assert.match(app, /ob-world/);
   assert.match(app, /"q="\+seg\.slice\(2\)/);
   assert.match(app, /story-teaser/);
@@ -2050,12 +2050,12 @@ ok("Pre-launch shell: single Filter control (focus bar), no duplicate For-you pi
   assert.doesNotMatch(app, /data-action="focus-foryou"/);
   assert.match(app, /focus-filter-btn/);
 });
-ok("Pre-launch theme: pill switch knob, bottom-up flood, safe-area header, meta wraps", () => {
+ok("Pre-launch theme: pill switch knob, safe-area header, meta wraps", () => {
   const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
   assert.match(css, /padding-top:env\(safe-area-inset-top/);
   assert.match(css, /\.theme-toggle\{width:44px;height:24px;min-height:24px;border-radius:999px/);
-  assert.match(css, /@keyframes knob-squash/);
-  assert.match(css, /@keyframes theme-rise\{to\{height:calc\(100% \+ 4px\)\}\}/);
+  assert.doesNotMatch(css, /knob-squash|squashing/);
+  assert.doesNotMatch(css, /theme-rise|theme-flood/);
   assert.match(css, /\.story-meta\{white-space:normal;overflow:visible;text-overflow:clip;/);
   assert.match(css, /\.filter-pills\{flex-wrap:nowrap;overflow-x:auto;/);
 });
@@ -2103,4 +2103,17 @@ ok("Redesign: feed paginates with load-more, sentinel and end state", () => {
   assert.match(app, /IntersectionObserver/);
   assert.match(app, /all caught up/);
   assert.match(app, /Load more stories/);
+});
+
+ok("Theme toggle: simple swipe slide, no jump/bounce/squash", () => {
+  const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(css, /\.theme-toggle\{width:44px;height:24px/);
+  assert.match(css, /\.theme-toggle \.teardrop\{[^}]*transition:transform \.2s ease/);
+  assert.match(css, /:root\[data-theme="dark"\] \.theme-toggle \.teardrop\{transform:translate\(20px,-50%\)\}/);
+  assert.doesNotMatch(css, /squash|theme-flood|theme-rise|teardrop-squash/);
+  assert.doesNotMatch(css, /\.theme-toggle[^}]*animation:/);
+  assert.match(css, /prefers-reduced-motion: reduce\)\{\.theme-toggle \.teardrop\{transition:none\}\}/);
+  assert.match(app, /function toggleTheme\(\)\{setTheme\(state\.theme==="dark"\?"light":"dark"\)\}/);
+  assert.doesNotMatch(app, /squashing|theme-flood/);
 });
