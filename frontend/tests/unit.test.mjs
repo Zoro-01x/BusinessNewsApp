@@ -1592,7 +1592,7 @@ ok("final Wordds shell exposes only Feed, Projects and Search navigation", () =>
 ok("styles.css is the sole visual source, light palette tokens intact with scoped dark theme (Batch 1)", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
-  assert.match(html, /styles\.css\?v=36/);
+  assert.match(html, /styles\.css\?v=37/);
   assert.match(css, /:root\[data-theme="dark"\]\{[^}]*--white:#15171c/);
   assert.doesNotMatch(html, /redesign\.css/);
   for (const token of ["--white:#FFFFFF","--black:#000000","--ink:#374151","--muted:#6B7280","--surface:#F3F4F6","--border:#E5E7EB","--dot:#1E40AF"]) assert.ok(css.includes(token), token);
@@ -1654,11 +1654,11 @@ ok("search is debounced server-side q with no full-corpus client download", () =
 ok("service worker cache version matches the final app and stylesheet assets", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(sw, /wordds-shell-v36/);
-  assert.match(sw, /styles\.css\?v=36/);
-  assert.match(sw, /app\.js\?v=36/);
+  assert.match(sw, /wordds-shell-v37/);
+  assert.match(sw, /styles\.css\?v=37/);
+  assert.match(sw, /app\.js\?v=37/);
   assert.doesNotMatch(sw, /redesign\.css/);
-  assert.match(html, /app\.js\?v=36/);
+  assert.match(html, /app\.js\?v=37/);
   assert.match(html, /serviceWorker\.register\("\/sw\.js"\)/);
   assert.match(sw, /SHELL_ASSETS=\["\/app"/);
 });
@@ -1803,7 +1803,7 @@ ok("styles.css no longer clips long detail headlines and the note composer stays
 
 ok("service worker precaches only imported modules, resiliently", () => {
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(sw, /wordds-shell-v36/);
+  assert.match(sw, /wordds-shell-v37/);
   assert.match(sw, /allSettled/);
   for (const asset of ["summary-clean.mjs", "measurement.js", "image-url.mjs", "feed-prefs.mjs", "reader-store.mjs"]) assert.ok(sw.includes(asset), asset);
   for (const dead of ["entity.mjs", "graph.mjs", "date.mjs"]) assert.doesNotMatch(sw, new RegExp(dead));
@@ -1966,6 +1966,14 @@ ok("batch 2 app wiring: save button, notes, real report POST, owner inbox", () =
   assert.match(app, /delete-priv-note/);
 });
 
+ok("note action buttons are compact 38px, matching the redesigned top bar", () => {
+  const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+  assert.match(css, /\.note-actions \.outline-button,\.note-actions \.black-button\{[^}]*height:38px;min-height:38px;padding:0 14px;[^}]*font-size:14px/);
+  assert.match(css, /\.note-actions \.outline-button,\.note-actions \.black-button\{[^}]*width:auto;flex:0 0 auto/);
+  assert.match(css, /\.detail-actions \.outline-button\{min-height:38px;height:38px/);
+  assert.match(css, /\.note-composer button\{min-width:38px;min-height:38px;width:38px;height:38px\}/);
+});
+
 if (failed > 0) {
   console.error(`Frontend contract checks failed: ${failed}`);
   process.exitCode = 1;
@@ -2112,7 +2120,7 @@ ok("landing page explains wordds and the 60-word promise with a feed CTA", () =>
   assert.match(about, /href="\/app"/);
   assert.match(about, /Open the wordds feed/);
   assert.match(about, /rel="canonical" href="https:\/\/wordds\.pages\.dev\/about"/);
-  assert.match(about, /styles\.css\?v=36/);
+  assert.match(about, /styles\.css\?v=37/);
 });
 
 ok("landing page is honest about paused AI summaries and publisher excerpts", () => {
