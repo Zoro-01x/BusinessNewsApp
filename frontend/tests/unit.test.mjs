@@ -2069,7 +2069,7 @@ ok("Pre-launch theme: pill switch knob, bottom-up flood, safe-area header, meta 
 });
 ok("Pre-launch filter sheet: category checkbox changes refresh the Show-N count", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
-  assert.match(app, /\[data-filter-category\]"\)\)\{updateFilterStatusFromSheet\(\);updateFilterCount\(\);/);
+  assert.match(app, /\[data-filter-category\]"\)\)\{refreshSubGroups\(\);updateFilterStatusFromSheet\(\);/);
 });
 ok("Minimal top: active saved pref shows once, in the chip row", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
@@ -2248,7 +2248,7 @@ ok("Subcategories shown only for selected categories", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
   // Modal: subGroupsHtml renders only the selected categories' groups,
   // with a prompt when none is selected (no all-categories dump).
-  assert.match(app, /function subGroupsHtml\(selectedCats,checkedSubs\)/);
+  assert.match(app, /function subGroupsHtml\(selectedCats=new Set\(\),checkedSubs=new Set\(\)\)/);
   assert.match(app, /Select a category to see its subcategories\./);
   assert.doesNotMatch(app, /Object\.entries\(AI_SUBCATEGORIES\)/);
   assert.match(app, /id=\\"subGroups\\"/);
