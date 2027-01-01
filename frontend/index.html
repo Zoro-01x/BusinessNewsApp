@@ -19,11 +19,11 @@
 <link rel="icon" href="/assets/icon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="preload" as="style" href="/assets/styles.css?v=43">
-<link rel="modulepreload" href="/assets/app.js?v=43">
+<link rel="preload" as="style" href="/assets/styles.css?v=44">
+<link rel="modulepreload" href="/assets/app.js?v=44">
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <noscript><link href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800&display=swap" rel="stylesheet"></noscript>
-<link rel="stylesheet" href="/assets/styles.css?v=43">
+<link rel="stylesheet" href="/assets/styles.css?v=44">
 <script>try{var __fp=JSON.parse(localStorage.getItem("wordds.feedprefs.v1")||"{}");document.documentElement.dataset.theme=__fp.theme==="dark"||__fp.theme==="light"?__fp.theme:(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")}catch(e){}</script>
 </head>
 <body>
@@ -38,7 +38,29 @@
 </nav>
 <div id="sheetRoot"></div>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-<script type="module" src="/assets/app.js?v=43"></script>
-<script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));}</script>
+<script type="module" src="/assets/app.js?v=44"></script>
+<script>
+/* Boot watchdog: if the module app has not painted within 8s (import hang,
+   top-level throw, old SW intercepting), replace skeletons with a retry
+   that unregisters the SW and clears caches. Never infinite loading. */
+window.__worddsBooted=false;
+window.__worddsBootFail=function(msg){
+  if(window.__worddsBooted)return;
+  var app=document.getElementById("app");if(!app)return;
+  app.innerHTML='<div class="state"><h2>Could not load stories</h2><p>'+(msg||"Loading took too long.")+'</p><button class="outline-button" id="worddsHardRetry" type="button">Try again</button></div>';
+  var btn=document.getElementById("worddsHardRetry");
+  if(btn)btn.addEventListener("click",function(){
+    var done=function(){location.replace(location.pathname+"?fresh="+Date.now())};
+    var jobs=[];
+    try{if("serviceWorker" in navigator)jobs.push(navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.unregister()}))}))}catch(e){}
+    try{if(window.caches)jobs.push(caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k)}))}))}catch(e){}
+    Promise.allSettled(jobs).then(done,done);setTimeout(done,3000);
+  });
+};
+window.addEventListener("error",function(e){if(!window.__worddsBooted)window.__worddsBootFail("Something went wrong while loading.")},true);
+window.addEventListener("unhandledrejection",function(){if(!window.__worddsBooted)window.__worddsBootFail("Something went wrong while loading.")});
+setTimeout(function(){window.__worddsBootFail("Loading took too long. Check your connection and try again.")},8000);
+if("serviceWorker" in navigator){navigator.serviceWorker.register("/sw.js",{updateViaCache:"none"}).then(function(r){if(r&&r.update)r.update().catch(function(){})}).catch(function(){});}
+</script>
 </body>
 </html>
