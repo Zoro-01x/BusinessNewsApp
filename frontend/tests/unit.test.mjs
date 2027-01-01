@@ -1592,7 +1592,7 @@ ok("final Wordds shell exposes only Feed, Projects and Search navigation", () =>
 ok("styles.css is the sole visual source, light palette tokens intact with scoped dark theme (Batch 1)", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
-  assert.match(html, /styles\.css\?v=37/);
+  assert.match(html, /styles\.css\?v=38/);
   assert.match(css, /:root\[data-theme="dark"\]\{[^}]*--white:#15171c/);
   assert.doesNotMatch(html, /redesign\.css/);
   for (const token of ["--white:#FFFFFF","--black:#000000","--ink:#374151","--muted:#6B7280","--surface:#F3F4F6","--border:#E5E7EB","--dot:#1E40AF"]) assert.ok(css.includes(token), token);
@@ -1654,11 +1654,11 @@ ok("search is debounced server-side q with no full-corpus client download", () =
 ok("service worker cache version matches the final app and stylesheet assets", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(sw, /wordds-shell-v37/);
-  assert.match(sw, /styles\.css\?v=37/);
-  assert.match(sw, /app\.js\?v=37/);
+  assert.match(sw, /wordds-shell-v38/);
+  assert.match(sw, /styles\.css\?v=38/);
+  assert.match(sw, /app\.js\?v=38/);
   assert.doesNotMatch(sw, /redesign\.css/);
-  assert.match(html, /app\.js\?v=37/);
+  assert.match(html, /app\.js\?v=38/);
   assert.match(html, /serviceWorker\.register\("\/sw\.js"\)/);
   assert.match(sw, /SHELL_ASSETS=\["\/app"/);
 });
@@ -1803,7 +1803,7 @@ ok("styles.css no longer clips long detail headlines and the note composer stays
 
 ok("service worker precaches only imported modules, resiliently", () => {
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(sw, /wordds-shell-v37/);
+  assert.match(sw, /wordds-shell-v38/);
   assert.match(sw, /allSettled/);
   for (const asset of ["summary-clean.mjs", "measurement.js", "image-url.mjs", "feed-prefs.mjs", "reader-store.mjs"]) assert.ok(sw.includes(asset), asset);
   for (const dead of ["entity.mjs", "graph.mjs", "date.mjs"]) assert.doesNotMatch(sw, new RegExp(dead));
@@ -2071,10 +2071,10 @@ ok("Pre-launch filter sheet: category checkbox changes refresh the Show-N count"
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
   assert.match(app, /\[data-filter-category\]"\)\)\{updateFilterStatusFromSheet\(\);updateFilterCount\(\);/);
 });
-ok("Pre-launch pills: active saved pref renders one compact indicator", () => {
+ok("Minimal top: active saved pref shows once, in the chip row", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
-  assert.match(app, /state\.activePrefId&&!state\.activeCategory/);
-  assert.match(app, /For you \\u00b7 /);
+  assert.match(app, /chip-row/);
+  assert.doesNotMatch(app, /Clear saved filter/);
 });
 
 ok("Redesign: compact top bar, small theme switch, search icon/clear, filter count", () => {
@@ -2082,7 +2082,7 @@ ok("Redesign: compact top bar, small theme switch, search icon/clear, filter cou
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   assert.match(css, /\.site-header\{height:56px;min-height:56px\}/);
-  assert.match(css, /\.focus-go\{height:38px;min-height:38px/);
+  assert.doesNotMatch(app, /focus-go/); // Go button removed: enter/debounce submits
   assert.match(css, /\.search-field\{[^}]*height:38px/);
   assert.match(html, /toggle-sun/);
   assert.match(html, /toggle-moon/);
@@ -2120,7 +2120,7 @@ ok("landing page explains wordds and the 60-word promise with a feed CTA", () =>
   assert.match(about, /href="\/app"/);
   assert.match(about, /Open the wordds feed/);
   assert.match(about, /rel="canonical" href="https:\/\/wordds\.pages\.dev\/about"/);
-  assert.match(about, /styles\.css\?v=37/);
+  assert.match(about, /styles\.css\?v=38/);
 });
 
 ok("landing page is honest about paused AI summaries and publisher excerpts", () => {
@@ -2177,4 +2177,20 @@ ok("landing page is accessible and matches the minimal clean redesign", () => {
   assert.match(css, /\.site-header\{height:56px;min-height:56px\}/);
   assert.match(css, /\.about-cta\{[^}]*min-height:48px/);
   assert.match(css, /@media\(max-width:480px\)\{[^}]*\.about-hero h1/);
+});
+
+ok("Minimal search/filter top: sticky mini bar, one chip row, no Go button", () => {
+  const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(css, /\.feed-topbar\{position:sticky;top:0/);
+  assert.match(css, /\.chip-row \.chip,[^}]*height:32px;min-height:32px/);
+  assert.match(css, /\.search-field\{height:36px/);
+  assert.match(css, /\.focus-filter-btn\{[^}]*width:36px;height:36px/);
+  assert.match(css, /\.feed-head\{display:flex/);
+  assert.match(app, /placeholder="Search topics"/);
+  assert.doesNotMatch(app, /focus-go|>Go<\/button>/);
+  assert.doesNotMatch(app, /focus-pills/);
+  assert.match(app, /state\.focusTimer=setTimeout/);
+  assert.match(app, /data-action="filter" aria-label="Filter stories/);
+  assert.match(app, /savedPillHtml\(\)\+prefPills/);
 });

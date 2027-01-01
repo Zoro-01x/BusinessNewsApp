@@ -289,3 +289,33 @@
 .about-footer{max-width:var(--max);margin:0 auto;padding:20px;border-top:1px solid var(--border);color:var(--muted);font-size:13px}
 .about-footer a{color:var(--ink)}
 @media(max-width:480px){.about-hero h1{font-size:31px}.about-main{padding-top:26px}.about-cta{width:100%}}
+
+/* --- Minimal search/filter top: one sticky mini bar, one chip row --- */
+.app-main{padding-top:14px}
+.feed-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:0 0 8px}
+.feed-heading{font-size:20px;line-height:1.15;margin:0;flex:none}
+.feed-head .subheading{font-size:11.5px;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.feed-topbar{position:sticky;top:0;z-index:9;background:var(--white);margin:0 -20px;padding:6px 20px 8px;border-bottom:1px solid var(--border)}
+.chip-row{display:flex;gap:6px;overflow-x:auto;white-space:nowrap;scrollbar-width:none;margin:0;padding:2px 0 6px;border-bottom:0}
+.chip-row::-webkit-scrollbar{display:none}
+.chip-row .chip,.chip-row .fpill,.chip-row .saved-pill{flex:none;display:inline-flex;align-items:center;gap:5px;height:32px;min-height:32px;border:1px solid var(--border);border-radius:999px;background:transparent;color:var(--muted);font-family:var(--font-body);font-size:13px;font-weight:600;padding:0 12px;cursor:pointer}
+.chip-row .chip[aria-current=true]{background:var(--black);border-color:var(--black);color:var(--white);font-weight:700}
+.chip-row .fpill-wrap{flex:none;height:32px;border-radius:999px}
+.chip-row .fpill{border:0;padding:0 4px 0 12px}
+.chip-row .fpill-x{min-height:32px;padding:0 9px 0 2px}
+.chip-row .fpill.active{border-radius:999px}
+.focus-bar{padding:0;border-bottom:0}
+.focus-topic{display:flex;gap:6px;margin-top:2px;align-items:center}
+.search-field{height:36px;padding:0 4px 0 11px;background:var(--surface);border-color:transparent}
+.focus-topic .search-field input{height:34px;font-size:14px}
+.focus-filter-btn{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:5px;width:36px;height:36px;min-height:36px;border:1px solid var(--border);border-radius:50%;background:transparent;color:var(--ink);padding:0;cursor:pointer;position:relative}
+.focus-filter-btn .filter-count{position:absolute;top:-5px;right:-5px;min-width:16px;height:16px;font-size:10px;padding:0 4px}
+.save-pref-btn{min-height:32px;padding:5px 12px;font-size:12.5px;margin-top:6px}
+.filter-pills{margin-top:6px}
+.filter-pill{height:28px}
+@media(min-width:768px){
+  .feed-topbar{margin:0;padding:6px 0 8px}
+  .feed-column .chip-row{display:flex}
+  .chip-row .chip-cat,.chip-row .chip-foryou{display:none}
+  .feed-heading{font-size:22px}
+}
