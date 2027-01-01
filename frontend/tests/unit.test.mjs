@@ -1592,7 +1592,7 @@ ok("final Wordds shell exposes only Feed, Projects and Search navigation", () =>
 ok("styles.css is the sole visual source, light palette tokens intact with scoped dark theme (Batch 1)", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
-  assert.match(html, /styles\.css\?v=41/);
+  assert.match(html, /styles\.css\?v=42/);
   assert.match(css, /:root\[data-theme="dark"\]\{[^}]*--white:#15171c/);
   assert.doesNotMatch(html, /redesign\.css/);
   for (const token of ["--white:#FFFFFF","--black:#000000","--ink:#374151","--muted:#6B7280","--surface:#F3F4F6","--border:#E5E7EB","--dot:#1E40AF"]) assert.ok(css.includes(token), token);
@@ -1654,11 +1654,11 @@ ok("search is debounced server-side q with no full-corpus client download", () =
 ok("service worker cache version matches the final app and stylesheet assets", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(sw, /wordds-shell-v41/);
-  assert.match(sw, /styles\.css\?v=41/);
-  assert.match(sw, /app\.js\?v=41/);
+  assert.match(sw, /wordds-shell-v42/);
+  assert.match(sw, /styles\.css\?v=42/);
+  assert.match(sw, /app\.js\?v=42/);
   assert.doesNotMatch(sw, /redesign\.css/);
-  assert.match(html, /app\.js\?v=41/);
+  assert.match(html, /app\.js\?v=42/);
   assert.match(html, /serviceWorker\.register\("\/sw\.js"\)/);
   assert.match(sw, /SHELL_ASSETS=\["\/app"/);
 });
@@ -1803,7 +1803,7 @@ ok("styles.css no longer clips long detail headlines and the note composer stays
 
 ok("service worker precaches only imported modules, resiliently", () => {
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(sw, /wordds-shell-v41/);
+  assert.match(sw, /wordds-shell-v42/);
   assert.match(sw, /allSettled/);
   for (const asset of ["summary-clean.mjs", "measurement.js", "image-url.mjs", "feed-prefs.mjs", "reader-store.mjs"]) assert.ok(sw.includes(asset), asset);
   for (const dead of ["entity.mjs", "graph.mjs", "date.mjs"]) assert.doesNotMatch(sw, new RegExp(dead));
@@ -2140,7 +2140,7 @@ ok("landing page explains wordds and the 60-word promise with a feed CTA", () =>
   assert.match(about, /href="\/app"/);
   assert.match(about, /Open the wordds feed/);
   assert.match(about, /rel="canonical" href="https:\/\/wordds\.pages\.dev\/about"/);
-  assert.match(about, /styles\.css\?v=41/);
+  assert.match(about, /styles\.css\?v=42/);
 });
 
 ok("landing page is honest about paused AI summaries and publisher excerpts", () => {
@@ -2225,8 +2225,8 @@ ok("Perf: immutable versioned assets, preload, skeleton, timeout, cached feed", 
   assert.match(headers, /\/assets\/app\.js\n {2}Cache-Control: public, max-age=31536000, immutable/);
   assert.match(headers, /\/sw\.js\n {2}Cache-Control: no-cache/);
   assert.match(headers, /\/app\n {2}Cache-Control: public, max-age=0, must-revalidate/);
-  assert.match(html, /rel="preload" as="style" href="\/assets\/styles\.css\?v=41"/);
-  assert.match(html, /rel="modulepreload" href="\/assets\/app\.js\?v=41"/);
+  assert.match(html, /rel="preload" as="style" href="\/assets\/styles\.css\?v=42"/);
+  assert.match(html, /rel="modulepreload" href="\/assets\/app\.js\?v=42"/);
   assert.match(html, /display=swap" rel="stylesheet" media="print" onload=/);
   assert.match(html, /class="skeleton-list"/);
   assert.doesNotMatch(html, /Loading stories…/);
@@ -2269,4 +2269,23 @@ ok("Subcategories shown only for selected categories", () => {
   assert.match(app, /function activeFilterCount\(\)\{return state\.categoryTicks\.size\+state\.subcategoryTicks\.size/);
   // Rail already expands subcategories only under ticked categories.
   assert.match(app, /state\.categoryTicks\.has\(c\.slug\)\?\(AI_SUBCATEGORIES\[c\.slug\]/);
+});
+
+test("Filter modal opens: openFilter passes selected cats to subGroupsHtml", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  // Regression: PR #150 called subGroupsHtml() with no args; spreading
+  // undefined threw before openSheet, so tapping Filter did nothing.
+  assert.doesNotMatch(app, /subGroupsHtml\(\)/);
+  assert.match(app, /id=\\"subGroups\\">.*subGroupsHtml\(selectedCats,state\.subcategoryTicks\)/);
+  assert.match(app, /data-action=\\"filter\\"/);
+  assert.match(app, /action===\\"filter\\"\{openFilter\(actionEl\);return\}/);
+  // Execute the real function extracted from app.js with stubs.
+  const fn = app.match(/function subGroupsHtml\([\s\S]*?\n(?=function refreshSubGroups)/)[0];
+  const esc = (x) => String(x);
+  const state = { categories: [{ slug: "tech", name: "Technology" }], filterMode: "any" };
+  const AI_SUBCATEGORIES = { tech: [{ slug: "ai", name: "AI" }] };
+  const subGroupsHtml = new Function("esc", "state", "AI_SUBCATEGORIES", fn + ";return subGroupsHtml;")(esc, state, AI_SUBCATEGORIES);
+  assert.match(subGroupsHtml(), /Select a category/);
+  assert.match(subGroupsHtml(new Set(["tech"]), new Set(["ai"])), /Technology subcategories/);
+  assert.match(subGroupsHtml(new Set(["tech"]), new Set(["ai"])), /checked/);
 });
