@@ -1592,7 +1592,7 @@ ok("final Wordds shell exposes only Feed, Projects and Search navigation", () =>
 ok("styles.css is the sole visual source, light palette tokens intact with scoped dark theme (Batch 1)", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
-  assert.match(html, /styles\.css\?v=43/);
+  assert.match(html, /styles\.css\?v=44/);
   assert.match(css, /:root\[data-theme="dark"\]\{[^}]*--white:#15171c/);
   assert.doesNotMatch(html, /redesign\.css/);
   for (const token of ["--white:#FFFFFF","--black:#000000","--ink:#374151","--muted:#6B7280","--surface:#F3F4F6","--border:#E5E7EB","--dot:#1E40AF"]) assert.ok(css.includes(token), token);
@@ -1654,13 +1654,10 @@ ok("search is debounced server-side q with no full-corpus client download", () =
 ok("service worker cache version matches the final app and stylesheet assets", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(sw, /wordds-shell-v43/);
-  assert.match(sw, /styles\.css\?v=43/);
-  assert.match(sw, /app\.js\?v=43/);
-  assert.doesNotMatch(sw, /redesign\.css/);
-  assert.match(html, /app\.js\?v=43/);
-  assert.match(html, /serviceWorker\.register\("\/sw\.js"\)/);
-  assert.match(sw, /SHELL_ASSETS=\["\/app"/);
+  assert.match(sw, /wordds-shell-v44/);
+  assert.doesNotMatch(sw, /addEventListener\("fetch"/);
+  assert.match(html, /app\.js\?v=44/);
+  assert.match(html, /serviceWorker\.register\("\/sw\.js",\{updateViaCache:"none"\}\)/);
 });
 
 
@@ -1801,13 +1798,38 @@ ok("styles.css no longer clips long detail headlines and the note composer stays
   assert.match(css, /\.note-composer\{display:flex;gap:9px;position:sticky;left:auto;transform:none;width:auto;/);
 });
 
-ok("service worker precaches only imported modules, resiliently", () => {
+ok("service worker is pass-through kill switch: no fetch handler, clears caches", async () => {
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(sw, /wordds-shell-v43/);
-  assert.match(sw, /allSettled/);
-  for (const asset of ["summary-clean.mjs", "measurement.js", "image-url.mjs", "feed-prefs.mjs", "reader-store.mjs"]) assert.ok(sw.includes(asset), asset);
-  for (const dead of ["entity.mjs", "graph.mjs", "date.mjs"]) assert.doesNotMatch(sw, new RegExp(dead));
-  assert.match(sw, /req\.mode === "navigate"[\s\S]*caches\.match\("\/app"\)/);
+  assert.match(sw, /wordds-shell-v44/);
+  assert.doesNotMatch(sw, /addEventListener\("fetch"/);
+  assert.doesNotMatch(sw, /respondWith/);
+  // Execute the real SW with mocks: install skips waiting, activate
+  // deletes every cache and claims clients, no fetch listener registered.
+  const handlers = {}; const deleted = []; let claimed = false, skipped = false;
+  const self = { addEventListener: (n, fn) => { handlers[n] = fn; },
+    skipWaiting: () => { skipped = true; },
+    clients: { claim: () => { claimed = true; return Promise.resolve(); } } };
+  const caches = { keys: () => Promise.resolve(["wordds-shell-v43", "wordds-api-v1"]),
+    delete: k => { deleted.push(k); return Promise.resolve(true); } };
+  new Function("self", "caches", sw)(self, caches);
+  assert.equal(typeof handlers.fetch, "undefined");
+  handlers.install();
+  assert.equal(skipped, true);
+  let waited; handlers.activate({ waitUntil: p => { waited = p; } });
+  await waited;
+  assert.deepEqual(deleted.sort(), ["wordds-api-v1", "wordds-shell-v43"]);
+  assert.equal(claimed, true);
+});
+
+ok("boot watchdog: error+retry within 8s, guarded storage init", () => {
+  const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(html, /__worddsBootFail/);
+  assert.match(html, /\},8000\);/);
+  assert.match(html, /unregister/);
+  assert.match(html, /addEventListener\("unhandledrejection"/);
+  assert.match(app, /window\.__worddsBooted=true/);
+  assert.doesNotMatch(app, /const API=localStorage\.getItem/);
 });
 
 
@@ -2140,7 +2162,7 @@ ok("landing page explains wordds and the 60-word promise with a feed CTA", () =>
   assert.match(about, /href="\/app"/);
   assert.match(about, /Open the wordds feed/);
   assert.match(about, /rel="canonical" href="https:\/\/wordds\.pages\.dev\/about"/);
-  assert.match(about, /styles\.css\?v=43/);
+  assert.match(about, /styles\.css\?v=44/);
 });
 
 ok("landing page is honest about paused AI summaries and publisher excerpts", () => {
@@ -2184,7 +2206,7 @@ ok("landing route is wired: app header link, static route, sitemap, shell precac
   assert.match(dispatcher, /\/about<\/loc>/);
   assert.match(ssr, /\/about<\/loc>/);
   assert.match(sitemap, /https:\/\/wordds\.pages\.dev\/about/);
-  assert.match(sw, /SHELL_ASSETS=\["\/app", "\/about"/);
+  assert.doesNotMatch(sw, /addEventListener\("fetch"/);
 });
 
 ok("landing page is accessible and matches the minimal clean redesign", () => {
@@ -2225,8 +2247,8 @@ ok("Perf: immutable versioned assets, preload, skeleton, timeout, cached feed", 
   assert.match(headers, /\/assets\/app\.js\n {2}Cache-Control: public, max-age=31536000, immutable/);
   assert.match(headers, /\/sw\.js\n {2}Cache-Control: no-cache/);
   assert.match(headers, /\/app\n {2}Cache-Control: public, max-age=0, must-revalidate/);
-  assert.match(html, /rel="preload" as="style" href="\/assets\/styles\.css\?v=43"/);
-  assert.match(html, /rel="modulepreload" href="\/assets\/app\.js\?v=43"/);
+  assert.match(html, /rel="preload" as="style" href="\/assets\/styles\.css\?v=44"/);
+  assert.match(html, /rel="modulepreload" href="\/assets\/app\.js\?v=44"/);
   assert.match(html, /display=swap" rel="stylesheet" media="print" onload=/);
   assert.match(html, /class="skeleton-list"/);
   assert.doesNotMatch(html, /Loading stories…/);
@@ -2240,8 +2262,7 @@ ok("Perf: immutable versioned assets, preload, skeleton, timeout, cached feed", 
   assert.match(app, /wordds\.lastFeed\.v1/);
   assert.match(app, /readLastFeed\(\)/);
   assert.match(app, /index<3\?'eager':'lazy'/);
-  assert.match(sw, /Stale-while-revalidate/);
-  assert.match(sw, /3500/);
+  assert.doesNotMatch(sw, /addEventListener\("fetch"/);
 });
 
 ok("Subcategories shown only for selected categories", () => {
@@ -2295,11 +2316,8 @@ ok("Filter modal opens: openFilter passes selected cats to subGroupsHtml", () =>
 ok("Load hang regression: deadlines cover body, SW ceiling never falls back to hung network", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(sw, /const API_CACHE="wordds-api-v1"/);
-  assert.match(sw, /k !== SHELL && k !== API_CACHE/);
-  assert.doesNotMatch(sw, /hit \|\| network/);
-  assert.match(sw, /X-Wordds-Timeout/);
-  assert.match(sw, /req\.mode === "navigate"/);
+  assert.doesNotMatch(sw, /addEventListener\("fetch"/);
+  assert.doesNotMatch(sw, /respondWith/);
   assert.match(app, /const cached=readLastFeed\(\)/);
   assert.doesNotMatch(app, /await Promise\.all\(\[bootKey/);
   assert.match(app, /api\("\/categories"\)\.catch\(\(\)=>null\)/);
@@ -2320,10 +2338,7 @@ ok("Load hang regression: deadlines cover body, SW ceiling never falls back to h
       const selfStub = { location: { origin: "https://wordds.pages.dev" }, addEventListener: (n, f) => { listeners[n] = f; }, skipWaiting() {}, clients: { claim() {} } };
       const cachesStub = { open: async () => ({ match: async () => undefined, put: async () => {}, add: async () => {} }), keys: async () => [], delete: async () => true, match: async () => undefined };
       new Function("self", "caches", "fetch", sw)(selfStub, cachesStub, () => new Promise(() => {}));
-      let responded;
-      listeners.fetch({ request: { method: "GET", url: "https://wordds.pages.dev/stories?limit=100&offset=0", mode: "cors" }, respondWith: (p) => { responded = p; }, waitUntil() {} });
-      const res = await Promise.race([responded, new Promise((_, rej) => setTimeout(() => rej(new Error("SW hung past ceiling")), 6000))]);
-      if (res.status !== 503) throw new Error("expected SW 503, got " + res.status);
+      if (listeners.fetch) throw new Error("SW must not register a fetch handler");
       console.log("load-hang regression ok");
     })().catch((e) => { console.error(e.message); process.exit(1); });
   `;
