@@ -126,21 +126,16 @@
 .settings-apply{border:0;background:transparent;color:var(--black);font-family:var(--font-body);font-size:16px;font-weight:600;cursor:pointer;text-align:left;padding:0}
 .settings-del{border:0;background:transparent;color:var(--muted);font-size:20px;line-height:1;cursor:pointer;padding:4px 2px}
 .settings-empty{color:var(--muted);font-size:14px;padding:10px 0 4px}
-/* --- Batch 1: theme toggle teardrop (medium squash + flood, <2s, clipped) --- */
+/* --- Batch 1: theme toggle teardrop (simple swipe switch) --- */
 .theme-toggle{border:0;background:transparent;cursor:pointer;padding:8px;display:inline-flex;align-items:center;justify-content:center}
 .teardrop{display:block;width:15px;height:15px;border-radius:3px 50% 50% 50%;transform:rotate(-45deg);background:var(--black);border:2px solid var(--black);box-sizing:border-box}
-.theme-toggle.squashing{animation:teardrop-squash .9s cubic-bezier(.45,0,.35,1)}
-@keyframes teardrop-squash{0%{transform:scale(1,1)}22%{transform:scale(1.35,.68)}48%{transform:scale(.66,1.28)}74%{transform:scale(1.08,.94)}100%{transform:scale(1,1)}}
-.theme-flood-wrap{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:2000}
-.theme-flood{position:absolute;width:24px;height:24px;margin:-12px 0 0 -12px;border-radius:50%;background:var(--white);transform:scale(0);animation:theme-flood .9s cubic-bezier(.45,0,.35,1) forwards}
-@keyframes theme-flood{from{transform:scale(0)}to{transform:scale(var(--flood-scale,60))}}
 /* --- Batch 1: onboarding --- */
 .ob-actions{display:flex;flex-direction:column;gap:10px;margin-top:16px}
 .ob-options{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
 .ob-option{border:1px solid var(--border);border-radius:999px;background:var(--surface);color:var(--ink);font-family:var(--font-body);font-size:15px;font-weight:700;padding:10px 18px;cursor:pointer}
 .ob-option.active{background:var(--black);color:var(--white);border-color:var(--black)}
 .ob-option:disabled{opacity:.45;cursor:default}
-@media (prefers-reduced-motion: reduce){.theme-toggle.squashing{animation:none}.theme-flood{animation:none;display:none}}
+@media (prefers-reduced-motion: reduce){.theme-toggle .teardrop{transition:none}}
 
 /* --- Batch 2: Save (bookmark) buttons + story foot row --- */
 .story-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:6px}
@@ -185,19 +180,12 @@
 .rail-suboption{padding-left:26px;font-size:12.5px}
 .rail-mode select{border:0;background:var(--surface);border-radius:10px;padding:9px 12px;color:var(--ink);font-size:13px}
 
-/* --- Pre-launch fix: safe-area header, pill theme switch, water flood, compact pills, meta wrap --- */
+/* --- Pre-launch fix: safe-area header, pill theme switch, compact pills, meta wrap --- */
 .site-header{height:auto;min-height:72px;padding-top:env(safe-area-inset-top,0px)}
 .theme-toggle{width:54px;height:30px;border-radius:999px;border:1px solid var(--border);background:var(--surface);padding:0;position:relative;flex:none}
-.theme-toggle.squashing{animation:none}
-.theme-toggle .teardrop{position:absolute;top:50%;left:3px;width:22px;height:22px;border-radius:50%;background:var(--black);border:0;transform:translateY(-50%);transition:transform .38s cubic-bezier(.5,0,.3,1.35)}
+.theme-toggle .teardrop{position:absolute;top:50%;left:3px;width:22px;height:22px;border-radius:50%;background:var(--black);border:0;transform:translateY(-50%);transition:transform .2s ease}
 :root[data-theme="dark"] .theme-toggle .teardrop{transform:translate(24px,-50%)}
-.theme-toggle.squashing .teardrop{animation:knob-squash .95s cubic-bezier(.5,0,.3,1)}
-.theme-toggle.squashing.go-dark .teardrop{transform-origin:left center}
-.theme-toggle.squashing.go-light .teardrop{transform-origin:right center}
-@keyframes knob-squash{0%{scale:1 1}22%{scale:1.4 .64}48%{scale:.7 1.24}72%{scale:1.08 .94}100%{scale:1 1}}
-.theme-flood-rise{position:absolute;left:0;right:0;bottom:-2px;height:2px;border-radius:50% 50% 0 0/22px 22px 0 0;animation:theme-rise 1s cubic-bezier(.55,.06,.35,1) forwards}
-@keyframes theme-rise{to{height:calc(100% + 4px)}}
-@media (prefers-reduced-motion: reduce){.theme-flood-rise{animation:none;display:none}}
+
 .filter-pills{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
 .filter-pills::-webkit-scrollbar{display:none}
 .filter-pill{flex:none;white-space:nowrap}
@@ -211,7 +199,7 @@
 .header-actions{gap:10px}
 .header-actions .quiet-link{min-height:36px}
 .theme-toggle{width:44px;height:24px;min-height:24px;border-radius:999px;border:1px solid var(--border);background:var(--surface);padding:0;position:relative;flex:none}
-.theme-toggle .teardrop{position:absolute;top:50%;left:2px;width:18px;height:18px;border-radius:50%;background:var(--black);border:0;transform:translateY(-50%);transition:transform .3s cubic-bezier(.5,0,.3,1.3);z-index:1}
+.theme-toggle .teardrop{position:absolute;top:50%;left:2px;width:18px;height:18px;border-radius:50%;background:var(--black);border:0;transform:translateY(-50%);transition:transform .2s ease;z-index:1}
 :root[data-theme="dark"] .theme-toggle .teardrop{transform:translate(20px,-50%)}
 .theme-toggle .toggle-icon{position:absolute;top:50%;transform:translateY(-50%);font-size:10px;line-height:1;color:var(--muted);pointer-events:none}
 .theme-toggle .toggle-sun{left:6px}
