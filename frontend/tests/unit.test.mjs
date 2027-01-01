@@ -2271,14 +2271,14 @@ ok("Subcategories shown only for selected categories", () => {
   assert.match(app, /state\.categoryTicks\.has\(c\.slug\)\?\(AI_SUBCATEGORIES\[c\.slug\]/);
 });
 
-test("Filter modal opens: openFilter passes selected cats to subGroupsHtml", () => {
+ok("Filter modal opens: openFilter passes selected cats to subGroupsHtml", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
   // Regression: PR #150 called subGroupsHtml() with no args; spreading
   // undefined threw before openSheet, so tapping Filter did nothing.
   assert.doesNotMatch(app, /subGroupsHtml\(\)/);
   assert.match(app, /id=\\"subGroups\\">.*subGroupsHtml\(selectedCats,state\.subcategoryTicks\)/);
-  assert.match(app, /data-action=\\"filter\\"/);
-  assert.match(app, /action===\\"filter\\"\{openFilter\(actionEl\);return\}/);
+  assert.match(app, /data-action="filter"/);
+  assert.match(app, /action==="filter"\)\{openFilter\(actionEl\);return\}/);
   // Execute the real function extracted from app.js with stubs.
   const fn = app.match(/function subGroupsHtml\([\s\S]*?\n(?=function refreshSubGroups)/)[0];
   const esc = (x) => String(x);
