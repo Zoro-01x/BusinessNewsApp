@@ -1,0 +1,54 @@
+name: Publish wordds snapshot
+
+# Hourly RSS -> snapshot publisher. Public readers are served from the
+# snapshot with zero database calls (docs/snapshot-architecture.md), so this
+# is the only scheduled job the public feed needs. It never touches Turso.
+# A push made with GITHUB_TOKEN does not trigger other workflows, so this
+# job deploys to Cloudflare Pages itself, then commits the snapshot back
+# for the record.
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-snapshot
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build snapshot from RSS (safety gate keeps the old one on failure)
+        run: python scripts/publish_snapshot.py
+      - name: Stage site with /assets/ copies (mirrors deploy-pages-production)
+        run: |
+          mkdir -p dist/assets
+          cp -r frontend/. dist/
+          cp -r frontend/. dist/assets/
+      - name: Deploy wordds.pages.dev production
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy dist --project-name=wordds --branch=master --commit-dirty=true
+      - name: Commit snapshot back to master
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add frontend/snapshot.json functions/_lib/snapshot-data.js
+          if git diff --cached --quiet; then
+            echo "Snapshot unchanged; nothing to commit."
+          else
+            git commit -m "chore: publish hourly wordds snapshot"
+            git push
+          fi
