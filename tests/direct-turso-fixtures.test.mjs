@@ -500,3 +500,55 @@ test("Batch 3 combo filter: mode=any ORs; unknown subcategory matches nothing", 
     assert.ok(ranked && ranked.sql.includes("0=1"), ranked ? ranked.sql.slice(0,400) : "no ranked query");
   });
 });
+
+/* ---------- public-read snapshot (zero database calls) ---------- */
+import { handleSnapshot, filterStories, getSnapshotStory } from "../functions/_lib/snapshot.js";
+import { SNAPSHOT_STORIES } from "../functions/_lib/snapshot-data.js";
+
+const snapStory = (id, slug, headline, published) => ({
+  id, headline, summary_60: "A summary with enough words to read properly here today.",
+  source_name: "Reuters", source_url: `https://example.com/${id}`,
+  published_at: published, created_at: published,
+  rss_category_slug: slug, rss_subcategory_slug: "", subcategories: [],
+});
+
+test("snapshot filter: newest first, category and whole-word search", () => {
+  const rows = [
+    snapStory(900000001, "technology", "Chip demand rises", "2027-01-01 10:00:00"),
+    snapStory(900000002, "business-economy", "RBI holds rates", "2027-01-01 12:00:00"),
+    snapStory(900000003, "technology", "Orbiter launch delayed", "2027-01-01 11:00:00"),
+  ];
+  const all = filterStories(rows, new URLSearchParams(""));
+  assert.deepEqual(all.map(r => r.id), [900000002, 900000003, 900000001]);
+  const tech = filterStories(rows, new URLSearchParams("category=technology"));
+  assert.deepEqual(tech.map(r => r.id), [900000003, 900000001]);
+  const rbi = filterStories(rows, new URLSearchParams("q=RBI"));
+  assert.deepEqual(rbi.map(r => r.id), [900000002]);
+  const ids = filterStories(rows, new URLSearchParams("ids=900000001,42"));
+  assert.deepEqual(ids.map(r => r.id), [900000001]);
+});
+
+test("snapshot handler serves public reads and falls through for writes/old ids", async () => {
+  assert.ok(SNAPSHOT_STORIES.length >= 20, "committed snapshot has stories");
+  const feed = handleSnapshot(new Request("https://wordds.pages.dev/stories?limit=5&offset=0"));
+  assert.equal(feed.status, 200);
+  assert.equal(feed.headers.get("X-Wordds-Source"), "snapshot");
+  assert.ok(feed.headers.get("X-Snapshot-Generated-At"));
+  const rows = await feed.json();
+  assert.equal(rows.length, 5);
+  for (let i = 1; i < rows.length; i++) {
+    assert.ok(String(rows[i - 1].published_at) >= String(rows[i].published_at), "newest first");
+  }
+  const cats = await handleSnapshot(new Request("https://wordds.pages.dev/categories")).json();
+  assert.ok(cats.some(c => c.slug === "business-economy" && c.story_count > 0));
+  const first = SNAPSHOT_STORIES[0];
+  assert.equal(getSnapshotStory(first.id).id, first.id);
+  const detail = await handleSnapshot(new Request(`https://wordds.pages.dev/stories/${first.id}`)).json();
+  assert.equal(detail.headline, first.headline);
+  const connections = await handleSnapshot(new Request(`https://wordds.pages.dev/stories/${first.id}/connections`)).json();
+  assert.deepEqual(connections, []);
+  // Writes and pre-snapshot ids still belong to the database handler.
+  assert.equal(handleSnapshot(new Request("https://wordds.pages.dev/reports", { method: "POST" })), null);
+  assert.equal(handleSnapshot(new Request("https://wordds.pages.dev/stories/42")), null);
+  assert.equal(handleSnapshot(new Request("https://wordds.pages.dev/owner/notes")), null);
+});
