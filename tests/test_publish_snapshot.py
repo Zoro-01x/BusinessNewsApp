@@ -46,3 +46,222 @@ class PublishSnapshotTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def story(headline, url, summary="A real excerpt with enough words to count as a summary here."):
+    return {"id": ps.story_id(url), "headline": headline,
+            "source_url": url, "summary_60": summary}
+
+
+class NearDuplicateTest(unittest.TestCase):
+    def test_reworded_same_story_deduped_keeping_newest(self):
+        stories = [
+            story("Trump says 'nothing imminent' on Iran", "https://example.com/new"),
+            story("No imminent Iran strikes: Trump", "https://example.com/old"),
+            story("Sensex closes higher as banks rally", "https://example.com/other"),
+        ]
+        out = ps.dedupe(stories)
+        self.assertEqual([s["source_url"] for s in out],
+                         ["https://example.com/new", "https://example.com/other"])
+
+    def test_avalanche_rewording_deduped(self):
+        stories = [
+            story("J&K avalanche tragedy: 31 killed, over 25 trapped in Gurez",
+                  "https://example.com/a"),
+            story("31 killed, 25 feared trapped in J&K avalanche",
+                  "https://example.com/b"),
+        ]
+        self.assertEqual(len(ps.dedupe(stories)), 1)
+
+    def test_templated_promo_headlines_are_not_duplicates(self):
+        stories = [
+            story("Squarespace Promo Codes: 20% Off in January 2027", "https://example.com/1"),
+            story("Whoop Promo Codes: 20% Off This January 2027", "https://example.com/2"),
+            story("Peacock Promo Codes: 40% Off January 2027", "https://example.com/3"),
+        ]
+        self.assertEqual(len(ps.dedupe(stories)), 3)
+
+    def test_distinct_stories_sharing_a_topic_survive(self):
+        stories = [
+            story("RBI keeps repo rate unchanged at 5.5 percent", "https://example.com/1"),
+            story("RBI imposes penalty on cooperative bank for KYC lapses",
+                  "https://example.com/2"),
+        ]
+        self.assertEqual(len(ps.dedupe(stories)), 2)
+
+    def test_exact_url_dedup_after_canonicalisation(self):
+        # parse_feed canonicalises (utm/fragment/trailing slash stripped);
+        # dedupe then drops the exact-URL repeat even if reheadlined.
+        self.assertEqual(
+            ps.canonical_url("https://Example.com/a/?utm_source=rss#top"),
+            "https://example.com/a")
+        stories = [
+            story("Company revenue rises sharply", "https://example.com/a"),
+            story("Revenue jumps at company", "https://example.com/a"),
+        ]
+        self.assertEqual(len(ps.dedupe(stories)), 1)
+
+    def test_richer_excerpt_replaces_fallback_copy(self):
+        thin = story("31 killed, 25 feared trapped in J&K avalanche",
+                     "https://example.com/thin",
+                     summary="Headline from Example. Open the original article "
+                             "for the full story.")
+        rich = story("J&K avalanche tragedy: 31 killed, over 25 trapped in Gurez",
+                     "https://example.com/rich",
+                     summary=" ".join(["Rescue teams reached the buried village "
+                                        "and pulled survivors from deep snow."] * 3))
+        out = ps.dedupe([thin, rich])
+        self.assertEqual(len(out), 1)
+        self.assertEqual(out[0]["source_url"], "https://example.com/rich")
+
+    def test_newest_wins_when_both_excerpts_are_real(self):
+        stories = [
+            story("Trump says 'nothing imminent' on Iran", "https://example.com/new",
+                  summary=" ".join(["word"] * 20)),
+            story("No imminent Iran strikes: Trump", "https://example.com/old",
+                  summary=" ".join(["word"] * 50)),
+        ]
+        out = ps.dedupe(stories)
+        self.assertEqual(out[0]["source_url"], "https://example.com/new")
+
+
+class SummaryCleaningTest(unittest.TestCase):
+    def test_agency_credit_mid_excerpt_removed_sentence_kept(self):
+        raw = ("Senators spoke in Washington, DC. Finn Gomez/Getty Images "
+               "Lawmakers are eyeing prediction markets over reports of bets.")
+        cleaned = ps.clean_summary(raw)
+        self.assertNotIn("Getty", cleaned)
+        self.assertIn("Washington, DC.", cleaned)
+        self.assertIn("Lawmakers are eyeing", cleaned)
+
+    def test_caption_and_credit_prefix_removed(self):
+        raw = ("Humane AI Pin Joan Cros/NurPhoto via Getty Images Humane, "
+               "founded in 2018, was a startup building an AI wearable.")
+        cleaned = ps.clean_summary(raw)
+        self.assertTrue(cleaned.startswith("Humane, founded in 2018"))
+
+    def test_credit_list_and_courtesy_credit_removed(self):
+        raw = ("Legends we lost this year. Robby Klein/Getty Images for IMDb; "
+               "Vinnie Zuffante/Getty Images; Shirlaine Forrest/WireImage/"
+               "Getty Images Actors are remembered by fans everywhere.")
+        cleaned = ps.clean_summary(raw)
+        self.assertNotIn("Getty", cleaned)
+        self.assertIn("Actors are remembered", cleaned)
+        raw2 = ("It can be challenging. Courtesy of Kristin Hanes I moved "
+                "onto a sailboat with my partner and sailed for years.")
+        self.assertIn("I moved onto a sailboat", ps.clean_summary(raw2))
+        self.assertNotIn("Courtesy", ps.clean_summary(raw2))
+
+    def test_read_more_and_boilerplate_tails_removed(self):
+        raw = ("Revenue rose as demand improved across regions this quarter. "
+               "Read more: Company results in full. Also read our analysis.")
+        self.assertEqual(ps.clean_summary(raw),
+                         "Revenue rose as demand improved across regions this quarter.")
+        raw2 = ("Profits climbed on strong exports and steady hiring. "
+                "The post Company results appeared first on Example News.")
+        self.assertNotIn("appeared first", ps.clean_summary(raw2))
+
+    def test_html_entities_and_double_encoded_markup(self):
+        raw = "&lt;p&gt;Banks &amp;amp; lenders said it&amp;#39;s a &amp;rsquo;test&amp;rsquo;.&lt;/p&gt;"
+        cleaned = ps.clean_summary(raw)
+        self.assertNotIn("<p>", cleaned)
+        self.assertNotIn("&amp;", cleaned)
+        self.assertIn("it's", cleaned)
+
+    def test_truncation_artefacts_removed(self):
+        raw = "Markets rallied as investors welcomed the data [...]"
+        self.assertEqual(ps.clean_summary(raw),
+                         "Markets rallied as investors welcomed the data")
+
+    def test_credit_only_excerpt_falls_back(self):
+        out = ps.excerpt("Joan Cros/NurPhoto via Getty Images", "Headline", "Example")
+        self.assertIn("original article", out)
+
+    def test_excerpt_caps_at_sentence_boundary_within_60_words(self):
+        sentence = " ".join(["word"] * 20) + "."
+        raw = " ".join([sentence] * 5)  # 100 words, sentences every 20
+        out = ps.excerpt(raw, "Headline", "Example")
+        self.assertLessEqual(len(out.split()), 60)
+        self.assertTrue(out.endswith("."))
+        self.assertNotIn("…", out)
+
+    def test_ordinary_credit_mention_survives(self):
+        raw = ("The bank raised its credit growth forecast after deposits "
+               "rose for the third straight quarter this year.")
+        self.assertEqual(ps.clean_summary(raw), raw)
+
+
+class RecategoriseTest(unittest.TestCase):
+    def test_sports_and_entertainment_leave_business(self):
+        self.assertEqual(
+            ps.recategorise("business-economy",
+                            "Rams Backup QB Suspended For Violating NFL Drug Policy",
+                            "https://example.com/a"), "sports")
+        self.assertEqual(
+            ps.recategorise("business-economy",
+                            "Highest-Grossing Movies: Spider-Man Leads Box Office",
+                            "https://example.com/b"), "entertainment")
+        self.assertEqual(
+            ps.recategorise("business-economy",
+                            "Celebrity deaths: remembering famous people we lost",
+                            "https://example.com/c"), "entertainment")
+
+    def test_climate_leaves_technology(self):
+        self.assertEqual(
+            ps.recategorise("technology",
+                            "Heatwave and wildfire smoke choke the capital",
+                            "https://example.com/a"), "environment-weather")
+        self.assertEqual(
+            ps.recategorise("business-economy",
+                            "Cold wave, snowfall and dense fog alert for north India",
+                            "https://example.com/b"), "environment-weather")
+
+    def test_business_angle_vetoes_override(self):
+        for headline in ("K-Pop Stocks Surge To Close The Year Ahead",
+                         "What To Watch In Energy And Climate Finance",
+                         "Lakers Finalize Purchase Agreement With New Owner",
+                         "Will Hollywood Adopt AI Tools Next Year?",
+                         "El Nino set to push up shipping and food prices"):
+            self.assertEqual(
+                ps.recategorise("business-economy", headline,
+                                "https://example.com/x"), "business-economy",
+                headline)
+
+    def test_url_section_is_publisher_label(self):
+        self.assertEqual(
+            ps.recategorise("business-economy", "India win thriller at home",
+                            "https://example.com/news/sports/india-win"),
+            "sports")
+        self.assertEqual(
+            ps.recategorise("technology", "A fungus that was actually bread",
+                            "https://example.com/science/2026/bread"),
+            "science")
+        # Slug words deep in the path never count as a section.
+        self.assertEqual(
+            ps.recategorise("business-economy", "Markets steady ahead of data",
+                            "https://example.com/news/markets-steady-sports"),
+            "business-economy")
+
+    def test_dedicated_feeds_never_overridden(self):
+        self.assertEqual(
+            ps.recategorise("science", "Cricket-like insects discovered",
+                            "https://example.com/sports/insects"), "science")
+        self.assertEqual(
+            ps.recategorise("environment-weather", "Box office for nature film",
+                            "https://example.com/a"), "environment-weather")
+
+    def test_feed_identity_fragments_tightened(self):
+        self.assertEqual(ps.feed_identity("https://feeds.bloomberg.com/technology/news.rss"),
+                         ("Bloomberg", "technology"))
+        self.assertEqual(ps.feed_identity("https://www.forbes.com/business/feed/"),
+                         ("Forbes", "business-economy"))
+
+
+class AgencyNameInProseTest(unittest.TestCase):
+    def test_bare_agency_name_in_prose_survives(self):
+        raw = ("Reuters reported that profits rose sharply this quarter as "
+               "exports recovered and hiring stayed steady across regions.")
+        self.assertEqual(ps.clean_summary(raw), raw)
+        raw2 = ("Business Insider reported that the startup raised new "
+                "funding from investors to expand into overseas markets.")
+        self.assertEqual(ps.clean_summary(raw2), raw2)

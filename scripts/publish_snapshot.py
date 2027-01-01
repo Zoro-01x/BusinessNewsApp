@@ -15,6 +15,7 @@ import html
 import json
 import re
 import sys
+import unicodedata
 import urllib.request
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
@@ -54,10 +55,15 @@ CATEGORY_NAMES = {
     "crime-law": "Crime & Law",
 }
 
-# Feed URL fragment -> (source name, category slug). Category comes from the
-# feed's own section, never guessed per story.
+# Feed URL fragment -> (source name, category slug). Category starts from the
+# feed's own section. Several feeds below are general/top-stories feeds
+# (Economic Times, Livemint, Forbes, Business Insider, FT, WIRED, Ars), so
+# their label is only the dominant section: recategorise() below moves the
+# obvious outliers (sports/entertainment/climate/...) out of it, and only
+# those. Fragments are kept section-specific where the feed URL allows it so
+# a future non-business feed from the same host is not silently mislabelled.
 FEED_MAP = [
-    ("feeds.bloomberg.com", "Bloomberg", "technology"),
+    ("feeds.bloomberg.com/technology", "Bloomberg", "technology"),
     ("cnbc.com", "CNBC", "markets-finance"),
     ("economictimes.indiatimes.com", "Economic Times", "business-economy"),
     ("techcrunch.com", "TechCrunch", "technology"),
@@ -66,7 +72,7 @@ FEED_MAP = [
     ("technologyreview.com", "MIT Technology Review", "technology"),
     ("feeds.bbci.co.uk/news/business", "BBC News", "business-economy"),
     ("feeds.bbci.co.uk/news/politics", "BBC News", "politics-governance"),
-    ("forbes.com", "Forbes", "business-economy"),
+    ("forbes.com/business", "Forbes", "business-economy"),
     ("moneycontrol.com", "Moneycontrol", "markets-finance"),
     ("feeds.marketwatch.com", "MarketWatch", "markets-finance"),
     ("businessinsider.com", "Business Insider", "business-economy"),
@@ -87,24 +93,128 @@ TAG_RE = re.compile(r"<[^>]+>")
 IMG_RE = re.compile(r"""<img[^>]+src=["']([^"']+)["']""", re.I)
 WS_RE = re.compile(r"\s+")
 
+# --- Summary cleaning -------------------------------------------------------
+# RSS descriptions routinely carry photo credits, "read more" tails and
+# publisher boilerplate. These patterns remove that chrome only; they are
+# deliberately anchored to credit/boilerplate shapes so ordinary sentences
+# mentioning e.g. a photo or a credit rating survive.
+_CREDIT_LABEL_RE = re.compile(
+    r"\(\s*(?:photo|image|picture|credit|source)\b[^)]*\)", re.I)
+_CREDIT_LINE_RE = re.compile(
+    r"\b(?:photo|image|picture)\s+credit\s*[:\-]\s*[^.;]{0,80}(?:[.;]|$)"
+    r"|\b(?:photo|image|picture|credit)\s*[:\-]\s*[^.;]{0,80}(?:[.;]|$)", re.I)
+# "Joan Cros/NurPhoto via Getty Images", "Robby Klein/Getty Images for IMDb;",
+# "Brendan SMIALOWSKI / AFP via Getty Images", "Samyukta Lakshmi/Bloomberg via
+# Getty Images", "Trae Patton/NBC/Getty Images",
+# "Kristine Villarroel/Business Insider" -- a capitalised name/agency chunk
+# ending in an agency credit. Name tokens exclude "." so a sentence ending
+# before the credit ("...in Washington, DC. Finn Gomez/Getty Images ...")
+# is never swallowed into the credit.
+# Two shapes: an agency-credit ending (Getty Images & co, with or without a
+# name/agency prefix), or a name/agency slash credit. A bare agency name in
+# prose ("Reuters reported...") is never touched.
+_AGENCY_CREDIT_RE = re.compile(
+    r"(?:(?:[A-Z][\w'\-]*(?:\s+(?:[A-Z][\w'\-]*|de|van|von)){0,3}\s*/\s*)?"
+    r"(?:[\w'\-]+(?:\s+[\w'\-]+){0,3}\s+via\s+|(?:[\w'\-]+/)+)?"
+    r"(?:Getty Images|WireImage|NurPhoto|Anadolu Agency|picture alliance)"
+    r"(?:\s+for\s+[A-Z][\w&'\-]*(?:\s+[A-Z][\w&'\-]*){0,2})?"
+    r"|[A-Z][\w'\-]*(?:\s+(?:[A-Z][\w'\-]*|de|van|von)){0,3}\s*/\s*"
+    r"(?:Business Insider|Reuters|Associated Press|Bloomberg|AP|AFP))"
+    r"\s*;?")
+_VIA_AGENCY_RE = re.compile(
+    r"\bvia\s+(?:Getty Images|AP|AFP|Reuters|Bloomberg)\b\s*;?", re.I)
+# One or two capitalised name tokens only, so the capitalised first word of
+# the following sentence ("Courtesy of Andrea Javor After being laid
+# off...") is never swallowed.
+_COURTESY_CREDIT_RE = re.compile(
+    r"\b(?i:photo\s+)?(?i:courtesy of)\s+"
+    r"(?:(?:[A-Z][a-z][\w'\-]*|[A-Z]{2,})\s+)?(?:[A-Z][a-z][\w'\-]*|[A-Z]{2,})\s*;?")
+_BOILERPLATE_TAIL_RES = [
+    # Everything from these markers on is publisher chrome, not the story.
+    re.compile(r"\b(?:read more|also read|continue reading|click here|"
+               r"read the full (?:story|article)|full story here)\b.*$", re.I | re.S),
+    re.compile(r"\bthe post\b.{0,120}?\bappeared first on\b.*$", re.I | re.S),
+    re.compile(r"\bthis article (?:originally appeared|was originally published)\b.*$",
+               re.I | re.S),
+    re.compile(r"\b(?:additional reporting|reporting|editing|written) by\b[^.]*\.?\s*$", re.I),
+    re.compile(r"\b(?:copyright|©)\b.*$", re.I | re.S),
+    re.compile(r"\ball rights reserved\b.*$", re.I | re.S),
+    re.compile(r"\b(?:sign up|subscribe)\b[^.]{0,80}\bnewsletter\b.*$", re.I | re.S),
+    re.compile(r"\bfollow us on\b.*$", re.I | re.S),
+]
+_BOILERPLATE_WORDS_RE = re.compile(
+    r"\b(?:advertisement|sponsored content|skip to (?:main )?content)\b\s*[:\-]?\s*", re.I)
+_URL_RE = re.compile(r"https?://\S+|www\.\S+", re.I)
+# Feed truncation artefacts: "[...]", "[…]", a trailing "..." / "…" / "»".
+_TRUNCATION_RE = re.compile(r"\s*(?:\[\s*(?:\.\.\.|…)\s*\]|\.\.\.|…|»)+\s*$")
+
 
 def clean_text(raw):
-    text = html.unescape(TAG_RE.sub(" ", raw or ""))
+    text = raw or ""
+    # Unescape before stripping tags (and repeat) so double-encoded markup
+    # such as &amp;lt;p&amp;gt; and entities such as &amp;#39; / &amp;rsquo;
+    # do not leak into headlines or summaries as literal text.
+    for _ in range(3):
+        unescaped = html.unescape(text)
+        if unescaped == text:
+            break
+        text = unescaped
+    text = TAG_RE.sub(" ", text)
+    text = text.replace("\u200b", " ").replace("\ufeff", " ")
     text = WS_RE.sub(" ", text).strip()
     # Drop common feed breadcrumbs / navigation prefixes.
     text = re.sub(r"^(?:home|news|business|markets|technology)\s*[>|»]\s*", "", text, flags=re.I)
     return text
 
 
-def excerpt(raw, headline, source_name, max_words=60):
+def clean_summary(raw):
+    """Strip credits/boilerplate/truncation artefacts from an RSS excerpt."""
     text = clean_text(raw)
+    text = _URL_RE.sub(" ", text)
+    text = _CREDIT_LABEL_RE.sub(" ", text)
+    # A credit in the first few words with no sentence before it is a photo
+    # caption ("Humane AI Pin Joan Cros/NurPhoto via Getty Images Humane,
+    # founded..."): drop the caption fragment with the credit.
+    match = _AGENCY_CREDIT_RE.search(text)
+    if match and len(text[:match.start()].split()) <= 6 \
+            and not re.search(r"[.!?]", text[:match.start()]):
+        text = text[match.end():]
+    text = _AGENCY_CREDIT_RE.sub(" ", text)
+    text = _VIA_AGENCY_RE.sub(" ", text)
+    text = _COURTESY_CREDIT_RE.sub(" ", text)
+    text = _CREDIT_LINE_RE.sub(" ", text)
+    text = _BOILERPLATE_WORDS_RE.sub(" ", text)
+    for pattern in _BOILERPLATE_TAIL_RES:
+        text = pattern.sub("", text)
+    text = _TRUNCATION_RE.sub("", text)
+    text = WS_RE.sub(" ", text).strip(" ;,-–—|/")
+    text = re.sub(r"\s+([,.;:!?])", r"\1", text)
+    # Punctuation orphaned by a removed credit: "syne., Ah" / "2026. / Actors".
+    text = re.sub(r"([.!?])\s*[,;]+\s+(?=[A-Z])", r"\1 ", text)
+    text = re.sub(r"(?<=[.!?])\s+[/;]\s+", " ", text)
+    text = WS_RE.sub(" ", text).strip(" ;,-–—|/")
+    return text
+
+
+def excerpt(raw, headline, source_name, max_words=60):
+    text = clean_summary(raw)
     if headline and text.lower().startswith(headline.lower()):
         text = text[len(headline):].lstrip(" :-–—|")
     words = text.split()
     if len(words) < 8:
+        # Empty / credit-only / boilerplate-only excerpt: keep the existing
+        # honest fallback rather than publishing chrome as a summary.
         return f"Headline from {source_name}. Open the original article for the full story."
     if len(words) > max_words:
-        text = " ".join(words[:max_words]).rstrip(",;:") + "…"
+        capped = " ".join(words[:max_words])
+        # Prefer ending on a complete sentence inside the cap; only fall
+        # back to a hard cut (marked with …) when no sentence ends late
+        # enough for the excerpt to still say something.
+        sentence_end = max(capped.rfind(". "), capped.rfind("! "), capped.rfind("? "))
+        if sentence_end > 0 and len(capped[:sentence_end + 1].split()) >= 30:
+            text = capped[:sentence_end + 1]
+        else:
+            text = capped.rstrip(",;:") + "…"
     return text
 
 
@@ -180,6 +290,77 @@ def item_link(item):
     return child_text(item, {"guid", "id"})
 
 
+# --- Categorisation ---------------------------------------------------------
+# Only generic feed labels are ever overridden, only on a strong headline
+# signal or the publisher's own URL section, and a business/finance angle in
+# the headline vetoes the headline rules (so "K-Pop stocks surge" and
+# "climate finance" stay in Business & Economy). Dedicated topic feeds
+# (science, health, environment, politics, crime) are never overridden.
+GENERIC_CATEGORIES = {"business-economy", "technology", "markets-finance"}
+
+_BUSINESS_ANGLE_RE = re.compile(
+    r"\b(?:stocks?|shares?|markets?|revenue|profits?|earnings|investors?|"
+    r"investment|ipo|valuation|funding|acquisition|merger|takeover|buyout|"
+    r"sponsors?(?:hip)?|deals?|business|compan(?:y|ies)|corporate|finance|"
+    r"financial|bank(?:ing)?|econom(?:y|ic)|trade|tariffs?|sales|quarterly|"
+    r"billion|million|crore|lakh|rupees?|dollars?|prices?|costs?|owners?(?:hip)?|purchase|"
+    r"bought|buying|industry|startups?|ceo|jobs|hiring|layoffs|ai)\b", re.I)
+
+_HEADLINE_CATEGORY_RULES = [
+    ("environment-weather", re.compile(
+        r"\b(?:climate change|climate crisis|carbon emissions|global warming|"
+        r"greenhouse gas|heat ?wave|cold wave|monsoon|floods?|flooding|"
+        r"wildfires?|avalanche|glaciers?|air pollution|air quality|aqi|"
+        r"snowfall|dense fog|cyclone|earthquake|el ni(?:ñ|n)o|drought|"
+        r"rainfall alert|weather alert)\b", re.I)),
+    ("sports", re.compile(
+        r"\b(?:cricket|ipl|bcci|wickets?|batsm[ae]n|bowlers?|test match|"
+        r"football|soccer|nfl|nba|quarterback|touchdown|tennis|grand slam|"
+        r"wimbledon|olympics?|world cup|formula 1|grand prix|badminton|"
+        r"kabaddi|boxing|ufc|marathon|premier league|champions league|"
+        r"tournament|championship)\b", re.I)),
+    ("entertainment", re.compile(
+        r"\b(?:box office|bollywood|hollywood|movies?|film festival|actors?|"
+        r"actress(?:es)?|celebrity|album|concert|k-?pop|singers?|rappers?|"
+        r"tv show|web series|ott release|wordle)\b", re.I)),
+    ("lifestyle", re.compile(
+        r"\b(?:horoscope|vrat|wishes|quotes and messages|astrology|"
+        r"recipe|fashion week)\b", re.I)),
+]
+
+# Publisher URL section (first two path segments only, so slug words never
+# count) -> category. This is the publisher's own labelling, so no
+# business-angle veto applies. India/world/politics sections are
+# deliberately not mapped: those stories are often economy stories here.
+_URL_SECTION_CATEGORIES = {
+    "sports": "sports",
+    "entertainment": "entertainment",
+    "lifestyle": "lifestyle",
+    "environment": "environment-weather",
+    "weather": "environment-weather",
+    "science": "science",
+    "health": "health",
+    "education": "education-career",
+    "crime": "crime-law",
+}
+
+
+def recategorise(category_slug, headline, url):
+    """Return the final category slug for one story (conservative)."""
+    if category_slug not in GENERIC_CATEGORIES:
+        return category_slug
+    segments = [seg for seg in urlparse(url).path.lower().split("/") if seg]
+    for segment in segments[:2]:
+        if segment in _URL_SECTION_CATEGORIES:
+            return _URL_SECTION_CATEGORIES[segment]
+    if _BUSINESS_ANGLE_RE.search(headline or ""):
+        return category_slug
+    for slug, pattern in _HEADLINE_CATEGORY_RULES:
+        if pattern.search(headline or ""):
+            return slug
+    return category_slug
+
+
 def parse_feed(xml_bytes, source_name, category_slug, now):
     """Parse one RSS/Atom feed into snapshot story dicts (newest first)."""
     root = ET.fromstring(xml_bytes)
@@ -198,6 +379,7 @@ def parse_feed(xml_bytes, source_name, category_slug, now):
         if image and not image.startswith("https://"):
             image = None
         stamp = published.strftime("%Y-%m-%d %H:%M:%S")
+        final_category = recategorise(category_slug, headline, url)
         stories.append({
             "id": story_id(url),
             "headline": headline[:300],
@@ -219,8 +401,8 @@ def parse_feed(xml_bytes, source_name, category_slug, now):
             "subcategory_slugs": [],
             "subcategories": [],
             "business_impact": 0,
-            "category_name": CATEGORY_NAMES[category_slug],
-            "category_slug": category_slug,
+            "category_name": CATEGORY_NAMES[final_category],
+            "category_slug": final_category,
             "industry_name": None,
             "industry_slug": None,
         })
@@ -235,18 +417,130 @@ def feed_identity(url):
     return host, "business-economy"
 
 
+# Words that carry no story identity: grammar, reporting verbs, template
+# chrome ("promo codes", "top ... deals", month names) and bare years.
+# Dropping them is what stops templated-but-distinct headlines such as
+# "Squarespace Promo Codes: 20% Off in January 2027" and "Whoop Promo
+# Codes: 20% Off This January 2027" from looking like the same story.
+_HEADLINE_STOPWORDS = {
+    "a", "an", "the", "and", "or", "but", "of", "to", "in", "on", "at",
+    "for", "with", "as", "by", "from", "into", "over", "under", "after",
+    "before", "amid", "among", "is", "are", "was", "were", "be", "been",
+    "being", "it", "its", "this", "that", "these", "those", "will",
+    "would", "can", "could", "may", "might", "has", "have", "had",
+    "says", "said", "say", "report", "reports", "reported", "according",
+    "live", "updates", "update", "latest", "breaking", "explained",
+    "watch", "check", "know", "here", "why", "how", "what", "when",
+    "promo", "coupon", "coupons", "code", "codes", "off", "deal", "deals",
+    "discount", "discounts", "sale", "save", "savings", "top", "best",
+    "guide", "review", "reviews", "today", "tomorrow", "yesterday",
+    "january", "february", "march", "april", "may", "june", "july",
+    "august", "september", "october", "november", "december",
+    "monday", "tuesday", "wednesday", "thursday", "friday", "saturday",
+    "sunday",
+}
+_HEADLINE_SYNONYMS = {
+    "no": "no", "not": "no", "nothing": "no", "never": "no", "none": "no",
+    "govt": "government", "auto": "car", "automobile": "car",
+    "canadian": "canada", "indian": "india", "chinese": "china",
+    "american": "america",
+}
+
+
+def headline_tokens(headline):
+    """Normalised content-token set for near-duplicate comparison."""
+    text = unicodedata.normalize("NFKD", headline or "")
+    text = "".join(ch for ch in text if not unicodedata.combining(ch))
+    text = re.sub(r"(?<=\w)&(?=\w)", "", text.lower())  # J&K -> jk, AT&T -> att
+    tokens = set()
+    for token in re.findall(r"[a-z0-9]+(?:\.[0-9]+)?", text):
+        token = _HEADLINE_SYNONYMS.get(token, token)
+        if len(token) > 4 and token.endswith("ies"):
+            token = token[:-3] + "y"
+        elif len(token) > 3 and token.endswith("s") and not token.endswith("ss"):
+            token = token[:-1]
+        if token in _HEADLINE_STOPWORDS:
+            continue
+        if re.fullmatch(r"(?:19|20)\d{2}", token):  # bare year: no identity
+            continue
+        if len(token) < 2 and not token.isdigit():
+            continue
+        tokens.add(token)
+    return frozenset(tokens)
+
+
+def headlines_similar(tokens_a, tokens_b):
+    """Same story, reworded? Jaccard + overlap on normalised tokens.
+
+    Both bars must clear, with at least 3 shared content tokens, so a
+    short headline wholly contained in a longer different story and
+    templated headlines sharing only chrome do not merge. Short
+    headlines (<3 content tokens) only merge on an identical token set.
+    """
+    if not tokens_a or not tokens_b:
+        return False
+    if min(len(tokens_a), len(tokens_b)) < 3:
+        return tokens_a == tokens_b
+    shared = len(tokens_a & tokens_b)
+    if shared < 3:
+        return False
+    jaccard = shared / len(tokens_a | tokens_b)
+    overlap = shared / min(len(tokens_a), len(tokens_b))
+    return jaccard >= 0.40 and overlap >= 0.75
+
+
+def _summary_quality(story):
+    summary = story.get("summary_60") or ""
+    if "Open the original article" in summary:
+        return 0
+    return min(len(summary.split()), 60)
+
+
 def dedupe(stories):
-    seen_urls, seen_titles, seen_ids, out = set(), set(), set(), []
+    """Exact-URL, exact-headline and near-duplicate suppression.
+
+    Input is newest-first (main() sorts before calling), so the first
+    copy kept is the newest. The one exception: if the kept copy's
+    excerpt is the empty-excerpt fallback (or near it) and a later copy
+    of the same story has a substantially richer excerpt, the richer
+    copy replaces it in place -- best source wins over a thin newest.
+    Exact URLs are canonicalised in parse_feed (tracking parameters,
+    fragment and trailing slash stripped) and re-checked here.
+    """
+    seen_urls, seen_titles, seen_ids, out, kept_tokens = set(), set(), set(), [], []
     for story in stories:
+        if story["source_url"] in seen_urls:
+            continue
         title_key = re.sub(r"[^a-z0-9]+", " ", story["headline"].lower()).strip()
-        if story["source_url"] in seen_urls or title_key in seen_titles:
+        tokens = headline_tokens(story["headline"])
+        duplicate_at = None
+        if title_key in seen_titles:
+            duplicate_at = next(
+                (i for i, kept in enumerate(out)
+                 if re.sub(r"[^a-z0-9]+", " ", kept["headline"].lower()).strip() == title_key),
+                None)
+        if duplicate_at is None:
+            duplicate_at = next(
+                (i for i, kept in enumerate(kept_tokens)
+                 if headlines_similar(tokens, kept)), None)
+        seen_urls.add(story["source_url"])
+        seen_titles.add(title_key)
+        if duplicate_at is not None:
+            kept = out[duplicate_at]
+            if (_summary_quality(kept) < 15
+                    and _summary_quality(story) >= _summary_quality(kept) + 15):
+                seen_ids.discard(kept["id"])
+                while story["id"] in seen_ids:
+                    story["id"] += 1
+                seen_ids.add(story["id"])
+                out[duplicate_at] = story
+                kept_tokens[duplicate_at] = tokens
             continue
         while story["id"] in seen_ids:
             story["id"] += 1
-        seen_urls.add(story["source_url"])
-        seen_titles.add(title_key)
         seen_ids.add(story["id"])
         out.append(story)
+        kept_tokens.append(tokens)
     return out
 
 
