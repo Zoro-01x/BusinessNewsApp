@@ -1592,7 +1592,7 @@ ok("final Wordds shell exposes only Feed, Projects and Search navigation", () =>
 ok("styles.css is the sole visual source, light palette tokens intact with scoped dark theme (Batch 1)", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
-  assert.match(html, /styles\.css\?v=46/);
+  assert.match(html, /styles\.css\?v=47/);
   assert.match(css, /:root\[data-theme="dark"\]\{[^}]*--white:#15171c/);
   assert.doesNotMatch(html, /redesign\.css/);
   for (const token of ["--white:#FFFFFF","--black:#000000","--ink:#374151","--muted:#6B7280","--surface:#F3F4F6","--border:#E5E7EB","--dot:#1E40AF"]) assert.ok(css.includes(token), token);
@@ -1654,9 +1654,9 @@ ok("search is debounced server-side q with no full-corpus client download", () =
 ok("service worker cache version matches the final app and stylesheet assets", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(sw, /wordds-shell-v46/);
+  assert.match(sw, /wordds-shell-v47/);
   assert.doesNotMatch(sw, /addEventListener\("fetch"/);
-  assert.match(html, /app\.js\?v=46/);
+  assert.match(html, /app\.js\?v=47/);
   assert.doesNotMatch(html, /serviceWorker\.register/);
 });
 
@@ -1800,7 +1800,7 @@ ok("styles.css no longer clips long detail headlines and the note composer stays
 
 ok("service worker is pass-through kill switch: no fetch handler, clears caches", async () => {
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(sw, /wordds-shell-v46/);
+  assert.match(sw, /wordds-shell-v47/);
   assert.doesNotMatch(sw, /addEventListener\("fetch"/);
   assert.doesNotMatch(sw, /respondWith/);
   // Execute the real SW with mocks: install skips waiting, activate
@@ -2215,7 +2215,7 @@ ok("landing page explains wordds and the 60-word promise with a feed CTA", () =>
   assert.match(about, /href="\/app"/);
   assert.match(about, /Open the wordds feed/);
   assert.match(about, /rel="canonical" href="https:\/\/wordds\.pages\.dev\/about"/);
-  assert.match(about, /styles\.css\?v=46/);
+  assert.match(about, /styles\.css\?v=47/);
 });
 
 ok("landing page is honest about paused AI summaries and publisher excerpts", () => {
@@ -2300,8 +2300,8 @@ ok("Perf: immutable versioned assets, preload, skeleton, timeout, cached feed", 
   assert.match(headers, /\/assets\/app\.js\n {2}Cache-Control: public, max-age=31536000, immutable/);
   assert.match(headers, /\/sw\.js\n {2}Cache-Control: no-cache/);
   assert.match(headers, /\/app\n {2}Cache-Control: public, max-age=0, must-revalidate/);
-  assert.match(html, /rel="preload" as="style" href="\/assets\/styles\.css\?v=46"/);
-  assert.match(html, /rel="modulepreload" href="\/assets\/app\.js\?v=46"/);
+  assert.match(html, /rel="preload" as="style" href="\/assets\/styles\.css\?v=47"/);
+  assert.match(html, /rel="modulepreload" href="\/assets\/app\.js\?v=47"/);
   assert.match(html, /display=swap" rel="stylesheet" media="print" onload=/);
   assert.match(html, /class="skeleton-list"/);
   assert.doesNotMatch(html, /Loading stories…/);
@@ -2513,6 +2513,22 @@ ok("Regression v46: renderFeed executes with categories present (selectedCats ha
   const out = execFileSync(process.execPath, ["-e", script,
     new URL("../app.js", import.meta.url).pathname], { encoding: "utf8", timeout: 15000 });
   assert.match(out, /boot regression ok/);
+});
+
+ok("Regression v47: stale bn.api override ignored+cleared, refresh error surfaced", () => {
+  const src = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  assert.doesNotMatch(src, /getItem\("bn\.api"\)/);
+  assert.match(src, /removeItem\("bn\.api"\)/);
+  // Execute the real API-resolution snippet with a poisoned bn.api present.
+  const snippet = src.match(/try\{localStorage\.removeItem\("bn\.api"\)\}[\s\S]*?const API=[^;]+;/)[0];
+  const store = { "bn.api": "https://business-news-app.vercel.app" };
+  const localStorage = { getItem: k => store[k] ?? null, removeItem: k => { delete store[k]; } };
+  const location = { protocol: "https:", origin: "https://wordds.pages.dev" };
+  const API = new Function("localStorage", "location", snippet + ";return API;")(localStorage, location);
+  assert.equal(API, "https://wordds.pages.dev");
+  assert.equal(store["bn.api"], undefined);
+  assert.match(src, /console\.error\("\[wordds\] refresh failed:"/);
+  assert.match(src, /Could not refresh \("\+/);
 });
 
 if (failed > 0) process.exitCode = 1;
