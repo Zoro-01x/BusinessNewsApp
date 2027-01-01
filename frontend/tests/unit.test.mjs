@@ -1592,7 +1592,7 @@ ok("final Wordds shell exposes only Feed, Projects and Search navigation", () =>
 ok("styles.css is the sole visual source, light palette tokens intact with scoped dark theme (Batch 1)", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
-  assert.match(html, /styles\.css\?v=33/);
+  assert.match(html, /styles\.css\?v=34/);
   assert.match(css, /:root\[data-theme="dark"\]\{[^}]*--white:#15171c/);
   assert.doesNotMatch(html, /redesign\.css/);
   for (const token of ["--white:#FFFFFF","--black:#000000","--ink:#374151","--muted:#6B7280","--surface:#F3F4F6","--border:#E5E7EB","--dot:#1E40AF"]) assert.ok(css.includes(token), token);
@@ -1655,10 +1655,10 @@ ok("service worker cache version matches the final app and stylesheet assets", (
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
   assert.match(sw, /wordds-shell-v33/);
-  assert.match(sw, /styles\.css\?v=33/);
-  assert.match(sw, /app\.js\?v=33/);
+  assert.match(sw, /styles\.css\?v=34/);
+  assert.match(sw, /app\.js\?v=34/);
   assert.doesNotMatch(sw, /redesign\.css/);
-  assert.match(html, /app\.js\?v=33/);
+  assert.match(html, /app\.js\?v=34/);
   assert.match(html, /serviceWorker\.register\("\/sw\.js"\)/);
   assert.match(sw, /SHELL_ASSETS=\["\/app"/);
 });
@@ -2053,7 +2053,7 @@ ok("Pre-launch shell: single Filter control (focus bar), no duplicate For-you pi
 ok("Pre-launch theme: pill switch knob, bottom-up flood, safe-area header, meta wraps", () => {
   const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
   assert.match(css, /padding-top:env\(safe-area-inset-top/);
-  assert.match(css, /\.theme-toggle\{width:54px;height:30px;border-radius:999px/);
+  assert.match(css, /\.theme-toggle\{width:44px;height:24px;min-height:24px;border-radius:999px/);
   assert.match(css, /@keyframes knob-squash/);
   assert.match(css, /@keyframes theme-rise\{to\{height:calc\(100% \+ 4px\)\}\}/);
   assert.match(css, /\.story-meta\{white-space:normal;overflow:visible;text-overflow:clip;/);
@@ -2067,4 +2067,40 @@ ok("Pre-launch pills: active saved pref renders one compact indicator", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
   assert.match(app, /state\.activePrefId&&!state\.activeCategory/);
   assert.match(app, /For you \\u00b7 /);
+});
+
+ok("Redesign: compact top bar, small theme switch, search icon/clear, filter count", () => {
+  const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  assert.match(css, /\.site-header\{height:56px;min-height:56px\}/);
+  assert.match(css, /\.focus-go\{height:38px;min-height:38px/);
+  assert.match(css, /\.search-field\{[^}]*height:38px/);
+  assert.match(html, /toggle-sun/);
+  assert.match(html, /toggle-moon/);
+  assert.match(app, /search-icon/);
+  assert.match(app, /search-clear/);
+  assert.match(app, /activeFilterCount/);
+  assert.match(app, /filter-count/);
+  assert.match(app, /last-updated/);
+});
+ok("Redesign: collapsible sticky rail, persisted, feed widens when collapsed", () => {
+  const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(css, /\.category-rail\{position:sticky;top:72px/);
+  assert.match(css, /\.feed-layout\.rail-collapsed\{grid-template-columns:0 minmax\(0,760px\)/);
+  assert.match(app, /wordds\.railCollapsed/);
+  assert.match(app, /data-action=\\"toggle-rail\\"/);
+  assert.match(app, /rail-reopen/);
+});
+ok("Redesign: feed paginates with load-more, sentinel and end state", () => {
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(app, /visibleCount:20/);
+  assert.match(app, /rows\.slice\(0,state\.visibleCount\)/);
+  assert.match(app, /async function loadMoreFeed/);
+  assert.match(app, /feedPath\(key,100,loaded\.length\)/);
+  assert.match(app, /data-feed-sentinel/);
+  assert.match(app, /IntersectionObserver/);
+  assert.match(app, /all caught up/);
+  assert.match(app, /Load more stories/);
 });
