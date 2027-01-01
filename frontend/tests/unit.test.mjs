@@ -1592,7 +1592,7 @@ ok("final Wordds shell exposes only Feed, Projects and Search navigation", () =>
 ok("styles.css is the sole visual source, light palette tokens intact with scoped dark theme (Batch 1)", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
-  assert.match(html, /styles\.css\?v=38/);
+  assert.match(html, /styles\.css\?v=39/);
   assert.match(css, /:root\[data-theme="dark"\]\{[^}]*--white:#15171c/);
   assert.doesNotMatch(html, /redesign\.css/);
   for (const token of ["--white:#FFFFFF","--black:#000000","--ink:#374151","--muted:#6B7280","--surface:#F3F4F6","--border:#E5E7EB","--dot:#1E40AF"]) assert.ok(css.includes(token), token);
@@ -1654,11 +1654,11 @@ ok("search is debounced server-side q with no full-corpus client download", () =
 ok("service worker cache version matches the final app and stylesheet assets", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(sw, /wordds-shell-v38/);
-  assert.match(sw, /styles\.css\?v=38/);
-  assert.match(sw, /app\.js\?v=38/);
+  assert.match(sw, /wordds-shell-v39/);
+  assert.match(sw, /styles\.css\?v=39/);
+  assert.match(sw, /app\.js\?v=39/);
   assert.doesNotMatch(sw, /redesign\.css/);
-  assert.match(html, /app\.js\?v=38/);
+  assert.match(html, /app\.js\?v=39/);
   assert.match(html, /serviceWorker\.register\("\/sw\.js"\)/);
   assert.match(sw, /SHELL_ASSETS=\["\/app"/);
 });
@@ -1803,7 +1803,7 @@ ok("styles.css no longer clips long detail headlines and the note composer stays
 
 ok("service worker precaches only imported modules, resiliently", () => {
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(sw, /wordds-shell-v38/);
+  assert.match(sw, /wordds-shell-v39/);
   assert.match(sw, /allSettled/);
   for (const asset of ["summary-clean.mjs", "measurement.js", "image-url.mjs", "feed-prefs.mjs", "reader-store.mjs"]) assert.ok(sw.includes(asset), asset);
   for (const dead of ["entity.mjs", "graph.mjs", "date.mjs"]) assert.doesNotMatch(sw, new RegExp(dead));
@@ -2120,7 +2120,7 @@ ok("landing page explains wordds and the 60-word promise with a feed CTA", () =>
   assert.match(about, /href="\/app"/);
   assert.match(about, /Open the wordds feed/);
   assert.match(about, /rel="canonical" href="https:\/\/wordds\.pages\.dev\/about"/);
-  assert.match(about, /styles\.css\?v=38/);
+  assert.match(about, /styles\.css\?v=39/);
 });
 
 ok("landing page is honest about paused AI summaries and publisher excerpts", () => {
@@ -2193,4 +2193,33 @@ ok("Minimal search/filter top: sticky mini bar, one chip row, no Go button", () 
   assert.match(app, /state\.focusTimer=setTimeout/);
   assert.match(app, /data-action="filter" aria-label="Filter stories/);
   assert.match(app, /savedPillHtml\(\)\+prefPills/);
+});
+
+ok("Perf: immutable versioned assets, preload, skeleton, timeout, cached feed", () => {
+  const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+  const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
+  const headers = fs.readFileSync(new URL("../_headers", import.meta.url), "utf8");
+  assert.match(headers, /\/assets\/styles\.css\n {2}Cache-Control: public, max-age=31536000, immutable/);
+  assert.match(headers, /\/assets\/app\.js\n {2}Cache-Control: public, max-age=31536000, immutable/);
+  assert.match(headers, /\/sw\.js\n {2}Cache-Control: no-cache/);
+  assert.match(headers, /\/app\n {2}Cache-Control: public, max-age=0, must-revalidate/);
+  assert.match(html, /rel="preload" as="style" href="\/assets\/styles\.css\?v=39"/);
+  assert.match(html, /rel="modulepreload" href="\/assets\/app\.js\?v=39"/);
+  assert.match(html, /display=swap" rel="stylesheet" media="print" onload=/);
+  assert.match(html, /class="skeleton-list"/);
+  assert.doesNotMatch(html, /Loading stories…/);
+  assert.match(css, /\.skeleton-row\{/);
+  assert.match(css, /prefers-reduced-motion:reduce\)\{\.skeleton-line/);
+  assert.match(app, /AbortController/);
+  assert.match(app, /opts\.timeout\|\|8000/);
+  assert.match(app, /Request timed out/);
+  assert.match(app, /function skeletonRows/);
+  assert.match(app, /data-action="retry-feed"/);
+  assert.match(app, /wordds\.lastFeed\.v1/);
+  assert.match(app, /readLastFeed\(\)/);
+  assert.match(app, /index<3\?'eager':'lazy'/);
+  assert.match(sw, /Stale-while-revalidate/);
+  assert.match(sw, /3500/);
 });
