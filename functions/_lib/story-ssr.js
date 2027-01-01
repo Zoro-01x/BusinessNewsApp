@@ -146,6 +146,7 @@ export function renderSitemap(origin, rows) {
     `<?xml version="1.0" encoding="UTF-8"?>`,
     `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">`,
     `  <url><loc>${escapeHtml(base)}/app</loc></url>`,
+    `  <url><loc>${escapeHtml(base)}/about</loc></url>`,
   ];
   for (const row of rows || []) {
     const id = Number(row?.id);
