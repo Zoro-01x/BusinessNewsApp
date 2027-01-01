@@ -1,0 +1,20 @@
+# Versioned shell assets (?v=NN in the URL) never change in place:
+# cache them for a year. HTML and the service worker always revalidate
+# so a new shell version is picked up immediately. API responses are
+# Pages Functions and set their own Cache-Control.
+/assets/styles.css
+  Cache-Control: public, max-age=31536000, immutable
+/assets/app.js
+  Cache-Control: public, max-age=31536000, immutable
+/assets/icon.svg
+  Cache-Control: public, max-age=86400
+/assets/manifest.webmanifest
+  Cache-Control: public, max-age=86400
+/sw.js
+  Cache-Control: no-cache
+/app
+  Cache-Control: public, max-age=0, must-revalidate
+/about
+  Cache-Control: public, max-age=0, must-revalidate
+/
+  Cache-Control: public, max-age=0, must-revalidate
