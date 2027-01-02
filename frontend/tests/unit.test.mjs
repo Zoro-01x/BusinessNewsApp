@@ -1592,7 +1592,7 @@ ok("final Wordds shell exposes only Feed, Projects and Search navigation", () =>
 ok("styles.css is the sole visual source, light palette tokens intact with scoped dark theme (Batch 1)", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
-  assert.match(html, /styles\.css\?v=49/);
+  assert.match(html, /styles\.css\?v=50/);
   assert.match(css, /:root\[data-theme="dark"\]\{[^}]*--white:#15171c/);
   assert.doesNotMatch(html, /redesign\.css/);
   for (const token of ["--white:#FFFFFF","--black:#000000","--ink:#374151","--muted:#6B7280","--surface:#F3F4F6","--border:#E5E7EB","--dot:#1E40AF"]) assert.ok(css.includes(token), token);
@@ -1654,9 +1654,9 @@ ok("search is debounced server-side q with no full-corpus client download", () =
 ok("service worker cache version matches the final app and stylesheet assets", () => {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(sw, /wordds-shell-v49/);
+  assert.match(sw, /wordds-shell-v50/);
   assert.doesNotMatch(sw, /addEventListener\("fetch"/);
-  assert.match(html, /app\.js\?v=49/);
+  assert.match(html, /app\.js\?v=50/);
   assert.doesNotMatch(html, /serviceWorker\.register/);
 });
 
@@ -1800,7 +1800,7 @@ ok("styles.css no longer clips long detail headlines and the note composer stays
 
 ok("service worker is pass-through kill switch: no fetch handler, clears caches", async () => {
   const sw = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(sw, /wordds-shell-v49/);
+  assert.match(sw, /wordds-shell-v50/);
   assert.doesNotMatch(sw, /addEventListener\("fetch"/);
   assert.doesNotMatch(sw, /respondWith/);
   // Execute the real SW with mocks: install skips waiting, activate
@@ -2144,7 +2144,7 @@ ok("Pre-launch theme: pill switch knob, bottom-up flood, safe-area header, meta 
 });
 ok("Pre-launch filter sheet: category checkbox changes refresh the Show-N count", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
-  assert.match(app, /\[data-filter-category\]"\)\)\{refreshSubGroups\(\);updateFilterStatusFromSheet\(\);/);
+  assert.match(app, /\[data-filter-category\]"\)\)\{refreshSubGroups\(e\.target\);updateFilterStatusFromSheet\(\);/);
 });
 ok("Minimal top: active saved pref shows once, in the chip row", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
@@ -2215,7 +2215,7 @@ ok("landing page explains wordds and the 60-word promise with a feed CTA", () =>
   assert.match(about, /href="\/app"/);
   assert.match(about, /Open the wordds feed/);
   assert.match(about, /rel="canonical" href="https:\/\/wordds\.pages\.dev\/about"/);
-  assert.match(about, /styles\.css\?v=49/);
+  assert.match(about, /styles\.css\?v=50/);
 });
 
 ok("landing page is honest about paused AI summaries and publisher excerpts", () => {
@@ -2300,8 +2300,8 @@ ok("Perf: immutable versioned assets, preload, skeleton, timeout, cached feed", 
   assert.match(headers, /\/assets\/app\.js\n {2}Cache-Control: public, max-age=31536000, immutable/);
   assert.match(headers, /\/sw\.js\n {2}Cache-Control: no-cache/);
   assert.match(headers, /\/app\n {2}Cache-Control: public, max-age=0, must-revalidate/);
-  assert.match(html, /rel="preload" as="style" href="\/assets\/styles\.css\?v=49"/);
-  assert.match(html, /rel="modulepreload" href="\/assets\/app\.js\?v=49"/);
+  assert.match(html, /rel="preload" as="style" href="\/assets\/styles\.css\?v=50"/);
+  assert.match(html, /rel="modulepreload" href="\/assets\/app\.js\?v=50"/);
   assert.match(html, /display=swap" rel="stylesheet" media="print" onload=/);
   assert.match(html, /class="skeleton-list"/);
   assert.doesNotMatch(html, /Loading stories…/);
@@ -2318,52 +2318,123 @@ ok("Perf: immutable versioned assets, preload, skeleton, timeout, cached feed", 
   assert.doesNotMatch(sw, /addEventListener\("fetch"/);
 });
 
-ok("Subcategories shown only for selected categories", () => {
+ok("Filter modal: subcategories inline under their category only", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
-  // Modal: subGroupsHtml renders only the selected categories' groups,
-  // with a prompt when none is selected (no all-categories dump).
-  assert.match(app, /function subGroupsHtml\(selectedCats=new Set\(\),checkedSubs=new Set\(\)\)/);
-  assert.match(app, /Select a category to see its subcategories\./);
-  assert.doesNotMatch(app, /Object\.entries\(AI_SUBCATEGORIES\)/);
-  assert.match(app, /id=\\"subGroups\\"/);
-  assert.match(app, /subGroupsHtml\(selectedCats,state\.subcategoryTicks\)/);
-  // Toggling a category re-renders only that subset from already-loaded
-  // taxonomy data (no fetch in refreshSubGroups) and drops ticks whose
-  // parent category was deselected.
-  assert.match(app, /function refreshSubGroups\(\)/);
-  const refresh = app.slice(app.indexOf("function refreshSubGroups"), app.indexOf("function openFilter"));
-  assert.doesNotMatch(refresh, /api\(|fetch\(/);
-  assert.match(refresh, /allowed\.has\(slug\)/);
-  assert.match(app, /data-filter-category[^]*refreshSubGroups\(\)/);
-  // Deselect paths clear orphan subcategory ticks so the active badge
-  // (activeFilterCount) and feed key stay correct.
+  const css = fs.readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+  // No separate all-categories subcategory block any more.
+  assert.doesNotMatch(app, /subGroupsHtml|id=\\"subGroups\\"|Select a category to see its subcategories/);
+  assert.doesNotMatch(css, /\.sheet-subgroup\{[^}]*animation|\.sheet-subrow\{[^}]*animation/);
+  assert.match(app, /refreshSubGroups\(e\.target\)/);
+  // Deselect paths elsewhere still clear orphan subcategory ticks.
   assert.match(app, /function pruneSubcategoryTicks\(cats\)/);
   assert.match(app, /data-rail-category[^]*pruneSubcategoryTicks\(state\.categoryTicks\)/);
   assert.match(app, /remove-cat[^]*pruneSubcategoryTicks\(state\.categoryTicks\)/);
   assert.match(app, /function activeFilterCount\(\)\{return state\.categoryTicks\.size\+state\.subcategoryTicks\.size/);
-  // Rail already expands subcategories only under ticked categories.
   assert.match(app, /state\.categoryTicks\.has\(c\.slug\)\?\(AI_SUBCATEGORIES\[c\.slug\]/);
+
+  // Execute the real render functions extracted from app.js.
+  const extract = n => app.match(new RegExp("function " + n + "\\([\\s\\S]*?\\n(?=function |async function )"))[0];
+  const AI_SUBCATEGORIES = { tech: [{ slug: "ai", name: "AI" }, { slug: "chips", name: "Chips" }],
+    markets: [{ slug: "stocks", name: "Stocks" }], empty: [] };
+  const cats = [{ slug: "tech", name: "Technology" }, { slug: "markets", name: "Markets" }, { slug: "empty", name: "Empty" }];
+  const make = (stateOver = {}) => {
+    const state = { categories: cats, categoryTicks: new Set(), subcategoryTicks: new Set(),
+      filterMode: "any", activeCategory: null, sources: [], source: "", range: "", ...stateOver };
+    let sheetHtml = "";
+    const env = { state, AI_SUBCATEGORIES, esc: x => String(x),
+      feedCategories: () => cats, pruneSubcategoryTicks: () => {},
+      filterStatusText: () => "status", openSheet: html => { sheetHtml = html; },
+      sheetRoot: { querySelector: () => null, querySelectorAll: () => [] },
+      $: () => null, document: {}, updateFilterCount: () => {} };
+    const names = Object.keys(env);
+    const api = new Function(...names,
+      ["subGroupHtml", "subtopicMatchHtml", "openFilter"].map(extract).join("\n") + ";return {subGroupHtml,openFilter};"
+    )(...names.map(n => env[n]));
+    return { api, html: () => sheetHtml };
+  };
+  // Selected category: its subcategories sit immediately below its row,
+  // before the next category; unselected categories have none.
+  { const { api, html } = make({ categoryTicks: new Set(["tech"]), subcategoryTicks: new Set(["ai"]) });
+    api.openFilter(); const h = html();
+    assert.ok(h.indexOf('data-category-row="tech"') < h.indexOf('data-subgroup-for="tech"'), "subs below tech row");
+    assert.ok(h.indexOf('data-subgroup-for="tech"') < h.indexOf('data-category-row="markets"'), "subs above next category");
+    assert.doesNotMatch(h, /data-subgroup-for="markets"|data-subgroup-for="empty"|Stocks/);
+    assert.match(h, /data-filter-subcategory="ai" data-sub-parent="tech" checked/);
+    assert.match(h, /Subtopic match/); }
+  // Nothing selected: no subcategory rows, no Subtopic match control.
+  { const { api, html } = make(); api.openFilter(); const h = html();
+    assert.doesNotMatch(h, /data-subgroup-for|data-filter-subcategory|Subtopic match/); }
+  // Selected category without subcategories: still no Subtopic match.
+  { const { api, html } = make({ categoryTicks: new Set(["empty"]) }); api.openFilter(); const h = html();
+    assert.doesNotMatch(h, /data-subgroup-for|Subtopic match/); }
+  // subGroupHtml renders only that category's subs, ticks preserved.
+  { const { api } = make();
+    assert.match(api.subGroupHtml("tech", new Set(["chips"])), /data-filter-subcategory="chips" data-sub-parent="tech" checked/);
+    assert.doesNotMatch(api.subGroupHtml("tech", new Set()), /Stocks|checked/);
+    assert.equal(api.subGroupHtml("empty", new Set()), ""); }
 });
 
-ok("Filter modal opens: openFilter passes selected cats to subGroupsHtml", () => {
+ok("Filter modal toggle: select shows subs inline, deselect hides and clears them", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
-  // Regression: PR #150 called subGroupsHtml() with no args; spreading
-  // undefined threw before openSheet, so tapping Filter did nothing.
-  assert.doesNotMatch(app, /subGroupsHtml\(\)/);
-  assert.match(app, /id=\\"subGroups\\">.*subGroupsHtml\(selectedCats,state\.subcategoryTicks\)/);
-  assert.match(app, /data-action="filter"/);
-  assert.match(app, /action==="filter"\)\{openFilter\(actionEl\);return\}/);
-  // Execute the real function extracted from app.js with stubs.
-  const fn = app.match(/function subGroupsHtml\([\s\S]*?\n(?=function refreshSubGroups)/)[0];
-  const esc = (x) => String(x);
-  const state = { categories: [{ slug: "tech", name: "Technology" }], filterMode: "any" };
-  const AI_SUBCATEGORIES = { tech: [{ slug: "ai", name: "AI" }] };
-  const subGroupsHtml = new Function("esc", "state", "AI_SUBCATEGORIES", fn + ";return subGroupsHtml;")(esc, state, AI_SUBCATEGORIES);
-  assert.match(subGroupsHtml(), /Select a category/);
-  assert.match(subGroupsHtml(new Set(["tech"]), new Set(["ai"])), /Technology subcategories/);
-  assert.match(subGroupsHtml(new Set(["tech"]), new Set(["ai"])), /checked/);
-});
+  const extract = n => app.match(new RegExp("function " + n + "\\([\\s\\S]*?\\n(?=function |async function )"))[0];
+  const AI_SUBCATEGORIES = { tech: [{ slug: "ai", name: "AI" }], markets: [{ slug: "stocks", name: "Stocks" }], empty: [] };
+  const state = { categories: [], filterMode: "any" };
+  const modeBox = { dataset: { mode: "any" }, innerHTML: "" };
+  let boxes = [], modeChecked = null;
+  const rows = {}, inputs = {};
+  for (const slug of ["tech", "markets", "empty"]) {
+    rows[slug] = { after: box => { box.afterSlug = slug; boxes.push(box); } };
+    inputs[slug] = { checked: false, dataset: { filterCategory: slug }, closest: () => rows[slug] };
+  }
+  const sheetRoot = {
+    querySelector: sel => sel === "[name=filterMode]:checked" && modeChecked ? { value: modeChecked } : null,
+    querySelectorAll: sel => sel === "[data-subgroup-for]" ? boxes
+      : sel === "[data-filter-category]:checked" ? Object.values(inputs).filter(x => x.checked)
+      : Object.values(inputs),
+  };
+  const document = { createElement: () => ({ className: "", dataset: {}, innerHTML: "",
+    remove() { boxes = boxes.filter(b => b !== this); } }) };
+  const env = { state, AI_SUBCATEGORIES, esc: x => String(x), sheetRoot, document,
+    $: sel => sel === "#subtopicMatch" ? modeBox : null };
+  const names = Object.keys(env);
+  const { refreshSubGroups } = new Function(...names,
+    ["subGroupHtml", "subtopicMatchHtml", "refreshSubGroups"].map(extract).join("\n") + ";return {refreshSubGroups};"
+  )(...names.map(n => env[n]));
+  const boxFor = slug => boxes.find(b => b.dataset.subgroupFor === slug);
 
+  // Select tech: subs appear immediately, attached under the tech row,
+  // and the Subtopic match control appears.
+  inputs.tech.checked = true; refreshSubGroups(inputs.tech);
+  assert.equal(boxFor("tech").afterSlug, "tech");
+  assert.match(boxFor("tech").innerHTML, /data-filter-subcategory="ai"/);
+  assert.match(modeBox.innerHTML, /Subtopic match/);
+  // Select markets too, choose "In both", then deselect tech: only the
+  // tech block (and its ticked subs inside it) goes; markets stays.
+  inputs.markets.checked = true; refreshSubGroups(inputs.markets);
+  modeChecked = "both";
+  inputs.tech.checked = false; refreshSubGroups(inputs.tech);
+  assert.equal(boxFor("tech"), undefined);
+  assert.match(boxFor("markets").innerHTML, /data-filter-subcategory="stocks"/);
+  assert.match(modeBox.innerHTML, /value="both" checked/);
+  // Deselect the last category with subs: control hides again.
+  inputs.markets.checked = false; modeChecked = "both"; refreshSubGroups(inputs.markets);
+  assert.equal(boxes.length, 0);
+  assert.equal(modeBox.innerHTML, "");
+  // Reselecting restores the mode chosen earlier in this sheet session.
+  inputs.markets.checked = true; modeChecked = null; refreshSubGroups(inputs.markets);
+  assert.match(modeBox.innerHTML, /value="both" checked/);
+  // A category with no subcategories shows no block and no control.
+  inputs.markets.checked = false; refreshSubGroups(inputs.markets);
+  inputs.empty.checked = true; refreshSubGroups(inputs.empty);
+  assert.equal(boxes.length, 0);
+  assert.equal(modeBox.innerHTML, "");
+  // Select-all path (refresh with no changed input) clears every block.
+  inputs.tech.checked = true; refreshSubGroups(inputs.tech);
+  assert.equal(boxes.length, 1);
+  inputs.tech.checked = false; inputs.empty.checked = false; refreshSubGroups();
+  assert.equal(boxes.length, 0);
+  assert.equal(modeBox.innerHTML, "");
+});
 
 
 ok("Load hang regression: deadlines cover body, SW ceiling never falls back to hung network", () => {
@@ -2404,7 +2475,7 @@ ok("Load hang regression: deadlines cover body, SW ceiling never falls back to h
 ok("Regression v46: renderFeed executes with categories present (selectedCats hang)", () => {
   const app = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
   // v45: renderFeed's rail used bare `selectedCats` (only a local in
-  // openFilter / param of subGroupsHtml). With categories non-empty it
+  // openFilter). With categories non-empty it
   // threw ReferenceError, async render() swallowed it into a rejected
   // promise, __worddsBooted was still set, and the feed hung on skeletons.
   // Execute the real render/boot-path functions, not name-presence checks.
@@ -2442,7 +2513,7 @@ ok("Regression v46: renderFeed executes with categories present (selectedCats ha
       "saveLastFeed", "loadFeed", "boot", "feedCategories", "tabs", "storyRow", "filtered", "bookmarkSvg",
       "saveButtonHtml", "setSavedView", "savedPillHtml", "catName", "isSavedCombo", "newPillHtml",
       "filterPillsHtml", "activeFilterCount", "focusBarHtml", "feedFooterHtml", "observeFeedEnd", "renderFeed",
-      "render", "filterStatusText", "subSlugsFor", "pruneSubcategoryTicks", "subGroupsHtml", "openFilter",
+      "render", "filterStatusText", "subSlugsFor", "pruneSubcategoryTicks", "subGroupHtml", "subtopicMatchHtml", "refreshSubGroups", "openFilter",
       "updateFilterStatusFromSheet", "updateFilterCount"];
     const names = Object.keys(env);
     const api = new Function(...names, fns.map(extract).join("\n") + ";return {renderFeed,boot,loadFeed,openFilter};")(...names.map(n => env[n]));
