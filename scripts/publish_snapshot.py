@@ -65,6 +65,7 @@ CATEGORY_NAMES = {
 FEED_MAP = [
     ("feeds.bloomberg.com/technology", "Bloomberg", "technology"),
     ("cnbc.com", "CNBC", "markets-finance"),
+    ("economictimes.indiatimes.com/markets/", "Economic Times", "markets-finance"),
     ("economictimes.indiatimes.com", "Economic Times", "business-economy"),
     ("techcrunch.com", "TechCrunch", "technology"),
     ("wired.com", "WIRED", "technology"),
@@ -202,9 +203,10 @@ def excerpt(raw, headline, source_name, max_words=60):
         text = text[len(headline):].lstrip(" :-–—|")
     words = text.split()
     if len(words) < 8:
-        # Empty / credit-only / boilerplate-only excerpt: keep the existing
-        # honest fallback rather than publishing chrome as a summary.
-        return f"Headline from {source_name}. Open the original article for the full story."
+        # Empty / credit-only / boilerplate-only excerpt: no usable summary.
+        # Return "" so parse_feed drops the story instead of publishing a
+        # "Headline from ..." placeholder as if it were a summary.
+        return ""
     if len(words) > max_words:
         capped = " ".join(words[:max_words])
         # Prefer ending on a complete sentence inside the cap; only fall
@@ -226,7 +228,8 @@ def canonical_url(url):
     if parts.scheme not in ("http", "https") or not parts.netloc:
         return ""
     query = urlencode([(k, v) for k, v in parse_qsl(parts.query)
-                       if not k.lower().startswith("utm_") and k.lower() not in ("fbclid", "gclid")])
+                       if not k.lower().startswith(("utm_", "at_", "syn-", "mc_"))
+                       and k.lower() not in ("fbclid", "gclid", "mod", "ref", "source")])
     return urlunparse((parts.scheme, parts.netloc.lower(), parts.path.rstrip("/") or "/", "", query, ""))
 
 
@@ -317,12 +320,12 @@ _HEADLINE_CATEGORY_RULES = [
         r"\b(?:cricket|ipl|bcci|wickets?|batsm[ae]n|bowlers?|test match|"
         r"football|soccer|nfl|nba|quarterback|touchdown|tennis|grand slam|"
         r"wimbledon|olympics?|world cup|formula 1|grand prix|badminton|"
-        r"kabaddi|boxing|ufc|marathon|premier league|champions league|"
+        r"kabaddi|boxing|ufc|aew|wwe|wrestling|mlb|baseball|basketball|hockey|golf|motogp|cfp|college football|semifinals?|marathon|premier league|champions league|"
         r"tournament|championship)\b", re.I)),
     ("entertainment", re.compile(
         r"\b(?:box office|bollywood|hollywood|movies?|film festival|actors?|"
         r"actress(?:es)?|celebrity|album|concert|k-?pop|singers?|rappers?|"
-        r"tv show|web series|ott release|wordle)\b", re.I)),
+        r"tv show|web series|ott release|wordle|netflix|streaming|theat(?:er|re)s?|rotten tomatoes|harry potter|episode|season finale)\b", re.I)),
     ("lifestyle", re.compile(
         r"\b(?:horoscope|vrat|wishes|quotes and messages|astrology|"
         r"recipe|fashion week)\b", re.I)),
@@ -374,16 +377,24 @@ def parse_feed(xml_bytes, source_name, category_slug, now):
             continue
         if published > now + timedelta(hours=1) or published < now - MAX_AGE:
             continue
-        description = child_text(item, {"description", "summary", "encoded", "content"})
+        # Prefer the longest text field: some feeds carry a stub
+        # <description> beside a fuller content:encoded (and vice versa).
+        description = max(
+            (child_text(item, {name}) for name in
+             ("description", "summary", "encoded", "content")),
+            key=len, default="")
         image = item_image(item, description)
         if image and not image.startswith("https://"):
             image = None
+        summary = excerpt(description, headline, source_name)
+        if not summary:
+            continue  # no usable excerpt: never publish a placeholder
         stamp = published.strftime("%Y-%m-%d %H:%M:%S")
         final_category = recategorise(category_slug, headline, url)
         stories.append({
             "id": story_id(url),
             "headline": headline[:300],
-            "summary_60": excerpt(description, headline, source_name),
+            "summary_60": summary,
             "source_url": url,
             "source_name": source_name,
             "author": clean_text(child_text(item, {"author", "creator"}))[:120],
@@ -443,7 +454,7 @@ _HEADLINE_SYNONYMS = {
     "no": "no", "not": "no", "nothing": "no", "never": "no", "none": "no",
     "govt": "government", "auto": "car", "automobile": "car",
     "canadian": "canada", "indian": "india", "chinese": "china",
-    "american": "america",
+    "american": "america", "iranian": "iran", "israeli": "israel",
 }
 
 
@@ -486,7 +497,15 @@ def headlines_similar(tokens_a, tokens_b):
         return False
     jaccard = shared / len(tokens_a | tokens_b)
     overlap = shared / min(len(tokens_a), len(tokens_b))
-    return jaccard >= 0.40 and overlap >= 0.75
+    if jaccard >= 0.40 and overlap >= 0.75:
+        return True
+    # Same-event cluster: different outlets angle the same event very
+    # differently ("US and Israel carry out fresh strikes against
+    # Iranian commanders..." vs "US-Israel launch strikes targeting
+    # Mojtaba Khamenei, key Iranian sites...") sharing only the event
+    # core. 4+ shared content tokens at modest overlap is that core;
+    # distinct stories on one topic (two RBI actions) share far fewer.
+    return shared >= 4 and jaccard >= 0.20 and overlap >= 0.35
 
 
 def _summary_quality(story):
