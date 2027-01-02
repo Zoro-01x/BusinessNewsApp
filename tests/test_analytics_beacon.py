@@ -1,4 +1,4 @@
-"""Regression tests for the Cloudflare Web Analytics beacon (shell v49).
+"""Regression tests for the Cloudflare Web Analytics beacon (shell v50).
 
 The beacon must stay on both public HTML pages, and the CSP served by
 functions/[[path]].js must keep allowing the beacon script and its
@@ -47,14 +47,14 @@ class AnalyticsBeaconTest(unittest.TestCase):
             "connect-src must allow https://cloudflareinsights.com",
         )
 
-    def test_shell_version_bumped_to_v49(self):
+    def test_shell_version_bumped_to_v50(self):
         for rel in ("frontend/index.html", "frontend/about.html"):
             html = read(rel)
-            self.assertIn("?v=49", html, rel)
-            self.assertNotIn("?v=48", html, rel)
+            self.assertIn("?v=50", html, rel)
+            self.assertNotIn("?v=49", html, rel)
         sw = read("frontend/sw.js")
-        self.assertIn("wordds-shell-v49", sw)
-        self.assertNotIn("v48", sw)
+        self.assertIn("wordds-shell-v50", sw)
+        self.assertNotIn("v49", sw)
 
 
 if __name__ == "__main__":

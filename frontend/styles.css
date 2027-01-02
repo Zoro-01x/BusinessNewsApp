@@ -179,8 +179,9 @@
 .inbox-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .inbox-storylink{color:var(--dot);cursor:pointer;font-weight:700}
 /* Batch 3: subcategory filter groups, combo mode toggle, rail suboptions */
-.sheet-subhead{margin:18px 0 2px;font-size:13px;font-weight:700;letter-spacing:.02em;color:var(--ink)}
-.sheet-subrow{padding-left:14px}
+.sheet-subrow{padding:9px 0 9px 14px}
+.sheet-subrow label{font-size:13.5px;color:var(--muted)}
+.sheet-subrow input[type=checkbox]{width:18px;height:18px}
 .mode-toggle{display:inline-flex;gap:14px;align-items:center}
 .mode-toggle label{display:inline-flex;gap:6px;align-items:center;font-size:14px}
 .rail-suboption{padding-left:26px;font-size:12.5px}
