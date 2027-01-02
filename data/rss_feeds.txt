@@ -6,7 +6,10 @@ https://feeds.bloomberg.com/technology/news.rss
 https://www.cnbc.com/id/100003114/device/rss/rss.html
 
 # Indian Business
-https://economictimes.indiatimes.com/rssfeedstopstories.cms
+# ET top-stories feed is headlines-only (no descriptions -> placeholder
+# summaries); default + markets feeds carry excerpts on nearly every item.
+https://economictimes.indiatimes.com/rssfeedsdefault.cms
+https://economictimes.indiatimes.com/markets/rssfeeds/1977021501.cms
 
 # Tech & Startups
 https://techcrunch.com/feed/

@@ -14,7 +14,7 @@ RSS = b"""<?xml version="1.0"?>
 <pubDate>Thu, 31 Dec 2026 23:00:00 GMT</pubDate></item>
 <item><title>Company revenue rises sharply</title>
 <link>https://example.com/b</link>
-<description>Duplicate headline from another feed entry.</description>
+<description>Duplicate headline from another feed entry with enough descriptive words included here.</description>
 <pubDate>Thu, 31 Dec 2026 22:00:00 GMT</pubDate></item>
 <item><title>Old story</title><link>https://example.com/old</link>
 <description>Too old to include in the snapshot window at all.</description>
@@ -40,8 +40,8 @@ class PublishSnapshotTest(unittest.TestCase):
         self.assertEqual(len(stories), 1)
         self.assertEqual(ps.story_id("https://example.com/a"), ps.story_id("https://example.com/a"))
 
-    def test_excerpt_fallback_is_honest(self):
-        self.assertIn("original article", ps.excerpt("", "Headline", "Example"))
+    def test_excerpt_without_text_is_empty_not_placeholder(self):
+        self.assertEqual(ps.excerpt("", "Headline", "Example"), "")
 
 
 if __name__ == "__main__":
@@ -173,9 +173,9 @@ class SummaryCleaningTest(unittest.TestCase):
         self.assertEqual(ps.clean_summary(raw),
                          "Markets rallied as investors welcomed the data")
 
-    def test_credit_only_excerpt_falls_back(self):
+    def test_credit_only_excerpt_is_empty(self):
         out = ps.excerpt("Joan Cros/NurPhoto via Getty Images", "Headline", "Example")
-        self.assertIn("original article", out)
+        self.assertEqual(out, "")
 
     def test_excerpt_caps_at_sentence_boundary_within_60_words(self):
         sentence = " ".join(["word"] * 20) + "."
@@ -265,3 +265,56 @@ class AgencyNameInProseTest(unittest.TestCase):
         raw2 = ("Business Insider reported that the startup raised new "
                 "funding from investors to expand into overseas markets.")
         self.assertEqual(ps.clean_summary(raw2), raw2)
+
+
+class EtQualityTest(unittest.TestCase):
+    def test_headline_only_item_dropped_not_placeholder(self):
+        rss = b"""<?xml version="1.0"?><rss version="2.0"><channel>
+        <item><title>FMCG grows at its best in seven quarters</title>
+        <link>https://economictimes.indiatimes.com/industry/fmcg/articleshow/1.cms</link>
+        <pubDate>Sat, 02 Jan 2027 08:00:00 GMT</pubDate></item>
+        <item><title>Sebi clears large IPOs for two companies</title>
+        <link>https://economictimes.indiatimes.com/markets/ipo/articleshow/2.cms</link>
+        <description>Sebi approved IPO plans for two companies together seeking
+        Rs 1,500 crore from public investors in the coming months ahead.</description>
+        <pubDate>Sat, 02 Jan 2027 08:05:00 GMT</pubDate></item>
+        </channel></rss>"""
+        now = datetime(2027, 1, 2, 9, tzinfo=timezone.utc)
+        stories = ps.parse_feed(rss, "Economic Times", "business-economy", now)
+        self.assertEqual(len(stories), 1)
+        self.assertNotIn("Headline from", stories[0]["summary_60"])
+
+    def test_same_event_cluster_deduped(self):
+        stories = [
+            story("US and Israel carry out fresh strikes against Iranian commanders, missile sites, and air defenses", "https://example.com/1"),
+            story("US-Israel launch strikes targeting Mojtaba Khamenei, key Iranian sites; Islamic Republic vows retaliation", "https://example.com/2"),
+            story("US and Israel launch new strikes on Iran as Middle East war reignites", "https://example.com/3"),
+            story("GST collections rise as consumption demand improves", "https://example.com/4"),
+        ]
+        out = ps.dedupe(stories)
+        self.assertEqual([s["source_url"] for s in out],
+                         ["https://example.com/1", "https://example.com/4"])
+
+    def test_tracking_params_canonicalised(self):
+        self.assertEqual(
+            ps.canonical_url("https://www.ft.com/content/abc?syn-25a6b1a6=1"),
+            ps.canonical_url("https://www.ft.com/content/abc"))
+        self.assertEqual(
+            ps.canonical_url("https://www.marketwatch.com/story/x?mod=mw_rss_topstories"),
+            "https://www.marketwatch.com/story/x")
+
+    def test_sports_entertainment_guard(self):
+        for headline, slug in [
+            ("CJ Carr Helps Notre Dame Advance To CFP Semifinals", "sports"),
+            ("AEW New Year's Smash Results As MJF Faces Takeshita", "sports"),
+            ("MLB's Rob Manfred Responds To Congressional Letter", "sports"),
+            ("Netflix's Best New Show Has Dual 100% Rotten Tomatoes Scores", "entertainment"),
+            ("'Werwulf' Banned From Theaters In India", "entertainment"),
+        ]:
+            self.assertEqual(
+                ps.recategorise("business-economy", headline, "https://example.com/x"),
+                slug, headline)
+        # Business angle still vetoes.
+        self.assertEqual(
+            ps.recategorise("business-economy", "Netflix shares jump after earnings beat",
+                            "https://example.com/y"), "business-economy")
